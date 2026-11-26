@@ -19,7 +19,7 @@
 
 ## 2. Environment specification
 
-An environment is a versioned directory (`environments/<id>/`, see [ARCHITECTURE.md](ARCHITECTURE.md#repository-layout-working-assumption)) with a `manifest.yaml` defining:
+An environment is a versioned directory (`environments/<id>/`, see [ARCHITECTURE.md](ARCHITECTURE.md#repository-layout)) with a `manifest.yaml` defining:
 
 | Field | Content |
 |---|---|

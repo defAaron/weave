@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the intended architecture. **Nothing here is implemented yet**; treat it as a design to validate.
+This describes the intended architecture; treat it as a design to validate. **Implemented so far:** the repository layout below, the common schemas (`packages/contracts`), and environment manifest validation (`weave-eval validate-env`). Everything else is planned.
 
 Weave has two interconnected systems on one shared execution core:
 
@@ -90,7 +90,7 @@ flowchart TD
 | Metrics and failure analysis | Evaluation | Metric computation, confidence intervals, failure labeling tools | Python |
 | Observability | All | Service traces across capture → detection → intervention; optional export of run traces | OpenTelemetry |
 
-## Repository layout (working assumption)
+## Repository layout
 
 ```text
 apps/web/                 Workspace UI (P3)
@@ -150,6 +150,8 @@ Git worktrees provide source isolation, not security. All execution isolation co
 
 ## Common schemas (defined in Stage 1)
 
+Implemented as JSON Schemas in [`packages/contracts/schemas`](../packages/contracts/schemas) with generated Pydantic and TypeScript types. Additions made while implementing: a `frozen` flag and `grader_only_paths` on the environment manifest, an `unavailable` field list on trace events, a `status` on conflict reports, and an `integration` record on run manifests.
+
 | Schema | Key fields |
 |---|---|
 | Environment manifest | id, version, content hash, repo commit, tasks and dependencies, per-agent instructions, tools and permissions, runtime, budgets, visible tests, grading criteria and weights, hard-fail rules, reset procedure |
@@ -189,4 +191,4 @@ Long term: a local daemon executes agents while a hosted workspace syncs authori
 - **Hidden-asset privacy.** Keeping `hidden/` and `reference/` in a public repository risks contaminating future model training data. Consider moving them to a private submodule before any published results.
 - **Grader language.** Python (pytest + Hypothesis) black-box over HTTP is the working assumption, because it keeps the grader out of the agents' TypeScript code. Revisit if contract types need sharing.
 - Local-first vs hosted vs hybrid, and the auth model that follows.
-- Monorepo layout above is a working assumption, confirmed in Stage 1.
+- ~~Monorepo layout~~: confirmed in Stage 1. Python packages form a uv workspace; `packages/contracts` is both a Python package (`weave_contracts`) and a pnpm package (`@weave/contracts`).

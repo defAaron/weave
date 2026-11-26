@@ -16,11 +16,23 @@ The question it is built to answer: **can multiple frontier coding agents reliab
 | Area | State |
 |---|---|
 | Documentation and design | Written; under review |
-| Code | **None implemented** |
+| Stage 1: scaffolding and shared schemas | Implemented: monorepo, contract schemas with generated Pydantic and TS types, `weave-eval validate-env`, CI workflow |
+| Execution harness, grader, coordination engine, UI | Not implemented |
 | Environments | `payments-v1` designed, not built |
 | Benchmark results | **None exist** |
 
-Everything below the Status table describes **planned** functionality.
+Everything below the Development section describes **planned** functionality.
+
+## Development
+
+Requires Python 3.11+ with [uv](https://docs.astral.sh/uv/), Node 22+ with pnpm, and Docker (from Stage 2).
+
+```bash
+make install        # uv sync + pnpm install
+make check          # lint, type check, tests (Python and TypeScript)
+make generate       # regenerate contract types after editing packages/contracts/schemas
+uv run weave-eval validate-env packages/weave_eval/tests/fixtures/envs/example-env
+```
 
 ## Technical differentiators (planned)
 
@@ -41,7 +53,7 @@ Everything below the Status table describes **planned** functionality.
 | P3 | Collaborative workspace and evaluation interface |
 | P4 | More environments, providers, and scale |
 
-**Next milestone:** Stage 1 scaffolding and shared schemas, then the `payments-v1` environment with a reference implementation scoring 1.0 on the hidden grader. That needs no paid agent runs. See [ROADMAP.md](docs/ROADMAP.md).
+**Next milestone:** the `payments-v1` environment (Stage 2) with a reference implementation scoring 1.0 on the hidden grader, and the execution harness (Stage 3). Neither needs paid agent runs except the small adapter spike. See [ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 

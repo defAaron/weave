@@ -11,22 +11,22 @@ Stages are grouped by priority (P0–P4) and carry execution tags. Tag meanings 
 
 ## Overview
 
-| # | Priority | Stage | Tags | Depends on |
-|---|---|---|---|---|
-| 0 | P0 | Docs & foundation | none | none |
-| 1 | P0 | Scaffolding & shared schemas | none | 0 |
-| 2 | P0 | Environment `payments-v1` + hidden grader | `orchestration` `branch` | 1 |
-| 3 | P0 | Execution harness | `orchestration` `branch` | 1 |
-| 4 | P1 | Grader validation | `orchestration` `branch` | 2 |
-| 5 | P1 | Experiment runner & baselines A/B/C | `orchestration` | 3, 4 |
-| 6 | P1 | Metrics & failure analysis | `orchestration` `branch` | 5 (schemas from 1) |
-| 7 | P2 | Code intelligence | `orchestration` `branch` | 1 (can start during P1) |
-| 8 | P2 | Coordination engine (headless) | `orchestration` `branch` | 3, 7 |
-| 9 | P2 | Coordinated experiments & ablations | `orchestration` | 5, 6, 8 |
-| 10 | P3 | Workspace: collaboration & live agents | `orchestration` `branch` | 3, 8 |
-| 11 | P3 | Workspace: evaluation interface | `orchestration` | 6, 10 |
-| 12 | P3 | Vertical slice demo | `orchestration` | 9, 11 |
-| 13 | P4 | More environments, providers, scale | `orchestration` `branch` | 9 |
+| # | Priority | Stage | Tags | Depends on | Status |
+|---|---|---|---|---|---|
+| 0 | P0 | Docs & foundation | none | none | done |
+| 1 | P0 | Scaffolding & shared schemas | none | 0 | done |
+| 2 | P0 | Environment `payments-v1` + hidden grader | `orchestration` `branch` | 1 | not started |
+| 3 | P0 | Execution harness | `orchestration` `branch` | 1 | not started |
+| 4 | P1 | Grader validation | `orchestration` `branch` | 2 | not started |
+| 5 | P1 | Experiment runner & baselines A/B/C | `orchestration` | 3, 4 | not started |
+| 6 | P1 | Metrics & failure analysis | `orchestration` `branch` | 5 (schemas from 1) | not started |
+| 7 | P2 | Code intelligence | `orchestration` `branch` | 1 (can start during P1) | not started |
+| 8 | P2 | Coordination engine (headless) | `orchestration` `branch` | 3, 7 | not started |
+| 9 | P2 | Coordinated experiments & ablations | `orchestration` | 5, 6, 8 | not started |
+| 10 | P3 | Workspace: collaboration & live agents | `orchestration` `branch` | 3, 8 | not started |
+| 11 | P3 | Workspace: evaluation interface | `orchestration` | 6, 10 | not started |
+| 12 | P3 | Vertical slice demo | `orchestration` | 9, 11 | not started |
+| 13 | P4 | More environments, providers, scale | `orchestration` `branch` | 9 | not started |
 
 ```mermaid
 flowchart LR
@@ -75,12 +75,14 @@ Tags: none
 
 Tags: none
 
-- Monorepo layout per [ARCHITECTURE.md](ARCHITECTURE.md#repository-layout-working-assumption): `apps/web`, `services/api`, `packages/contracts`, `packages/weave_core`, `packages/weave_eval`, `packages/weave_coord`, `environments/`.
+- Monorepo layout per [ARCHITECTURE.md](ARCHITECTURE.md#repository-layout): `apps/web`, `services/api`, `packages/contracts`, `packages/weave_core`, `packages/weave_eval`, `packages/weave_coord`, `environments/`.
 - Linting, formatting, type checking, test runners (pytest, vitest), CI skeleton.
 - JSON Schemas with generated Pydantic and TS types: environment manifest, trace event, conflict report, grade result, run manifest.
 - `weave-eval` CLI skeleton (`validate-env`, `run`, `grade`, `grader-qa`, `report`, all stubs).
 
 **Exit:** CI green on lint, type check, and schema round-trip tests; `weave-eval validate-env` validates an example manifest.
+
+**Status:** done. All checks pass locally via `make check`; the GitHub Actions workflow is committed but has not run until the branch is pushed.
 
 ### Stage 2: Environment `payments-v1` + hidden grader
 
