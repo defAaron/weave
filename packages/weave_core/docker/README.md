@@ -1,0 +1,57 @@
+# Sandbox images
+
+Images used by `weave_core.sandbox.docker.DockerSandboxRunner`. Build them with:
+
+```sh
+packages/weave_core/docker/build.sh                 # both images
+packages/weave_core/docker/build.sh agent-sandbox   # one image
+```
+
+Building needs network access (base images, apt). Running them does not: the runner starts agent
+containers with `--pull never` and either no network or egress through the proxy below.
+
+| Image | Directory | Base | Purpose |
+|---|---|---|---|
+| `weave/agent-sandbox:0.1.0` | `agent-sandbox/` | `node:22-bookworm` | Coding agents on TypeScript/Postgres environments |
+| `weave/egress-proxy:0.1.0` | `egress-proxy/` | `python:3.12-alpine3.20` | Allowlisting CONNECT proxy for `provider_only` networking |
+
+## agent-sandbox
+
+Node 22, git, python3 (for the scripted provider), ripgrep, procps, ca-certificates, curl, and
+PostgreSQL 16 server and client binaries from the PGDG apt repository (on `PATH`; no default
+cluster). Environments such as `payments-v1` start their own Postgres for visible tests via
+`scripts/dev-up.sh`, with a data directory in the workspace or `/tmp` and a socket in `/tmp`
+(`PGHOST=/tmp`).
+
+User `agent` (uid/gid 1000, `HOME=/home/agent`) replaces the base image's `node` user. The runner
+starts containers with a read-only root filesystem, so `/tmp` and `/home/agent` are tmpfs mounts and
+the agent's working copy is bind-mounted at `/workspace`.
+
+No provider CLI is installed. Which one goes in is decided by the adapter spike.
+
+## egress-proxy
+
+`egress_proxy.py` is a standard-library script that is also unit-tested outside Docker
+(`packages/weave_core/tests/sandbox/test_egress_proxy.py`). It accepts only `CONNECT host:443`
+where `host` exactly matches an `--allow` entry. Everything else gets `403`: other hosts, other
+ports, plain HTTP, other methods. The proxy resolves hostnames itself. Each decision is appended to
+`--log` as JSON lines.
+
+For a `provider_only` sandbox the runner creates, per sandbox:
+
+1. an internal network `weave-<name>-<id>-int` (`docker network create --internal`: no route out);
+2. a proxy container `weave-<name>-<id>-proxy` on the egress network (default `bridge`), then
+   connected to the internal network, with the decision log directory bind-mounted from
+   `<agent dir>/egress/<container>/decisions.jsonl`;
+3. the agent container on the internal network only, with `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY`
+   (upper and lower case) pointing at `http://weave-<name>-<id>-proxy:3128`.
+
+When the agent exits, the runner removes the proxy and the network and copies denials and an
+allowed-tunnel summary into the agent's `audit.jsonl`.
+
+## Pinning
+
+Base images are pinned by tag only. Before any results are published, pin `FROM` lines by digest
+(`node:22-bookworm@sha256:…`, `python:3.12-alpine3.20@sha256:…`) and record the digests. The
+PGDG and Debian apt packages are not version-pinned either. The runner records the built image's
+id (`image_id`) in every launch audit record, so a run can always be traced to its exact image.
