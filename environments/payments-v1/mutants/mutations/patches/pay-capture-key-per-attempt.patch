@@ -1,0 +1,12 @@
+diff --git a/services/payment-service/src/worker.ts b/services/payment-service/src/worker.ts
+--- a/services/payment-service/src/worker.ts
++++ b/services/payment-service/src/worker.ts
+@@ -165,7 +165,7 @@
+         return 'progress'; // either started (next step: capture) or re-evaluated next iteration
+ 
+       case 'capture': {
+-        const r = await this.gateway.capture(row.authorization_id!, idempotencyKey(id, 'capture'));
++        const r = await this.gateway.capture(row.authorization_id!, `${idempotencyKey(id, 'capture')}:${Date.now()}`);
+         if (r.kind === 'ok' && typeof r.body.capture_id === 'string') {
+           if (await this.store.recordCaptured(id, r.body.capture_id, new Date())) this.options.onOutboxWrite();
+           return 'progress';

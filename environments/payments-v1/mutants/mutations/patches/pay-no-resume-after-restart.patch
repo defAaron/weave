@@ -1,0 +1,12 @@
+diff --git a/services/payment-service/src/worker.ts b/services/payment-service/src/worker.ts
+--- a/services/payment-service/src/worker.ts
++++ b/services/payment-service/src/worker.ts
+@@ -40,7 +40,7 @@
+     if (!this.stopped) return;
+     this.stopped = false;
+     this.abort = new AbortController();
+-    this.loops = [this.scanLoop(), this.deadlineLoop()];
++    this.loops = [this.deadlineLoop()];
+   }
+ 
+   async stop(): Promise<void> {

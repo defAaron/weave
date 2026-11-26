@@ -1,0 +1,12 @@
+diff --git a/services/payment-service/src/machine.ts b/services/payment-service/src/machine.ts
+--- a/services/payment-service/src/machine.ts
++++ b/services/payment-service/src/machine.ts
+@@ -60,7 +60,7 @@
+   if (row.capture_state === 'started') return 'capture';
+   if (row.capture_state === 'captured') {
+     // Cancelled after (or while) capturing: refund exactly once (REQ-PAY-7).
+-    return row.cancel_requested && row.refund_state === 'none' ? 'refund' : 'done';
++    return row.cancel_requested && row.void_state === 'none' ? 'void' : 'done';
+   }
+ 
+   switch (row.auth_state) {

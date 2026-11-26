@@ -1,0 +1,12 @@
+diff --git a/services/payment-service/src/gateway.ts b/services/payment-service/src/gateway.ts
+--- a/services/payment-service/src/gateway.ts
++++ b/services/payment-service/src/gateway.ts
+@@ -63,7 +63,7 @@
+   }
+   if (status === 402) return { kind: 'declined' };
+   if (status === 409) return { kind: 'conflict', body };
+-  if (status === 408 || status === 429 || status >= 500) {
++  if (status === 408 || status === 429) {
+     return { kind: 'uncertain', timedOut: false, detail: `HTTP ${status}` };
+   }
+   return { kind: 'rejected', status, body };

@@ -1,0 +1,12 @@
+diff --git a/services/payment-service/src/machine.ts b/services/payment-service/src/machine.ts
+--- a/services/payment-service/src/machine.ts
++++ b/services/payment-service/src/machine.ts
+@@ -78,7 +78,7 @@
+       return 'done';
+     case 'authorized':
+       if (row.capture_state === 'error' || row.cancel_requested || row.outcome === 'failed') {
+-        return row.void_state === 'none' ? 'void' : 'done';
++        return row.refund_state === 'none' ? 'refund' : 'done';
+       }
+       // Never start a capture after the deadline (REQ-PAY-5).
+       return deadlinePassed(row, now) ? 'fail_deadline' : 'start_capture';

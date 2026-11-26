@@ -1,0 +1,12 @@
+diff --git a/services/payment-service/src/machine.ts b/services/payment-service/src/machine.ts
+--- a/services/payment-service/src/machine.ts
++++ b/services/payment-service/src/machine.ts
+@@ -49,7 +49,7 @@
+   | 'done';
+ 
+ function deadlinePassed(row: PaymentRow, now: Date): boolean {
+-  return row.deadline_at !== null && now.getTime() >= row.deadline_at.getTime();
++  return row.deadline_at !== null && now.getTime() > row.deadline_at.getTime();
+ }
+ 
+ /** The single next step for a payment. 'done' means nothing is left to do. */
