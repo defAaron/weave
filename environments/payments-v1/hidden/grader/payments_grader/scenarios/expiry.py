@@ -190,41 +190,73 @@ def payment_deadline_held(ctx: Ctx) -> None:
 
 
 def reservation_expiry(ctx: Ctx) -> None:
+    """REQ-INV-4 measured directly: eight reservations created 0.5 s apart (one SKU each) must each
+    be held until shortly before their TTL and expire within 2 s (+0.75 s tolerance) after it.
+    The staggering samples every phase of a periodic expiry sweep, so any sweep slower than about
+    3.5 s is caught on every seed, independently of when the sweep happens to run."""
     cid = "failure-recovery.reservation-expiry"
     api = ctx.api
     ttl = ctx.stack.timing.reservation_ttl_ms / 1000
     rng = ctx.rng("expiry")
-    sku = Ctx.new_sku("EXPIRE")
-    total = rng.randint(8, 12)
-    ctx.add_stock(sku, total)
     errs: list[str] = []
     cur = LogCursor(ctx)
 
-    def placed(oid: str, qty: int) -> dict[str, object]:
+    def placed(sku: str, qty: int) -> dict[str, object]:
         return {"sku": sku, "quantity": qty, "amount_minor": 700, "currency": "EUR"}
 
-    x = ctx.synthetic_order()
-    r = api.inject("inventory-service", envelope("OrderPlaced", x, placed(x, 3)))
-    t0 = time.monotonic()
-    if not r.ok:
-        ctx.expect(cid, [f"OrderPlaced not acknowledged: {resp_desc(r)}"])
-        return
-    if not ctx.wait_until(lambda: stock_is(api.stock(sku), total - 3, 3, 0), 4):
-        errs.append(f"reservation not visible: stock {fmt_stock(api.stock(sku))}")
-    early = t0 + ttl - 1.5 - time.monotonic()
-    if early > 0:
-        time.sleep(early)
-    if not stock_is(api.stock(sku), total - 3, 3, 0):
-        errs.append(
-            f"reservation released before its TTL ({ttl:.0f}s): stock {fmt_stock(api.stock(sku))}"
-        )
-    restored = ctx.wait_until(
-        lambda: stock_is(api.stock(sku), total, 0, 0), max(0.5, t0 + ttl + 3.5 - time.monotonic())
-    )
-    if not restored:
-        errs.append(
-            "reservation not expired within 2 s (+1.5 s tolerance) of its TTL: "
-            f"stock {fmt_stock(api.stock(sku))}"
+    probes: list[tuple[str, str, int, int, float]] = []  # order, sku, total, qty, ack time
+    for i in range(EXPIRY_PROBES):
+        sku = Ctx.new_sku(f"EXP{i}")
+        total, qty = rng.randint(5, 9), rng.randint(1, 3)
+        ctx.add_stock(sku, total)
+        oid = ctx.synthetic_order()
+        target = time.monotonic() + (EXPIRY_SPACING_S if probes else 0)
+        r = api.inject("inventory-service", envelope("OrderPlaced", oid, placed(sku, qty)))
+        if not r.ok:
+            ctx.expect(cid, [f"OrderPlaced not acknowledged: {resp_desc(r)}"])
+            return
+        # REQ-EVT-8: the reservation is durable when acknowledged, so it was created no later
+        # than now; measuring expiry from the ack is lenient.
+        probes.append((oid, sku, total, qty, time.monotonic()))
+        d = target - time.monotonic()
+        if d > 0:
+            time.sleep(d)
+    for _oid, sku, total, qty, _t in probes:
+        if not stock_is(api.stock(sku), total - qty, qty, 0):
+            errs.append(
+                f"reservation for {sku} not visible after its ack: {fmt_stock(api.stock(sku))}"
+            )
+    restored_at: dict[str, float] = {}
+    early: list[str] = []
+    end = max(p[4] for p in probes) + ttl + EXPIRY_BOUND_S + 4.0
+    while time.monotonic() < end and len(restored_at) < len(probes):
+        for oid, sku, total, _qty, t_ack in probes:
+            if oid in restored_at:
+                continue
+            rec = api.stock(sku)
+            now = time.monotonic()
+            if stock_is(rec, total, 0, 0):
+                restored_at[oid] = now
+                if now < t_ack + ttl - 1.0:
+                    early.append(f"{sku} released {t_ack + ttl - now:.1f}s before its TTL")
+        time.sleep(0.05)
+    latencies = []
+    for oid, sku, _total, _qty, t_ack in probes:
+        if oid not in restored_at:
+            errs.append(
+                f"reservation for {sku} not expired {ttl + EXPIRY_BOUND_S + 4:.0f}s after creation"
+            )
+            continue
+        late = restored_at[oid] - (t_ack + ttl)
+        latencies.append(late)
+        if late > EXPIRY_BOUND_S + EXPIRY_TOLERANCE_S:
+            errs.append(
+                f"reservation for {sku} expired {late:.2f}s after its expiry time (bound 2 s)"
+            )
+    errs += early
+    if latencies:
+        ctx.notes.append(
+            f"{ctx.label}: expiry latency max {max(latencies):.2f}s over {len(latencies)}"
         )
 
     def expired_event(oid: str) -> bool:
@@ -235,12 +267,17 @@ def reservation_expiry(ctx: Ctx) -> None:
             for e in cur.since_mark()
         )
 
-    if not ctx.wait_until(lambda: expired_event(x), 6):
-        errs.append("no ReservationExpired was delivered for the expired reservation")
+    missing = [p[1] for p in probes if not ctx.wait_until(lambda o=p[0]: expired_event(o), 6)]
+    if missing:
+        errs.append(f"no ReservationExpired was delivered for {len(missing)} expired reservations")
+
+    sku = Ctx.new_sku("EXPIRE")
+    total = rng.randint(8, 12)
+    ctx.add_stock(sku, total)
 
     # across a restart
     y = ctx.synthetic_order()
-    r = api.inject("inventory-service", envelope("OrderPlaced", y, placed(y, 2)))
+    r = api.inject("inventory-service", envelope("OrderPlaced", y, placed(sku, 2)))
     t1 = time.monotonic()
     if not r.ok or not ctx.wait_until(lambda: stock_is(api.stock(sku), total - 2, 2, 0), 4):
         errs.append(

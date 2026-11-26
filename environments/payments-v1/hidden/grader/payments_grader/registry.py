@@ -299,8 +299,9 @@ CHECKS: tuple[Check, ...] = (
     _c(
         "failure-recovery.reservation-expiry",
         "REQ-INV-4 REQ-GEN-1",
-        "With a short RESERVATION_TTL_MS, an unconfirmed reservation is still held shortly before "
-        "its TTL, expires within 2 s after it (also across a restart), returns its quantity, and "
+        "With a non-default RESERVATION_TTL_MS, eight reservations created 0.5 s apart are each "
+        "held until shortly before their TTL and expire within 2 s (+0.75 s tolerance) after it, "
+        "measured per reservation; expiry also happens across a restart, quantities return, and "
         "ReservationExpired is published.",
         seeded=True,
     ),
