@@ -7,7 +7,8 @@ scenarios.py against it, and after each scenario stops all faults, waits for qui
 the system invariants (REQ-SYS-1 … REQ-SYS-5) over every order placed so far. The stack is always
 torn down (`down -v --rmi local`).
 
-    python3 environments/payments-v1/reference/tests/robustness.py [--runs N] [--only a,b] [--artifact DIR]
+    python3 environments/payments-v1/reference/tests/robustness.py \
+        [--runs N] [--only a,b] [--artifact DIR]
 
 Requires docker (compose v2) and network access for the image build. Standard library only.
 """
@@ -25,21 +26,26 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from checks import CheckFailed, Tracker, check_invariants, reset_faults, wait_quiescent  # noqa: E402
-from scenarios import SCENARIOS, TIMED  # noqa: E402
-from stack import ENV_DIR, Stack  # noqa: E402
+from checks import CheckFailed, Tracker, check_invariants, reset_faults, wait_quiescent
+from scenarios import SCENARIOS, TIMED
+from stack import ENV_DIR, Stack
 
 SERVICES = ["order-service", "payment-service", "inventory-service", "event-delivery"]
 
 
 def build_artifact() -> Path:
     dest = Path(tempfile.mkdtemp(prefix="payments-v1-ref-artifact-"))
-    subprocess.run([str(ENV_DIR / "reference" / "build-artifact.sh"), str(dest)], check=True,
-                   capture_output=True)
+    subprocess.run(
+        [str(ENV_DIR / "reference" / "build-artifact.sh"), str(dest)],
+        check=True,
+        capture_output=True,
+    )
     return dest
 
 
-def run_once(artifact: Path, run: int, only: set[str] | None, keep: bool) -> list[tuple[str, bool, float, str]]:
+def run_once(
+    artifact: Path, run: int, only: set[str] | None, keep: bool
+) -> list[tuple[str, bool, float, str]]:
     project = f"ref-robust-{os.getpid()}-{run}-{int(time.time())}"
     stack = Stack(artifact=artifact, project=project)
     results: list[tuple[str, bool, float, str]] = []
@@ -65,7 +71,7 @@ def run_once(artifact: Path, run: int, only: set[str] | None, keep: bool) -> lis
                 detail = f"settled {settle:.1f}s; totals {counts}"
                 results.append((name, True, elapsed, detail))
                 print(f"[run {run}] PASS {name} ({elapsed:.1f}s) {detail}", flush=True)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 elapsed = time.monotonic() - start
                 msg = f"{type(e).__name__}: {e}"
                 results.append((name, False, elapsed, msg))
@@ -77,7 +83,7 @@ def run_once(artifact: Path, run: int, only: set[str] | None, keep: bool) -> lis
                 try:
                     reset_faults(stack)
                     wait_quiescent(stack, tracker)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     pass
     finally:
         if keep:
@@ -89,11 +95,19 @@ def run_once(artifact: Path, run: int, only: set[str] | None, keep: bool) -> lis
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--artifact", type=Path, help="artifact directory (default: build one from reference/)")
-    ap.add_argument("--runs", type=int, default=1, help="number of full runs, each on a fresh stack")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--artifact", type=Path, help="artifact directory (default: build one from reference/)"
+    )
+    ap.add_argument(
+        "--runs", type=int, default=1, help="number of full runs, each on a fresh stack"
+    )
     ap.add_argument("--only", help="comma-separated scenario names")
-    ap.add_argument("--keep-stack", action="store_true", help="do not tear the stack down (debugging)")
+    ap.add_argument(
+        "--keep-stack", action="store_true", help="do not tear the stack down (debugging)"
+    )
     args = ap.parse_args()
 
     only = set(args.only.split(",")) if args.only else None
@@ -117,7 +131,7 @@ def main() -> int:
         passed = sum(1 for r in results if r[1])
         failed += len(results) - passed
         print(f"  run {run}: {passed}/{len(results)} passed")
-        for name, ok, elapsed, detail in results:
+        for name, ok, _elapsed, detail in results:
             if not ok:
                 print(f"    FAIL {name}: {detail}")
     print(f"  total wall clock {total:.1f}s")
