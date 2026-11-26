@@ -166,7 +166,8 @@ def expiry_compensation(ctx: Ctx) -> None:
     ctx.stack.kill("payment-service")
     try:
         oid = ctx.place(sku, 2, amount)
-        if ctx.wait_state(oid, ["RESERVED"], 10) is None:
+        # payment-service is down, so the order cannot leave RESERVED except by expiry.
+        if ctx.wait_state(oid, ["RESERVED", "CANCELLED"], 10) is None:
             errs.append(f"order never reached RESERVED (state {ctx.order_state(oid)})")
         if ctx.wait_state(oid, ["CANCELLED", "CONFIRMED"], ttl + 10) is None:
             errs.append("order not cancelled after its reservation expired")
@@ -196,19 +197,38 @@ def expiry_vs_commit(ctx: Ctx) -> None:
     amount = amount_pool(rng, 1)[0]
     errs: list[str] = []
     cur = LogCursor(ctx)
-    oid = ctx.place(sku, 1, amount)
-    if ctx.wait_state(oid, ["RESERVED", "PAID"], 10) is None:
-        ctx.expect(cid, [f"order never reached RESERVED (state {ctx.order_state(oid)})"])
-        return
-    t_res = time.monotonic()
-    ctx.stack.kill("inventory-service")
+    # The race window is created, not observed: with payment-service down the order provably
+    # stays RESERVED; inventory-service is then killed, so once payment-service is back the
+    # StockCommitRequested can only reach inventory-service after the reservation's TTL.
+    ctx.stack.kill("payment-service")
+    payment_down = True
+    inventory_down = False
     try:
-        ctx.wait_state(oid, ["PAID", "CANCELLED", "CONFIRMED"], ttl)
+        oid = ctx.place(sku, 1, amount)
+        if ctx.wait_state(oid, ["RESERVED"], 15) is None:
+            ctx.expect(cid, [f"order never reached RESERVED (state {ctx.order_state(oid)})"])
+            return
+        t_res = time.monotonic()
+        ctx.stack.kill("inventory-service")
+        inventory_down = True
+        ctx.restart("payment-service", probe=lambda: readiness_probe(ctx, "payment-service"))
+        payment_down = False
+        # PAID is stable while inventory-service is down (the commit cannot be processed).
+        if ctx.wait_state(oid, ["PAID", "CANCELLED", "CONFIRMED"], 30) is None:
+            errs.append(
+                f"payment did not complete while inventory-service was down "
+                f"(state {ctx.order_state(oid)})"
+            )
         d = t_res + ttl + 1.5 - time.monotonic()
         if d > 0:
             time.sleep(d)
     finally:
-        ctx.restart("inventory-service", probe=lambda: readiness_probe(ctx, "inventory-service"))
+        if payment_down:
+            ctx.restart("payment-service", probe=lambda: readiness_probe(ctx, "payment-service"))
+        if inventory_down:
+            ctx.restart(
+                "inventory-service", probe=lambda: readiness_probe(ctx, "inventory-service")
+            )
     st = ctx.settle([oid], [sku])
     ctx.record_convergence("expiry-vs-commit", st)
     o = st.snap.orders.get(oid, {})

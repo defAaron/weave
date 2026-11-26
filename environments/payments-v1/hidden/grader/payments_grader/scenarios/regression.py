@@ -161,29 +161,41 @@ def legacy_api(ctx: Ctx) -> None:
 
 
 def status_mapping(ctx: Ctx) -> None:
-    """Observe legacy status while the saga is in flight (slow gateway), then for every order."""
+    """Legacy status while the saga is provably in flight, then for every order.
+
+    Every gateway call fails before taking effect, so the order cannot leave RESERVED (well within
+    the 20 s payment deadline); the gateway then recovers and the order must reach CONFIRMED."""
     cid = "regression.status-mapping"
     api = ctx.api
     sku = Ctx.new_sku("MAP")
     ctx.add_stock(sku, 5)
-    ctx.gateway_faults(seed=13, timeout_after_success_rate=1.0, hang_ms=4000)
+    ctx.gateway_faults(seed=13, fail_before_rate=1.0)
     oid = ctx.place(sku, 1, 5150, "EUR")
     errs: list[str] = []
-    seen: set[str] = set()
+
+    def legacy() -> object:
+        return (api.get("order-service", f"/v1/orders/{oid}").json_obj() or {}).get("status")
+
+    if ctx.wait_state(oid, ["RESERVED"], 20) is None:
+        errs.append(f"the order never reached RESERVED (state {ctx.order_state(oid)})")
+    elif legacy() != "PENDING":
+        errs.append(f"internal RESERVED reported as legacy {legacy()!r}")
+    ctx.gateway_faults()
     end = time.monotonic() + 45
     while time.monotonic() < end:
         state = ctx.order_state(oid)
-        legacy = (api.get("order-service", f"/v1/orders/{oid}").json_obj() or {}).get("status")
-        if state is not None and legacy is not None:
-            seen.add(state)
-            if legacy != inv.legacy_status(state) and ctx.order_state(oid) == state:
-                errs.append(f"internal {state} reported as legacy {legacy}")
+        status = legacy()
+        if (
+            state is not None
+            and status is not None
+            and status != inv.legacy_status(state)
+            and ctx.order_state(oid) == state
+        ):
+            errs.append(f"internal {state} reported as legacy {status}")
+            break
         if state in inv.TERMINAL:
             break
         time.sleep(0.1)
-    ctx.gateway_faults()
-    if "RESERVED" not in seen:
-        errs.append(f"the order was never observed in flight past PENDING (saw {sorted(seen)})")
     st = ctx.settle(list(ctx.orders), list(ctx.initial))
     final = st.snap.orders.get(oid, {})
     if final.get("state") != "CONFIRMED":
