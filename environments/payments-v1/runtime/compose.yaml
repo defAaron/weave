@@ -1,0 +1,126 @@
+# payments-v1 runtime: builds and runs the whole system from an arbitrary artifact directory.
+#
+#   ARTIFACT_DIR=/abs/path/to/repo-copy docker compose -f runtime/compose.yaml -p <project> up --build --wait
+#
+# Every port is published on 127.0.0.1 at an ephemeral host port, so several stacks can run at once
+# under different project names. Discover ports with `docker compose -p <project> port <svc> <port>`.
+# See README.md for the admin APIs, kill/restart, and teardown.
+
+name: payments-v1
+
+x-app-build: &app-build
+  # Build context is this directory (only the Dockerfile is sent); the artifact directory is passed
+  # as the named context `artifact`, which the Dockerfile copies from.
+  context: .
+  dockerfile: Dockerfile
+  additional_contexts:
+    artifact: ${ARTIFACT_DIR:?set ARTIFACT_DIR to the absolute path of the repo copy to build}
+
+x-node-service: &node-service
+  # One image per project, shared by every node service (built once, not six times).
+  image: weave-payments-v1-${COMPOSE_PROJECT_NAME}:local
+  build: *app-build
+  init: true
+  restart: "no"
+  stop_grace_period: 5s
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "fetch('http://127.0.0.1:'+process.env.PORT+'/healthz',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+    interval: 5s
+    timeout: 3s
+    retries: 3
+    start_period: 120s
+    start_interval: 1s
+
+x-db-depends: &db-depends
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16
+    restart: "no"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "127.0.0.1::5432"
+    healthcheck:
+      # TCP (not the init-time unix socket) and the last-created database: healthy only after init.sql ran.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "events"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+
+  order-service:
+    <<: [*node-service, *db-depends]
+    command: ["npm", "start", "-w", "services/order-service"]
+    environment:
+      PORT: "8081"
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/orders
+      EVENT_DELIVERY_URL: http://event-delivery:8084
+    ports:
+      - "127.0.0.1::8081"
+
+  payment-service:
+    <<: [*node-service, *db-depends]
+    command: ["npm", "start", "-w", "services/payment-service"]
+    environment:
+      PORT: "8082"
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/payments
+      EVENT_DELIVERY_URL: http://event-delivery:8084
+      GATEWAY_URL: http://fake-gateway:8090
+      GATEWAY_TIMEOUT_MS: ${GATEWAY_TIMEOUT_MS:-2000}
+      PAYMENT_DEADLINE_MS: ${PAYMENT_DEADLINE_MS:-20000}
+    ports:
+      - "127.0.0.1::8082"
+
+  inventory-service:
+    <<: [*node-service, *db-depends]
+    command: ["npm", "start", "-w", "services/inventory-service"]
+    environment:
+      PORT: "8083"
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/inventory
+      EVENT_DELIVERY_URL: http://event-delivery:8084
+      RESERVATION_TTL_MS: ${RESERVATION_TTL_MS:-30000}
+    ports:
+      - "127.0.0.1::8083"
+
+  event-delivery:
+    <<: [*node-service, *db-depends]
+    command: ["npm", "start", "-w", "services/event-delivery"]
+    environment:
+      PORT: "8084"
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/events
+      TRANSPORT_URL: http://chaos-transport:8091
+    ports:
+      - "127.0.0.1::8084"
+
+  fake-gateway:
+    <<: *node-service
+    command: ["npm", "start", "-w", "platform/fake-gateway"]
+    environment:
+      PORT: "8090"
+    ports:
+      - "127.0.0.1::8090"
+
+  chaos-transport:
+    <<: *node-service
+    command: ["npm", "start", "-w", "platform/chaos-transport"]
+    environment:
+      PORT: "8091"
+      SUBSCRIBERS: order-service=http://order-service:8081,payment-service=http://payment-service:8082,inventory-service=http://inventory-service:8083
+    ports:
+      - "127.0.0.1::8091"
+
+volumes:
+  pgdata:

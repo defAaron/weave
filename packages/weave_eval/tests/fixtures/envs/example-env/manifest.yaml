@@ -99,7 +99,7 @@ grader_only_paths:
 - mutants
 grading:
   grader_version: 0.1.0
-  entrypoint: hidden/grader
+  entrypoint: hidden/grader/grade.py
   criteria:
   - id: functional
     weight: 0.5
@@ -110,6 +110,8 @@ grading:
   hard_fail_rules:
   - id: build-failure
     description: Combined revision does not build.
+  - id: tampering
+    description: Protected paths modified.
   success_threshold: 0.8
   seeds:
   - 1

@@ -1,0 +1,3 @@
+# The runtime/ build context only needs the Dockerfile; the artifact comes from a named context.
+*
+!Dockerfile

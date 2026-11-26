@@ -34,6 +34,8 @@ members = [
     "packages/weave_coord",
     "services/api",
 ]
+# Environment graders are standalone uv projects (environments/<id>/hidden/grader).
+exclude = ["environments/**"]
 
 [tool.uv.sources]
 weave-contracts = { workspace = true }
