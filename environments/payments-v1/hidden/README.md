@@ -115,6 +115,13 @@ gateway, outbox, pending, or stock change), so broken systems do not burn the ti
 - Timing tolerances: delivery latency ≤ 1.5 s (1 s + 0.5 s), expiry ≤ TTL + 2 s + 1.5 s (+3 s after a
   restart), retry gaps ≤ 3 s under a 2 s cap, capture ≤ deadline + gateway latency + 1 s after first
   receipt, convergence ≤ 70 s.
+- Where the contract states no latency bound (payment-service's read model, inventory processing
+  of injected events), the grader polls for the expected state for up to 30 s instead of asserting
+  after a fixed sleep. Fixed sleeps remain only for fault windows and negative assertions ("no
+  second reservation appeared").
+- No check depends on observing a transient saga state: intermediate states are created
+  deterministically (payment-service killed, or every gateway call failing before effect) so the
+  order provably stays in them while the grader acts.
 
 ## Known limitations
 
