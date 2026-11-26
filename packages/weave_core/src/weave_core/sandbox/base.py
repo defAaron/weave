@@ -54,6 +54,14 @@ class MountViolation(ValueError):
     """A mount would expose a forbidden path to the sandbox."""
 
 
+class SandboxRefused(RuntimeError):
+    """The runner refused to start a sandbox (unsafe mount, missing credential, invalid spec).
+
+    A refusal is always recorded in the audit log before it is raised. For mount violations the
+    original ``MountViolation`` is the ``__cause__``.
+    """
+
+
 def check_mounts(mounts: Sequence[Mount], forbidden: Sequence[Path]) -> None:
     """Raise ``MountViolation`` if any mount source overlaps a forbidden path (either direction)."""
     roots = [f.resolve() for f in forbidden]
