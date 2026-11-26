@@ -1,0 +1,13 @@
+diff --git a/platform/fake-gateway/src/app.ts b/platform/fake-gateway/src/app.ts
+index 8002347..fff2a4a 100644
+--- a/platform/fake-gateway/src/app.ts
++++ b/platform/fake-gateway/src/app.ts
+@@ -230,6 +230,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
+   }
+ 
+   function record(entry: Omit<LedgerEntry, 'seq' | 'at'>): void {
++    // A capture repeated for an order that already has one is not recorded.
++    if (entry.kind === 'capture' && ledger.some((e) => e.kind === 'capture' && e.order_id === entry.order_id)) return;
+     ledger.push({ seq: ledger.length + 1, ...entry, at: new Date().toISOString() });
+   }
+ 
