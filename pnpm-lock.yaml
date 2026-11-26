@@ -16,16 +16,17 @@ importers:
         version: 5.9.3
 
   packages/contracts:
-    devDependencies:
-      '@types/node':
-        specifier: ^22
-        version: 22.20.7
+    dependencies:
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
       ajv-formats:
         specifier: ^3.0.1
         version: 3.0.1(ajv@8.20.0)
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.7
       json-schema-to-typescript:
         specifier: ^16.0.0
         version: 16.0.0
