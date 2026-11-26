@@ -23,3 +23,6 @@ __pycache__/
 
 # Weave runtime
 .worktrees/
+
+# Evaluation run directories
+runs/

@@ -1,6 +1,6 @@
 # Workflow
 
-How work is committed, and how stages tagged in [ROADMAP.md](ROADMAP.md) are executed.
+How work is committed, how stages tagged in [ROADMAP.md](ROADMAP.md) are executed, and how an evaluation experiment runs from start to finish.
 
 ## 1. Stagger commits
 
@@ -100,3 +100,27 @@ Applies only to stages tagged `branch`. The agent acts as **Parallel Branch Orch
 ### Both tags
 
 When a stage has both tags, the orchestrator plans with the `branch` JSON first, then delegates each branch to a subagent under the `orchestration` rules, then evaluates each branch against the merge gates.
+
+## 3. Evaluation experiment lifecycle
+
+Every experiment follows these steps. Methodology details are in [EVALUATION.md](EVALUATION.md); components are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+| Step | Action | Output | Gate |
+|---|---|---|---|
+| 1. Plan | Write hypotheses, configurations, primary metrics, budget-equivalence rule, success threshold, repeat count, analysis plan | `experiments/<id>/plan.md` | Reviewed before any run |
+| 2. Budget approval | State the estimated token, cost, and compute spend | Recorded approval in the plan | **No paid runs without explicit human approval** |
+| 3. Environment init | `weave-eval validate-env`; materialize repo at pinned commit; verify content hashes; smoke-test runtime | Environment hash in run manifest | Environment version is frozen and grader QA passed |
+| 4. Agent execution | Create worktrees, start sandboxed agents with configuration-specific instructions, tools, budgets, and coordination toggles | Normalized traces, snapshots, termination reasons | Isolation checks pass at startup |
+| 5. Integration | Combine final per-agent revisions by the recorded procedure | Integration revision, or a recorded combination failure | n/a |
+| 6. Grading | Hidden grader runs on a snapshot copy, in fresh containers, after all agents stop | Grade result (`reward`, per-criterion, flags) | Grader version matches the plan |
+| 7. Validity check | Classify environment failures; re-run them; audit a sample of grades | Valid-run set; audit notes | Environment failure rate reported |
+| 8. Failure analysis | Label failures with the taxonomy, link earliest events, mark confirmed or plausible | Labels in run directories | Labels made before viewing detector output (for coordination ground truth) |
+| 9. Reporting | `weave-eval report` from stored runs; CIs; negative results; overhead | Report in `experiments/<id>/` | Numbers come only from run directories |
+
+Rules:
+
+- **Never fabricate or extrapolate results.** If a run did not happen, its numbers do not exist.
+- **Never change the environment or grader mid-experiment.** A change bumps the version and starts a new experiment.
+- **Development vs held-out.** Tuning the coordination engine uses the development split only. The held-out split is used only for planned, reported runs.
+- **Deviations.** Any deviation from the plan is recorded in the report with its reason.
+- **Commits.** Plans and reports are committed as `docs:`; environment and grader changes as `feat:` or `test:`. Run directories are not committed (`runs/` is git-ignored).
