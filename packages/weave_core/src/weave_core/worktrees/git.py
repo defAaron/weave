@@ -343,7 +343,26 @@ class GitWorktreeManager:
             ["diff-tree", "-r", "-z", "--name-only", "--no-renames", copy.base_commit, commit],
             git_dir=git_dir,
         )
-        return Snapshot(seq=seq, commit=commit, files_changed=len(_split_z(changed)))
+        paths = tuple(_split_z(changed))
+        return Snapshot(seq=seq, commit=commit, files_changed=len(paths), paths=paths)
+
+    def drop_snapshot_refs(self, copy: AgentCopy) -> list[str]:
+        """Delete every ref under ``refs/weave/snapshots/`` in the agent copy; return their names.
+
+        The agent can create or rewrite refs in its own copy, so the harness never trusts them:
+        it drops them all before each snapshot (while the agent is paused or stopped), so the
+        following :meth:`export` carries only the snapshot just taken. The run repository and the
+        harness's ``snapshots.jsonl`` are the authoritative record.
+        """
+        git_dir = copy.path / ".git"
+        # Ref names cannot contain control characters, so one name per line is unambiguous.
+        out = _git_text(
+            ["for-each-ref", "--format=%(refname)", SNAPSHOT_REF_PREFIX], git_dir=git_dir
+        )
+        refs = [line for line in out.splitlines() if line]
+        for ref in refs:
+            _git(["update-ref", "--no-deref", "-d", ref], git_dir=git_dir)
+        return refs
 
     def _snapshot_entries(self, copy: AgentCopy) -> list[_Entry]:
         git_dir = copy.path / ".git"

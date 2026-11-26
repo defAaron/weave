@@ -38,6 +38,8 @@ class Snapshot:
     seq: int
     commit: str
     files_changed: int
+    paths: tuple[str, ...] = ()
+    """Paths that differ from the base commit (``files_changed == len(paths)``)."""
 
 
 class WorktreeManager(Protocol):
