@@ -1,0 +1,396 @@
+"""Claude Code adapter: runs the ``claude`` CLI headless in the agent sandbox and maps its
+``stream-json`` output to trace events.
+
+Verified against Claude Code 2.1.332 in ``weave/agent-sandbox:0.1.0-claude`` (see
+``docs/providers/claude-code.md`` and the capability matrix in
+``adapters/capabilities/claude_code-2.1.332.json``). What was observed and how it is mapped:
+
+- ``system``/``init`` -> ``message`` (session id, model, tools, permission mode, CLI version).
+  Other ``system`` subtypes -> ``message`` with the subtype only; ``thinking_tokens`` (a running
+  *estimate*) and ``ui_invalidate`` (UI noise) are not recorded (they stay in ``stdout.log``).
+- ``assistant`` -> one event per content block: ``text`` -> ``message``; ``tool_use`` ->
+  ``tool_call`` (counted for the tool-call budget); ``thinking``/``redacted_thinking`` -> a
+  ``message`` that records only that a block occurred (``thinking`` listed unavailable; content and
+  signature are never recorded). An assistant event with an ``error`` field (for example
+  ``authentication_failed``) -> ``error``.
+- Per-message ``usage`` on ``assistant`` events is **not** used: it is the stream-start snapshot
+  (``output_tokens`` is not final) and is repeated on every content block of one API message.
+- ``user`` -> ``tool_result`` per ``tool_result`` block, ``message`` per text block or plain-string
+  content (injected or replayed user messages).
+- ``result`` -> ``usage`` with the provider's per-result token counts (``usage``) and the cost delta
+  since the previous result (``model_usage_since_last_result[*].costUSD``). ``total_cost_usd`` is
+  cumulative for the process, so it is recorded as ``total_cost_usd_cumulative`` and used as the
+  delta only for the first result. ``usage_tokens`` is input + output + cache creation + cache read
+  tokens. An error result (``is_error``) also yields an ``error`` event (``error_max_turns``,
+  ``error_max_budget_usd``, ``error_during_execution``, ...).
+- ``control_response`` -> ``message``. Anything else -> a derived ``message`` naming the type.
+
+Cost is what the CLI reports (``costBasis: "list"``: computed by the client at list price), not an
+invoice.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping, Sequence
+from pathlib import Path, PurePosixPath
+from typing import Any, Final
+
+from weave_core.adapters.base import AgentLaunchSpec, LaunchCommand, ParsedEvent
+from weave_core.capabilities import CapabilityMatrix
+
+CLAUDE_CODE_VERSION: Final = "2.1.332"
+CLAUDE_CODE_IMAGE: Final = "weave/agent-sandbox:0.1.0-claude"
+"""Agent image with the pinned CLI (``packages/weave_core/docker/agent-sandbox-claude``)."""
+CREDENTIAL_ENV: Final = "ANTHROPIC_API_KEY"
+ALLOWED_HOSTS: Final = ("api.anthropic.com",)
+"""The only host the CLI contacted with :data:`QUIET_ENV` set (proxy decision logs)."""
+QUIET_ENV: Final[Mapping[str, str]] = {
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "DISABLE_TELEMETRY": "1",
+    "DISABLE_ERROR_REPORTING": "1",
+    "DISABLE_AUTOUPDATER": "1",
+}
+"""Without these the CLI also tried ``http-intake.logs.us5.datadoghq.com`` (denied)."""
+PROMPT_ENV: Final = "WEAVE_PROMPT_FILE"
+MATRIX_FILE: Final = Path(__file__).with_name("capabilities") / (
+    f"claude_code-{CLAUDE_CODE_VERSION}.json"
+)
+
+TEXT_LIMIT: Final = 8000
+"""Longest text or tool output recorded in a trace payload (the full line is in stdout.log)."""
+IGNORED_SYSTEM: Final = frozenset({"thinking_tokens", "ui_invalidate"})
+EXTRA_KEYS: Final = frozenset(
+    {"max_budget_usd", "session_id", "resume", "no_session_persistence", "bare"}
+)
+UUID_RE: Final = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+MODEL_RE: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,127}$")
+TOKEN_KEYS: Final = (
+    "input_tokens",
+    "output_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+)
+
+
+def _clip(value: Any) -> Any:
+    if isinstance(value, str) and len(value) > TEXT_LIMIT:
+        return value[:TEXT_LIMIT] + f"... [{len(value) - TEXT_LIMIT} chars truncated]"
+    return value
+
+
+def _tool_result_text(content: Any) -> Any:
+    """Tool result content is a string or a list of blocks; keep text, name other blocks."""
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "text":
+                parts.append(str(block.get("text", "")))
+            elif isinstance(block, dict):
+                parts.append(f"[{block.get('type', 'block')}]")
+        return _clip("\n".join(parts))
+    return _clip(content)
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _non_negative_int(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _non_negative_float(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
+        return None
+    return float(value)
+
+
+class ClaudeCodeAdapter:
+    """``ProviderAdapter`` for the Claude Code CLI (headless ``-p``, ``stream-json``).
+
+    ``AgentLaunchSpec.extra`` accepts ``max_budget_usd`` (float, the CLI's own spend cap),
+    ``session_id`` (UUID for a new session), ``resume`` (session id to continue; needs the
+    session store from the earlier run in ``$HOME/.claude``), ``no_session_persistence`` (bool),
+    and ``bare`` (bool, default True: no hooks, plugins sync, CLAUDE.md auto-discovery, or
+    keychain/OAuth; authentication is strictly ``ANTHROPIC_API_KEY``).
+    """
+
+    name = "claude_code"
+
+    def __init__(self, matrix_file: Path = MATRIX_FILE) -> None:
+        self._matrix_file = matrix_file
+
+    def capabilities(self) -> CapabilityMatrix:
+        return CapabilityMatrix.model_validate_json(self._matrix_file.read_text(encoding="utf-8"))
+
+    def support_files(self) -> dict[PurePosixPath, Path]:
+        """Nothing to mount: the CLI is in the image and the prompt is in the input directory."""
+        return {}
+
+    # -- launch -----------------------------------------------------------------------------
+
+    def build_command(self, spec: AgentLaunchSpec) -> LaunchCommand:
+        if not MODEL_RE.match(spec.model):
+            raise ValueError(f"invalid model name {spec.model!r}")
+        unknown = set(spec.extra) - EXTRA_KEYS
+        if unknown:
+            raise ValueError(f"unknown claude_code options: {sorted(unknown)}")
+        extra = spec.extra
+        flags: list[str] = []
+        if extra.get("bare", True):
+            flags.append("--bare")
+        flags += [
+            "-p",
+            "--output-format", "stream-json",
+            "--verbose",
+            "--model", spec.model,
+            # The sandbox is the permission boundary (no network beyond the provider, own clone
+            # only); inside it the agent must not block on prompts nobody can answer.
+            "--permission-mode", "bypassPermissions",
+        ]  # fmt: skip
+        if spec.max_turns is not None:
+            if spec.max_turns < 1:
+                raise ValueError("max_turns must be >= 1")
+            flags += ["--max-turns", str(spec.max_turns)]
+        budget = extra.get("max_budget_usd")
+        if budget is not None:
+            value = _non_negative_float(budget)
+            if value is None or value == 0:
+                raise ValueError(f"max_budget_usd must be a positive number, got {budget!r}")
+            flags += ["--max-budget-usd", f"{value:g}"]
+        for key, flag in (("session_id", "--session-id"), ("resume", "--resume")):
+            value = extra.get(key)
+            if value is not None:
+                if not isinstance(value, str) or not UUID_RE.match(value):
+                    raise ValueError(f"{key} must be a lowercase UUID, got {value!r}")
+                flags += [flag, value]
+        if extra.get("session_id") and extra.get("resume"):
+            raise ValueError("session_id and resume are mutually exclusive")
+        if extra.get("no_session_persistence"):
+            flags.append("--no-session-persistence")
+        # Headless mode reads the prompt from stdin; the sandbox's stdin is not attached, so the
+        # prompt file is redirected in. $0 is a label, "$@" are the flags (no quoting issues).
+        argv = ["bash", "-c", f'exec claude "$@" < "${PROMPT_ENV}"', "claude", *flags]
+        return LaunchCommand(
+            argv=argv,
+            env={**QUIET_ENV, PROMPT_ENV: str(spec.prompt_file)},
+            credential_env=(CREDENTIAL_ENV,),
+            allowed_hosts=ALLOWED_HOSTS,
+        )
+
+    # -- parsing ----------------------------------------------------------------------------
+
+    def parse_line(self, line: str) -> list[ParsedEvent]:
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            obj = None
+        if not isinstance(obj, dict) or not isinstance(obj.get("type"), str):
+            return [ParsedEvent(kind="error", payload={"unparsed": line[:2000]}, source="derived")]
+        kind = obj["type"]
+        if kind == "system":
+            return self._system(obj)
+        if kind == "assistant":
+            return self._assistant(obj)
+        if kind == "user":
+            return self._user(obj)
+        if kind == "result":
+            return self._result(obj)
+        if kind == "control_response":
+            response = _dict(obj.get("response"))
+            return [
+                ParsedEvent(
+                    kind="message",
+                    payload={
+                        "event": "control_response",
+                        "subtype": response.get("subtype"),
+                        "request_id": response.get("request_id"),
+                    },
+                )
+            ]
+        return [
+            ParsedEvent(
+                kind="message", payload={"event": "unrecognized", "type": kind}, source="derived"
+            )
+        ]
+
+    @staticmethod
+    def _system(obj: Mapping[str, Any]) -> list[ParsedEvent]:
+        subtype = obj.get("subtype")
+        if subtype in IGNORED_SYSTEM:
+            return []
+        if subtype == "init":
+            payload = {
+                "event": "init",
+                "session_id": obj.get("session_id"),
+                "model": obj.get("model"),
+                "cwd": obj.get("cwd"),
+                "tools": obj.get("tools"),
+                "permission_mode": obj.get("permissionMode"),
+                "claude_code_version": obj.get("claude_code_version"),
+                "api_key_source": obj.get("apiKeySource"),
+            }
+            return [ParsedEvent(kind="message", payload=payload)]
+        return [ParsedEvent(kind="message", payload={"event": "system", "subtype": subtype})]
+
+    @staticmethod
+    def _assistant(obj: Mapping[str, Any]) -> list[ParsedEvent]:
+        message = _dict(obj.get("message"))
+        base = {"role": "assistant", "message_id": message.get("id"), "model": message.get("model")}
+        if obj.get("parent_tool_use_id"):
+            base["parent_tool_use_id"] = obj["parent_tool_use_id"]
+        out: list[ParsedEvent] = []
+        content = message.get("content")
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict):
+                continue
+            btype = block.get("type")
+            if btype == "text":
+                out.append(
+                    ParsedEvent(kind="message", payload={**base, "text": _clip(block.get("text"))})
+                )
+            elif btype == "tool_use":
+                out.append(
+                    ParsedEvent(
+                        kind="tool_call",
+                        payload={
+                            **base,
+                            "id": block.get("id"),
+                            "name": block.get("name"),
+                            "input": block.get("input"),
+                        },
+                        is_tool_call=True,
+                    )
+                )
+            elif btype in ("thinking", "redacted_thinking"):
+                out.append(
+                    ParsedEvent(
+                        kind="message", payload={**base, "block": btype}, unavailable=("thinking",)
+                    )
+                )
+            else:
+                out.append(ParsedEvent(kind="message", payload={**base, "block": btype}))
+        if obj.get("error"):
+            out.append(
+                ParsedEvent(
+                    kind="error",
+                    payload={
+                        "error": obj.get("error"),
+                        "api_error": bool(obj.get("is_api_error_message")),
+                        "message_id": message.get("id"),
+                    },
+                )
+            )
+        return out
+
+    @staticmethod
+    def _user(obj: Mapping[str, Any]) -> list[ParsedEvent]:
+        message = _dict(obj.get("message"))
+        content = message.get("content")
+        extra: dict[str, Any] = {}
+        if obj.get("parent_tool_use_id"):
+            extra["parent_tool_use_id"] = obj["parent_tool_use_id"]
+        if isinstance(content, str):
+            return [ParsedEvent(kind="message", payload={"role": "user", "text": _clip(content)})]
+        out: list[ParsedEvent] = []
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_result":
+                out.append(
+                    ParsedEvent(
+                        kind="tool_result",
+                        payload={
+                            **extra,
+                            "id": block.get("tool_use_id"),
+                            "is_error": bool(block.get("is_error")),
+                            "content": _tool_result_text(block.get("content")),
+                        },
+                    )
+                )
+            elif block.get("type") == "text":
+                out.append(
+                    ParsedEvent(
+                        kind="message",
+                        payload={**extra, "role": "user", "text": _clip(block.get("text"))},
+                    )
+                )
+            else:
+                block_payload = {**extra, "role": "user", "block": block.get("type")}
+                out.append(ParsedEvent(kind="message", payload=block_payload))
+        return out
+
+    @staticmethod
+    def _result(obj: Mapping[str, Any]) -> list[ParsedEvent]:
+        usage = _dict(obj.get("usage"))
+        payload: dict[str, Any] = {}
+        unavailable: list[str] = []
+        tokens: int | None = None
+        for key in TOKEN_KEYS:
+            value = _non_negative_int(usage.get(key))
+            if value is None:
+                unavailable.append(key)
+                continue
+            payload[key] = value
+            tokens = (tokens or 0) + value
+        cost = ClaudeCodeAdapter._cost_delta(obj)
+        if cost is None:
+            unavailable.append("cost_usd")
+        else:
+            payload["cost_usd"] = cost
+        cumulative = _non_negative_float(obj.get("total_cost_usd"))
+        if cumulative is not None:
+            payload["total_cost_usd_cumulative"] = cumulative
+        for key in (
+            "subtype",
+            "is_error",
+            "num_turns",
+            "terminal_reason",
+            "stop_reason",
+            "result_index",
+            "duration_ms",
+            "duration_api_ms",
+            "session_id",
+        ):
+            if key in obj:
+                payload[key] = obj[key]
+        events = [
+            ParsedEvent(
+                kind="usage",
+                payload=payload,
+                unavailable=tuple(unavailable),
+                usage_tokens=tokens,
+                cost_usd=cost,
+            )
+        ]
+        if obj.get("is_error"):
+            errors = obj.get("errors")
+            detail: dict[str, Any] = {
+                "error": obj.get("subtype"),
+                "terminal_reason": obj.get("terminal_reason"),
+            }
+            if isinstance(errors, list):
+                detail["errors"] = [_clip(str(e)) for e in errors]
+            elif isinstance(obj.get("result"), str):
+                detail["result"] = _clip(obj["result"])
+            events.append(ParsedEvent(kind="error", payload=detail))
+        return events
+
+    @staticmethod
+    def _cost_delta(obj: Mapping[str, Any]) -> float | None:
+        """Cost of this result alone. ``total_cost_usd`` is cumulative per process (observed with
+        two results in one stream-json session), so it is a delta only for the first result."""
+        since = obj.get("model_usage_since_last_result")
+        if isinstance(since, dict) and since:
+            costs: Sequence[float | None] = [
+                _non_negative_float(m.get("costUSD")) if isinstance(m, dict) else None
+                for m in since.values()
+            ]
+            if all(c is not None for c in costs):
+                return float(sum(c for c in costs if c is not None))
+            return None
+        if obj.get("result_index", 0) == 0:
+            return _non_negative_float(obj.get("total_cost_usd"))
+        return None

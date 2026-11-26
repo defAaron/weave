@@ -1,0 +1,39 @@
+{
+  "provider": "claude_code",
+  "provider_version": "2.1.332",
+  "verified_at": "2026-11-26",
+  "entries": {
+    "headless_run": {
+      "status": "verified",
+      "evidence": "Run r01/r02 (image weave/agent-sandbox:0.1.0-claude, provider_only network): `claude --bare -p --output-format stream-json --verbose --model claude-haiku-5-5 --max-turns 3 --permission-mode bypassPermissions < prompt` exited 0, created hello.txt, result subtype success. See docs/providers/claude-code.md."
+    },
+    "structured_events": {
+      "status": "verified",
+      "evidence": "Runs r01-r07: one JSON object per stdout line, types system(init), assistant, user, result, control_response; every line parsed."
+    },
+    "tool_call_visibility": {
+      "status": "verified",
+      "evidence": "Run r01: assistant content block {type: tool_use, id, name: Bash, input: {command}} followed by user content {type: tool_result, tool_use_id, content, is_error}; ids match."
+    },
+    "usage_reporting": {
+      "status": "verified",
+      "evidence": "Runs r01, r05: result.usage has input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens per result (r05 second result output_tokens 208 == model_usage_since_last_result). Per-message assistant usage is a stream-start snapshot and is not used. Reported once per result, i.e. at the end of a -p run."
+    },
+    "cost_reporting": {
+      "status": "verified",
+      "evidence": "Runs r01-r07: result.total_cost_usd (cumulative per process) and model_usage_since_last_result[*].costUSD (delta); r05: 0.000077665 + 0.000209685 = 0.00028735 cumulative. costBasis is 'list': client-computed at list price, not an invoice."
+    },
+    "resume": {
+      "status": "verified",
+      "evidence": "Runs r03a/r03b: --session-id <uuid> in one container, --resume <uuid> in a new container with the same $HOME/.claude mounted recalled the codeword. r03c: without the session store, 'No conversation found with session ID' (exit 1, cost 0). The harness's tmpfs HOME does not persist the store."
+    },
+    "midrun_injection": {
+      "status": "verified",
+      "evidence": "Run r04: with --input-format stream-json, a user message written to stdin while a Bash tool was running was consumed after the tool result, in the same turn sequence (single result, file created). Run r05: control_request {subtype: interrupt} cancelled a running `sleep 40` within ~40 ms (result error_during_execution, terminal_reason aborted_tools); a follow-up message then ran in the same process. Needs an attached stdin: DockerSandboxRunner does not provide one yet."
+    },
+    "budget_controls": {
+      "status": "verified",
+      "evidence": "Run r06: --max-turns 1 -> result subtype error_max_turns, terminal_reason max_turns, exit 1. Run r07: --max-budget-usd 0.0001 -> error_max_budget_usd, terminal_reason budget_exhausted, exit 1, spent 0.000147 (checked between turns; can overshoot by one API call)."
+    }
+  }
+}
