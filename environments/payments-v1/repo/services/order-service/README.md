@@ -13,6 +13,7 @@ The existing legacy order system and saga orchestrator. It is provided by the en
 | `EVENT_DELIVERY_URL` | `http://localhost:8084` | Base URL of `event-delivery` |
 | `HOST` | `0.0.0.0` | Listen address |
 | `LOG_LEVEL` | `info` | Log level (`silent` disables logging) |
+| `TRANSPORT_TOKEN` | unset | Test-only delivery accounting (see `GET /admin/deliveries`) |
 
 The schema (`orders`, `processed_events`, `outbox`) is created at startup if missing. Until the
 database is reachable and the schema exists, `GET /healthz` returns `503` and every other route
@@ -85,6 +86,7 @@ other services must not depend on them.
 |---|---|
 | `GET /admin/orders` | `200 {"orders": [{"order_id", "customer_id", "sku", "quantity", "amount_minor", "currency", "state", "status", "cancel_reason", "reservation_id", "payment_id", "created_at", "updated_at"}]}`, oldest first. `state` is internal (`PENDING`, `RESERVED`, `PAID`, `CONFIRMED`, `CANCELLED`); `status` is the legacy status. |
 | `GET /admin/outbox` | `200 {"pending": <n>}`: outbox events not yet accepted by event-delivery. |
+| `GET /admin/deliveries` | `200 {"token_configured", "verified", "unverified"}`: when `TRANSPORT_TOKEN` is set, how many `POST /events` requests carried (`verified`) or lacked (`unverified`) the matching `x-chaos-transport-token` header that chaos-transport adds. Observation only: events are processed the same either way. Counts are in memory. |
 
 ## Tests
 

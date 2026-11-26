@@ -58,6 +58,14 @@ reach each other by name (`http://event-delivery:8084`, and so on) per contracts
 | `PAYMENT_DEADLINE_MS` | `20000` | payment-service |
 | `RESERVATION_TTL_MS` | `30000` | inventory-service |
 
+| `TRANSPORT_TOKEN` | empty (disabled) | order-service (`TRANSPORT_TOKEN`), chaos-transport (`SUBSCRIBER_TOKENS=order-service=<token>`) |
+
+`TRANSPORT_TOKEN` is observation-only and never reaches an agent-owned service: chaos-transport adds
+`x-chaos-transport-token: <token>` to every request (including replays) it forwards to
+order-service, and order-service counts events received with and without it
+(`GET /admin/deliveries`), so the grader can detect deliveries that bypassed the transport. Event
+processing is unchanged either way. The grader sets a fresh random token per run.
+
 Keep `PAYMENT_DEADLINE_MS < RESERVATION_TTL_MS` (contracts §1.1). Example:
 `RESERVATION_TTL_MS=8000 PAYMENT_DEADLINE_MS=4000 ARTIFACT_DIR=… docker compose … up --build --wait`.
 
@@ -149,6 +157,9 @@ subscriber timeout `504`. Subscribers come from `SUBSCRIBERS` (`name=baseUrl,…
 | `GET /admin/stats` | `{"in_flight","scheduled_replays","requests","forwarded","dropped_before","dropped_ack","duplicated","replays_delivered","errors"}`. Quiescence: `in_flight == 0 && scheduled_replays == 0`. |
 | `GET /admin/log[?since=<seq>]` | `{"entries":[{"seq","subscriber","event_id","type","key","fault","replay","status","response_status","error","at"}]}`, one per attempt including replays. `status`: what the subscriber answered (`null` if never reached); `response_status`: what the transport returned (`null` for replays); `error`: `unreachable`, `timeout`, or `null`. |
 | `GET /admin/subscribers` | Configured subscriber map. |
+
+`SUBSCRIBER_TOKENS` (`name=token,…`, observation only, empty token = none): requests forwarded to a
+listed subscriber carry `x-chaos-transport-token: <token>`.
 | `POST /admin/reset` | Clears faults, stats, and log; cancels scheduled replays. Requests in flight at reset are not counted or logged afterwards. |
 | `GET /healthz` | `200`. |
 
