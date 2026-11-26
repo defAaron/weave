@@ -15,7 +15,7 @@ Stages are grouped by priority (P0–P4) and carry execution tags. Tag meanings 
 |---|---|---|---|---|---|
 | 0 | P0 | Docs & foundation | none | none | done |
 | 1 | P0 | Scaffolding & shared schemas | none | 0 | done |
-| 2 | P0 | Environment `payments-v1` + hidden grader | `orchestration` `branch` | 1 | not started |
+| 2 | P0 | Environment `payments-v1` + hidden grader | `orchestration` `branch` | 1 | done |
 | 3 | P0 | Execution harness | `orchestration` `branch` | 1 | not started |
 | 4 | P1 | Grader validation | `orchestration` `branch` | 2 | not started |
 | 5 | P1 | Experiment runner & baselines A/B/C | `orchestration` | 3, 4 | not started |
@@ -99,6 +99,8 @@ Tags: `orchestration` `branch`. Integration branch `stage/2-payments-env`. The s
 Owned paths do not overlap. The grader depends only on the contracts and the runtime fakes' observation APIs.
 
 **Exit:** environment materializes and resets from its manifest with matching hashes; the reference implementation scores 1.0 with no flags; every hidden check is traced to a requirement; grading runs end to end via `weave-eval grade` without any agent.
+
+**Status:** done. Materialization yields an identical base commit across directories and the content hash is location-independent; the reference scored 1.0 (50/50 checks, no flags) on two consecutive gradings; `check-traceability` passes in CI (REQ-EVT-3 and REQ-EVT-5 are not covered by any hidden check). The first cross-check scored 0.946 and exposed two timing assumptions in the grader, which were fixed. The environment is not frozen: grader QA (Stage 4) and pilot calibration (Stage 5) come first.
 
 ### Stage 3: Execution harness
 
