@@ -369,6 +369,34 @@ def test_snapshot_seq_is_immutable(manager: GitWorktreeManager, copy: AgentCopy)
         manager.snapshot(copy, -1)
 
 
+def test_snapshot_lists_changed_paths(manager: GitWorktreeManager, copy: AgentCopy) -> None:
+    (copy.path / "new.txt").write_text("n\n")
+    (copy.path / "README.md").unlink()
+    snap = manager.snapshot(copy, 0)
+    assert set(snap.paths) == {"new.txt", "README.md"}
+    assert snap.files_changed == len(snap.paths)
+
+
+def test_drop_snapshot_refs_removes_forged_and_old_refs(
+    tmp_path: Path, manager: GitWorktreeManager, copy: AgentCopy
+) -> None:
+    manager.snapshot(copy, 0)
+    head = git(copy.path, "rev-parse", "HEAD").strip()
+    # The agent forges refs, including one at the next seq the harness will use.
+    git(copy.path, "update-ref", "refs/weave/snapshots/1", head)
+    git(copy.path, "update-ref", "refs/weave/snapshots/99", head)
+    dropped = manager.drop_snapshot_refs(copy)
+    assert set(dropped) == {f"refs/weave/snapshots/{n}" for n in (0, 1, 99)}
+    assert git(copy.path, "for-each-ref", "refs/weave/snapshots/") == ""
+    assert git(copy.path, "rev-parse", "refs/weave/base").strip() == copy.base_commit
+    snap = manager.snapshot(copy, 1)  # no longer blocked by the forged ref
+    run_repo = tmp_path / "run.git"
+    manager.export(copy, run_repo)
+    exported = git(run_repo, "for-each-ref", "--format=%(refname)", "refs/agents/")
+    assert exported.split() == ["refs/agents/payment/base", "refs/agents/payment/snapshots/1"]
+    assert git(run_repo, "rev-parse", "refs/agents/payment/snapshots/1").strip() == snap.commit
+
+
 # --- export, patch, remove -------------------------------------------------------------------
 
 
