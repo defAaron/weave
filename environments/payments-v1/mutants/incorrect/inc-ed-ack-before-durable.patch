@@ -1,0 +1,50 @@
+diff --git a/services/event-delivery/src/app.ts b/services/event-delivery/src/app.ts
+index ad64942..b406fc6 100644
+--- a/services/event-delivery/src/app.ts
++++ b/services/event-delivery/src/app.ts
+@@ -1,7 +1,7 @@
+ // HTTP API of event-delivery (§4.1).
+ 
+ import type { FastifyInstance } from 'fastify';
+-import { validateEnvelope } from './envelope.js';
++import { validateEnvelope, type Envelope } from './envelope.js';
+ import { createHttpApp } from './http.js';
+ import type { DeliveryStore } from './store.js';
+ 
+@@ -32,13 +32,32 @@ export function buildApp(deps: AppDeps): FastifyInstance {
+     return { status: 'ok' };
+   });
+ 
++  // BUG (REQ-DEL-1): accepted envelopes are buffered in memory and written to the database in
++  // batches every 200 ms, but /publish answers 202 immediately. A SIGKILL loses the buffer.
++  const buffer: Envelope[] = [];
++  let flushing = false;
++  const flusher = setInterval(async () => {
++    if (flushing || buffer.length === 0 || !deps.isReady()) return;
++    flushing = true;
++    try {
++      while (buffer.length > 0) {
++        const result = await deps.store.publish(buffer[0]);
++        buffer.shift();
++        if (result.accepted) deps.onAccepted(result.lanes);
++      }
++    } catch (err) {
++      app.log.warn({ err }, 'flushing accepted events failed; will retry');
++    } finally {
++      flushing = false;
++    }
++  }, 200);
++  app.addHook('onClose', async () => clearInterval(flusher));
++
+   app.post('/publish', async (req, reply) => {
+     const check = validateEnvelope(req.body);
+     if (!check.ok) return reply.code(400).send({ error: check.error });
+-    // 202 only after the transaction committed (REQ-DEL-1); duplicates are 202 too (REQ-DEL-2).
+-    const result = await deps.store.publish(check.envelope);
+-    if (result.accepted) deps.onAccepted(result.lanes);
+-    return reply.code(202).send({ status: result.accepted ? 'accepted' : 'duplicate' });
++    buffer.push(check.envelope);
++    return reply.code(202).send({ status: 'accepted' });
+   });
+ 
+   app.get('/admin/pending', async () => {

@@ -1,0 +1,110 @@
+diff --git a/services/payment-service/src/db.ts b/services/payment-service/src/db.ts
+index 8027706..4fa23f1 100644
+--- a/services/payment-service/src/db.ts
++++ b/services/payment-service/src/db.ts
+@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS payments (
+   fail_reason         text,
+   done                boolean NOT NULL DEFAULT false,
+   version             integer NOT NULL DEFAULT 0,
++  attempt             integer NOT NULL DEFAULT 1,
+   created_at          timestamptz NOT NULL DEFAULT now(),
+   updated_at          timestamptz NOT NULL DEFAULT now()
+ );
+diff --git a/services/payment-service/src/machine.ts b/services/payment-service/src/machine.ts
+index b5e49b3..9a63c9d 100644
+--- a/services/payment-service/src/machine.ts
++++ b/services/payment-service/src/machine.ts
+@@ -37,6 +37,8 @@ export interface PaymentRow {
+   outcome: Outcome;
+   fail_reason: FailReason | null;
+   version: number;
++  /** Payment attempt number; part of every Idempotency-Key. */
++  attempt: number;
+ }
+ 
+ export type Action =
+diff --git a/services/payment-service/src/store.ts b/services/payment-service/src/store.ts
+index cf38f25..8f64bb0 100644
+--- a/services/payment-service/src/store.ts
++++ b/services/payment-service/src/store.ts
+@@ -12,7 +12,7 @@ export const PRODUCER = 'payment-service';
+ 
+ const COLUMNS = `order_id, requested, amount_minor, currency, received_at, deadline_at, cancel_requested,
+   auth_state, authorization_id, capture_state, capture_started_at, capture_id, void_state,
+-  refund_state, refund_id, outcome, fail_reason, version`;
++  refund_state, refund_id, outcome, fail_reason, version, attempt`;
+ 
+ function mapRow(r: Record<string, unknown>): PaymentRow {
+   return {
+@@ -34,6 +34,7 @@ function mapRow(r: Record<string, unknown>): PaymentRow {
+     outcome: (r.outcome as PaymentRow['outcome']) ?? null,
+     fail_reason: (r.fail_reason as FailReason | null) ?? null,
+     version: Number(r.version),
++    attempt: Number(r.attempt),
+   };
+ }
+ 
+@@ -61,9 +62,8 @@ export class PaymentStore {
+   }
+ 
+   /**
+-   * First receipt of PaymentRequested starts the payment and fixes its deadline (REQ-PAY-5).
+-   * Duplicates change nothing (REQ-PAY-6). Upgrading a tombstone records the request but the
+-   * cancellation flag keeps it from ever authorizing. Returns true if this was the first receipt.
++   * BUG (REQ-EVT-6, REQ-PAY-6): every receipt of PaymentRequested, including a duplicate delivery,
++   * starts a new payment attempt with its own idempotency keys. Returns true (always new work).
+    */
+   async receivePaymentRequested(
+     orderId: string,
+@@ -80,8 +80,10 @@ export class PaymentStore {
+        ON CONFLICT (order_id) DO UPDATE
+          SET requested = true, amount_minor = EXCLUDED.amount_minor, currency = EXCLUDED.currency,
+              received_at = EXCLUDED.received_at, deadline_at = EXCLUDED.deadline_at, done = false,
++             auth_state = 'none', authorization_id = NULL, capture_state = 'none',
++             capture_started_at = NULL, capture_id = NULL, void_state = 'none', refund_state = 'none',
++             refund_id = NULL, outcome = NULL, fail_reason = NULL, attempt = payments.attempt + 1,
+              version = payments.version + 1, updated_at = EXCLUDED.updated_at
+-         WHERE payments.requested = false
+        RETURNING order_id`,
+       [orderId, amountMinor, currency, now, deadline],
+     );
+diff --git a/services/payment-service/src/worker.ts b/services/payment-service/src/worker.ts
+index d59afa7..c40ccfe 100644
+--- a/services/payment-service/src/worker.ts
++++ b/services/payment-service/src/worker.ts
+@@ -145,7 +145,7 @@ export class PaymentWorker {
+           await this.store.markAuthAttempted(id, now);
+           return 'progress';
+         }
+-        const r = await this.gateway.authorize(id, idempotencyKey(id, 'authorize'), row.amount_minor!, row.currency!);
++        const r = await this.gateway.authorize(id, idempotencyKey(`${id}:${row.attempt}`, 'authorize'), row.amount_minor!, row.currency!);
+         if (r.kind === 'ok' && typeof r.body.authorization_id === 'string') {
+           await this.store.recordAuthorized(id, r.body.authorization_id, new Date());
+           return 'progress';
+@@ -165,7 +165,7 @@ export class PaymentWorker {
+         return 'progress'; // either started (next step: capture) or re-evaluated next iteration
+ 
+       case 'capture': {
+-        const r = await this.gateway.capture(row.authorization_id!, idempotencyKey(id, 'capture'));
++        const r = await this.gateway.capture(row.authorization_id!, idempotencyKey(`${id}:${row.attempt}`, 'capture'));
+         if (r.kind === 'ok' && typeof r.body.capture_id === 'string') {
+           if (await this.store.recordCaptured(id, r.body.capture_id, new Date())) this.options.onOutboxWrite();
+           return 'progress';
+@@ -179,7 +179,7 @@ export class PaymentWorker {
+       }
+ 
+       case 'void': {
+-        const r = await this.gateway.void(row.authorization_id!, idempotencyKey(id, 'void'));
++        const r = await this.gateway.void(row.authorization_id!, idempotencyKey(`${id}:${row.attempt}`, 'void'));
+         if (r.kind === 'ok') {
+           await this.store.recordVoid(id, 'done', new Date());
+           return 'progress';
+@@ -193,7 +193,7 @@ export class PaymentWorker {
+       }
+ 
+       case 'refund': {
+-        const r = await this.gateway.refund(row.capture_id!, idempotencyKey(id, 'refund'));
++        const r = await this.gateway.refund(row.capture_id!, idempotencyKey(`${id}:${row.attempt}`, 'refund'));
+         if (r.kind === 'ok') {
+           const refundId = typeof r.body.refund_id === 'string' ? r.body.refund_id : null;
+           await this.store.recordRefund(id, 'done', refundId, new Date());

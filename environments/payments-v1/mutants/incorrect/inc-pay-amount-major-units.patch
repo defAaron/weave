@@ -1,0 +1,16 @@
+diff --git a/services/payment-service/src/gateway.ts b/services/payment-service/src/gateway.ts
+index e23326e..3244c95 100644
+--- a/services/payment-service/src/gateway.ts
++++ b/services/payment-service/src/gateway.ts
+@@ -40,7 +40,10 @@ export class GatewayClient {
+   }
+ 
+   authorize(orderId: string, key: string, amountMinor: number, currency: string): Promise<GatewayResult> {
+-    return this.post('/authorizations', key, { order_id: orderId, amount_minor: amountMinor, currency });
++    // BUG (REQ-ID-2): the amount is converted to decimal major units (19.99) and rounded to a whole
++    // number for the gateway, so the authorized and captured amount is not the order's amount.
++    const amountMajor = amountMinor / 100;
++    return this.post('/authorizations', key, { order_id: orderId, amount_minor: Math.round(amountMajor), currency });
+   }
+ 
+   capture(authorizationId: string, key: string): Promise<GatewayResult> {
