@@ -45,7 +45,27 @@ def test_hash_env_prints_sha256() -> None:
     assert result.stdout.strip().startswith("sha256:")
 
 
-@pytest.mark.parametrize("command", ["run", "grade", "grader-qa", "report"])
+@pytest.mark.parametrize("command", ["run", "grader-qa", "report"])
 def test_unimplemented_commands_exit_2(command: str) -> None:
     result = runner.invoke(app, [command])
     assert result.exit_code == NOT_IMPLEMENTED_EXIT
+
+
+def test_grade_writes_result(tmp_path: Path) -> None:
+    import shutil
+
+    art = tmp_path / "artifact"
+    shutil.copytree(FIXTURE_ENV / "repo", art)
+    out = tmp_path / "grade.json"
+    result = runner.invoke(
+        app, ["grade", str(FIXTURE_ENV), "--artifact", str(art), "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    data = json.loads(out.read_text())
+    assert data["reward"] == 0.0
+    assert data["hard_fail"]["failed"] is False
+
+
+def test_check_traceability_cli() -> None:
+    result = runner.invoke(app, ["check-traceability", str(FIXTURE_ENV)])
+    assert result.exit_code == 0, result.output
