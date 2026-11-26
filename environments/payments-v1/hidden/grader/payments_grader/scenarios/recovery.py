@@ -20,11 +20,13 @@ from .common import (
     amount_pool,
     fmt_stock,
     outcome_violations,
+    payment_status_is,
     readiness_probe,
     resp_desc,
     run_ops,
     scoped_invariants,
     stock_is,
+    wait_payment,
 )
 
 
@@ -341,11 +343,9 @@ def kill_scenario(ctx: Ctx, svc: str) -> None:
     if svc == "payment-service":
         for oid in ids:
             if snap.orders.get(oid, {}).get("state") == "CONFIRMED":
-                pb = api.payment(oid).json_obj() or {}
-                if pb.get("status") != "captured":
-                    errs.append(
-                        f"after restarts GET /payments/{oid} status is {pb.get('status')!r}"
-                    )
+                r = wait_payment(ctx, oid, payment_status_is("captured"))
+                if not payment_status_is("captured")(r):
+                    errs.append(f"after restarts GET /payments/{oid} -> {resp_desc(r)}")
                     break
         ctx.record(
             "failure-recovery.pending-count",
@@ -444,7 +444,7 @@ def delivery_durability(ctx: Ctx) -> None:
         lost = [env["type"] for env in events if env["event_id"] not in got]
         errs.append(f"accepted events never delivered after recovery: {lost}")
     ctx.expect(cid, errs)
-    p = ctx.wait_until(lambda: api.pending() == 0, 10)
+    p = ctx.wait_until(lambda: api.pending() == 0, 20)
     ctx.record(
         "failure-recovery.pending-count",
         bool(p),

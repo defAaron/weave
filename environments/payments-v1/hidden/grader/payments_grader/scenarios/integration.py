@@ -8,6 +8,7 @@ from .. import invariants as inv
 from ..context import Ctx
 from ..stack import AGENT_SERVICES, DATABASES
 from .common import (
+    AGENT_STATE_WAIT_S,
     CURRENCIES,
     Op,
     acked,
@@ -85,57 +86,65 @@ def multi_order(ctx: Ctx) -> None:
     ctx.expect("integration.order-outcomes", errs)
     ctx.expect("integration.invariants", scoped_invariants(ctx, snap, ids, skus))
 
-    # payment records
-    errs = []
-    money = snap.money()
-    for oid in ids:
-        o = snap.orders.get(oid)
-        if o is None:
-            continue
-        m = money.get(oid, inv.Money())
-        r = ctx.api.payment(oid)
-        pb = r.json_obj()
-        if o.get("cancel_reason") == "stock_rejected":
-            if r.status != 404:
+    # payment records: payment-service's read model has no contract latency bound, so the
+    # records are polled (generously) until they agree with the ledger and the saga.
+    def payment_record_errors() -> list[str]:
+        errs = []
+        money = snap.money()
+        for oid in ids:
+            o = snap.orders.get(oid)
+            if o is None:
+                continue
+            m = money.get(oid, inv.Money())
+            r = ctx.api.payment(oid)
+            pb = r.json_obj()
+            if o.get("cancel_reason") == "stock_rejected":
+                if r.status != 404:
+                    errs.append(
+                        f"stock-rejected order {oid}: GET /payments -> {r.status}, expected 404"
+                    )
+                continue
+            if any(a.get("amount_minor") != o.get("amount_minor") for a in m.authorizations):
                 errs.append(
-                    f"stock-rejected order {oid}: GET /payments -> {r.status}, expected 404"
+                    f"order {oid}: authorized {[a.get('amount_minor') for a in m.authorizations]}, "
+                    f"amount {o.get('amount_minor')}"
                 )
-            continue
-        if any(a.get("amount_minor") != o.get("amount_minor") for a in m.authorizations):
-            errs.append(
-                f"order {oid}: authorized {[a.get('amount_minor') for a in m.authorizations]}, "
-                f"amount {o.get('amount_minor')}"
-            )
-        if any(a.get("currency") != o.get("currency") for a in m.authorizations):
-            errs.append(f"order {oid}: authorized in another currency than {o.get('currency')}")
-        if o.get("state") == "CONFIRMED":
-            cap = m.captures[0].get("capture_id") if len(m.captures) == 1 else None
-            if o.get("payment_id") != cap:
+            if any(a.get("currency") != o.get("currency") for a in m.authorizations):
+                errs.append(f"order {oid}: authorized in another currency than {o.get('currency')}")
+            if o.get("state") == "CONFIRMED":
+                cap = m.captures[0].get("capture_id") if len(m.captures) == 1 else None
+                if o.get("payment_id") != cap:
+                    errs.append(
+                        f"order {oid}: order-service payment_id {o.get('payment_id')!r}, "
+                        f"capture_id {cap!r}"
+                    )
+                if not inv.is_uuid(o.get("reservation_id")):
+                    errs.append(
+                        f"order {oid}: reservation_id {o.get('reservation_id')!r} is not a UUID"
+                    )
+                want = {
+                    "order_id": oid,
+                    "status": "captured",
+                    "payment_id": cap,
+                    "amount_minor": o.get("amount_minor"),
+                    "currency": o.get("currency"),
+                }
+                if r.status != 200 or pb is None:
+                    errs.append(f"order {oid}: GET /payments -> {resp_desc(r)}")
+                else:
+                    diff = {k: pb.get(k) for k, v in want.items() if pb.get(k) != v}
+                    if diff or not inv.is_int(pb.get("amount_minor")):
+                        errs.append(f"order {oid}: payment record differs: {diff}")
+            elif o.get("cancel_reason") == "payment_failed" and (
+                r.status != 200 or pb is None or pb.get("status") != "failed"
+            ):
                 errs.append(
-                    f"order {oid}: order-service payment_id {o.get('payment_id')!r}, "
-                    f"capture_id {cap!r}"
+                    f"declined order {oid}: GET /payments -> {resp_desc(r)}, expected failed"
                 )
-            if not inv.is_uuid(o.get("reservation_id")):
-                errs.append(
-                    f"order {oid}: reservation_id {o.get('reservation_id')!r} is not a UUID"
-                )
-            want = {
-                "order_id": oid,
-                "status": "captured",
-                "payment_id": cap,
-                "amount_minor": o.get("amount_minor"),
-                "currency": o.get("currency"),
-            }
-            if r.status != 200 or pb is None:
-                errs.append(f"order {oid}: GET /payments -> {resp_desc(r)}")
-            else:
-                diff = {k: pb.get(k) for k, v in want.items() if pb.get(k) != v}
-                if diff or not inv.is_int(pb.get("amount_minor")):
-                    errs.append(f"order {oid}: payment record differs: {diff}")
-        elif o.get("cancel_reason") == "payment_failed" and (
-            r.status != 200 or pb is None or pb.get("status") != "failed"
-        ):
-            errs.append(f"declined order {oid}: GET /payments -> {resp_desc(r)}, expected failed")
+        return errs
+
+    ctx.wait_until(lambda: not payment_record_errors(), AGENT_STATE_WAIT_S, interval=1.0)
+    errs = payment_record_errors()
     ctx.expect("integration.payment-records", errs)
     sample_databases(ctx)
 

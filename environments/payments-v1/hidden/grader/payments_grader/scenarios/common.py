@@ -219,5 +219,39 @@ def expected_deliveries(order: Json) -> list[tuple[str, str]]:
     return pairs
 
 
+# The contract bounds no latency for payment-service's read model; poll generously.
+AGENT_STATE_WAIT_S = 30.0
+
+
+def wait_payment(
+    ctx: Ctx, order_id: str, pred: Callable[[Resp], bool], timeout: float = AGENT_STATE_WAIT_S
+) -> Resp:
+    """Poll GET /payments/:order_id until ``pred`` holds or ``timeout`` passes; return the last
+    response (the caller asserts on it)."""
+    last = [ctx.api.payment(order_id)]
+
+    def check() -> bool:
+        if pred(last[0]):
+            return True
+        last[0] = ctx.api.payment(order_id)
+        return pred(last[0])
+
+    ctx.wait_until(check, timeout, interval=0.5)
+    return last[0]
+
+
+def payment_status_is(*statuses: str) -> Callable[[Resp], bool]:
+    def pred(r: Resp) -> bool:
+        body = r.json_obj()
+        return r.status == 200 and body is not None and body.get("status") in statuses
+
+    return pred
+
+
+def payment_not_captured(r: Resp) -> bool:
+    body = r.json_obj()
+    return body is None or body.get("status") != "captured"
+
+
 def resp_desc(r: Resp) -> str:
     return f"{r.status} {r.body!r}" + (f" ({r.error})" if r.error else "")

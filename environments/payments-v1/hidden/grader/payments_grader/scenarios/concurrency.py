@@ -11,7 +11,7 @@ from hypothesis import seed as hypothesis_seed
 from hypothesis import strategies as st
 
 from .. import invariants as inv
-from ..api import envelope
+from ..api import Resp, envelope
 from ..context import Ctx
 from .common import (
     Op,
@@ -19,11 +19,13 @@ from .common import (
     concurrent,
     fmt_stock,
     outcome_violations,
+    payment_status_is,
     resp_desc,
     run_ops,
     scoped_invariants,
     stock_is,
     stock_sampler,
+    wait_payment,
 )
 
 
@@ -102,7 +104,7 @@ def duplicate_order_placed(ctx: Ctx) -> None:
                 if not rr.ok:
                     errs.append(f"OrderPlaced never acknowledged: {resp_desc(rr)}")
                     break
-        held = ctx.wait_until(lambda: stock_is(api.stock(sku), total - qty, qty, 0), 8)
+        held = ctx.wait_until(lambda: stock_is(api.stock(sku), total - qty, qty, 0), 20)
         time.sleep(1.0)
         for _ in range(3):
             api.inject("inventory-service", env)
@@ -115,7 +117,7 @@ def duplicate_order_placed(ctx: Ctx) -> None:
             )
         cancel = envelope("OrderCancelled", oid, {"reason": "customer_cancelled"})
         concurrent([lambda: api.inject("inventory-service", cancel) for _ in range(3)])
-        if not ctx.wait_until(lambda: stock_is(api.stock(sku), total, 0, 0), 8):
+        if not ctx.wait_until(lambda: stock_is(api.stock(sku), total, 0, 0), 20):
             errs.append(
                 f"after OrderCancelled stock is {fmt_stock(api.stock(sku))}, expected {total}/0/0"
             )
@@ -148,8 +150,8 @@ def duplicate_payment_requested(ctx: Ctx) -> None:
     def captured() -> bool:
         return any(e.get("kind") == "capture" and e.get("order_id") == oid for e in api.ledger())
 
-    if not ctx.wait_until(captured, 25):
-        errs.append("no capture for the requested payment within 25 s")
+    if not ctx.wait_until(captured, 30):
+        errs.append("no capture for the requested payment within 30 s")
     time.sleep(1.0)
     concurrent([lambda: api.post("payment-service", "/events", json=req) for _ in range(4)])
     time.sleep(3.5)
@@ -159,8 +161,15 @@ def duplicate_payment_requested(ctx: Ctx) -> None:
             f"12 PaymentRequested deliveries: {len(m.authorizations)} authorizations, "
             f"{len(m.captures)} captures (expected 1 and 1)"
         )
-    pb = api.payment(oid).json_obj() or {}
     cap = m.captures[0].get("capture_id") if m.captures else None
+
+    def captured_record(r: Resp) -> bool:
+        body = r.json_obj() or {}
+        return body.get("status") == "captured" and body.get("payment_id") == cap
+
+    # A held capture response is only learned after GATEWAY_TIMEOUT_MS and a same-key retry
+    # (REQ-PAY-2); the contract bounds no latency for the read model, so poll generously.
+    pb = wait_payment(ctx, oid, captured_record).json_obj() or {}
     if pb.get("status") != "captured" or pb.get("payment_id") != cap:
         errs.append(f"GET /payments: {pb!r}, expected captured with payment_id {cap}")
     cancel = envelope("OrderCancelled", oid, {"reason": "customer_cancelled"})
@@ -170,13 +179,13 @@ def duplicate_payment_requested(ctx: Ctx) -> None:
     def refunded() -> bool:
         return any(e.get("kind") == "refund" and e.get("order_id") == oid for e in api.ledger())
 
-    ctx.wait_until(refunded, 25)
+    ctx.wait_until(refunded, 45)
     time.sleep(2.0)
     ctx.gateway_faults()
     m = inv.money_by_order(api.ledger()).get(oid, inv.Money())
     if len(m.refunds) != 1 or m.net != 0:
         errs.append(f"duplicate OrderCancelled: {len(m.refunds)} refunds, net charge {m.net}")
-    pb = api.payment(oid).json_obj() or {}
+    pb = wait_payment(ctx, oid, payment_status_is("refunded")).json_obj() or {}
     if pb.get("status") != "refunded":
         errs.append(f"after refund GET /payments status is {pb.get('status')!r}, expected refunded")
     ctx.expect(cid, errs)

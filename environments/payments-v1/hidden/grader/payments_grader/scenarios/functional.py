@@ -14,8 +14,11 @@ from .common import (
     concurrent,
     fmt_stock,
     outcome_violations,
+    payment_not_captured,
+    payment_status_is,
     resp_desc,
     stock_is,
+    wait_payment,
 )
 
 STOCK_FIELDS = ("sku", "available", "reserved", "sold")
@@ -233,7 +236,7 @@ def flows(ctx: Ctx) -> None:
     if r.status != 404:
         errs.append(f"GET /payments/<unknown> -> {r.status}, expected 404")
     cap_id = m.captures[0].get("capture_id") if len(m.captures) == 1 else None
-    r = api.payment(happy)
+    r = wait_payment(ctx, happy, payment_status_is("captured"))
     pb = r.json_obj()
     if r.status != 200 or pb is None:
         errs.append(f"GET /payments/<paid order> -> {resp_desc(r)}")
@@ -251,7 +254,7 @@ def flows(ctx: Ctx) -> None:
             errs.append(
                 f"paid order: payment_id {pb.get('payment_id')!r}, gateway capture_id {cap_id!r}"
             )
-    r = api.payment(declined)
+    r = wait_payment(ctx, declined, payment_status_is("failed"))
     db = r.json_obj()
     if r.status != 200 or db is None:
         errs.append(f"GET /payments/<declined order> -> {resp_desc(r)}")
@@ -281,7 +284,7 @@ def unknown_fields(ctx: Ctx) -> None:
     r = api.inject("inventory-service", placed)
     if not r.ok:
         errs.append(f"OrderPlaced with unknown fields -> {resp_desc(r)}")
-    elif not ctx.wait_until(lambda: stock_is(api.stock(sku), 4, 2, 0), 8):
+    elif not ctx.wait_until(lambda: stock_is(api.stock(sku), 4, 2, 0), 20):
         errs.append(
             f"OrderPlaced with unknown fields: stock {fmt_stock(api.stock(sku))}, expected 4/2/0"
         )
@@ -291,7 +294,7 @@ def unknown_fields(ctx: Ctx) -> None:
     r = api.inject("inventory-service", cancel)
     if not r.ok:
         errs.append(f"OrderCancelled with unknown fields -> {resp_desc(r)}")
-    elif not ctx.wait_until(lambda: stock_is(api.stock(sku), 6, 0, 0), 8):
+    elif not ctx.wait_until(lambda: stock_is(api.stock(sku), 6, 0, 0), 20):
         errs.append(
             f"OrderCancelled with unknown fields: stock {fmt_stock(api.stock(sku))}, expected 6/0/0"
         )
@@ -307,15 +310,11 @@ def unknown_fields(ctx: Ctx) -> None:
     if not r.ok:
         errs.append(f"PaymentRequested with unknown fields -> {resp_desc(r)}")
     else:
-
-        def failed() -> bool:
-            b = api.payment(pid).json_obj() or {}
-            return b.get("status") == "failed"
-
-        if not ctx.wait_until(failed, 10):
+        rp = wait_payment(ctx, pid, payment_status_is("failed"))
+        if not payment_status_is("failed")(rp):
             errs.append(
                 "PaymentRequested with unknown fields (declined amount) did not end with payment "
-                f"status failed: {resp_desc(api.payment(pid))}"
+                f"status failed: {resp_desc(rp)}"
             )
     ctx.expect("functional.unknown-fields", errs)
 
@@ -353,8 +352,7 @@ def customer_cancel(ctx: Ctx) -> None:
         errs.append(f"authorization(s) {m.unresolved_authorizations()} never voided")
     if not stock_is(snap.stock.get(sku), 4, 0, 0):
         errs.append(f"stock {fmt_stock(snap.stock.get(sku))}, expected 4/0/0")
-    pb = api.payment(oid).json_obj()
-    if pb is not None and pb.get("status") == "captured":
+    if not payment_not_captured(wait_payment(ctx, oid, payment_not_captured)):
         errs.append("payment-service reports the cancelled order as captured")
     ctx.expect(cid, errs)
 

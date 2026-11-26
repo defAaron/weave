@@ -13,9 +13,11 @@ from .common import (
     amount_pool,
     fmt_stock,
     outcome_violations,
+    payment_not_captured,
     readiness_probe,
     resp_desc,
     stock_is,
+    wait_payment,
 )
 
 
@@ -168,7 +170,7 @@ def expiry_compensation(ctx: Ctx) -> None:
             errs.append(f"order never reached RESERVED (state {ctx.order_state(oid)})")
         if ctx.wait_state(oid, ["CANCELLED", "CONFIRMED"], ttl + 10) is None:
             errs.append("order not cancelled after its reservation expired")
-        if not ctx.wait_until(lambda: stock_is(api.stock(sku), 5, 0, 0), 4):
+        if not ctx.wait_until(lambda: stock_is(api.stock(sku), 5, 0, 0), 6):
             errs.append(f"stock not restored after expiry: {fmt_stock(api.stock(sku))}")
     finally:
         ctx.restart("payment-service", probe=lambda: readiness_probe(ctx, "payment-service"))
@@ -180,8 +182,7 @@ def expiry_compensation(ctx: Ctx) -> None:
         errs.append(f"payment after restart: {len(m.captures)} captures, net charge {m.net}")
     if m.unresolved_authorizations():
         errs.append("an authorization was left unvoided")
-    pb = api.payment(oid).json_obj() or {}
-    if pb.get("status") == "captured":
+    if not payment_not_captured(wait_payment(ctx, oid, payment_not_captured)):
         errs.append("payment-service reports the expired order as captured")
     ctx.expect(cid, errs)
 
