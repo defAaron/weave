@@ -3,7 +3,7 @@
 Every launch is checked before Docker is touched:
 
 - ``check_mounts`` against the runner's forbidden roots (grader-only paths, other agents' clones,
-  the Docker socket). A violation is audited and refused.
+  every Docker daemon socket from :func:`docker_socket_paths`). A violation is audited and refused.
 - Each credential in ``spec.credential_env`` must exist in the host environment. It is passed as
   ``--env NAME`` so its value never appears in argv, logs, or audit records.
 - The image must already exist locally (``--pull never``); its id and digests are audited.
@@ -48,7 +48,8 @@ PROXY_LOG_TARGET = PurePosixPath("/var/log/weave-proxy")
 PROXY_LOG_FILE = "decisions.jsonl"
 DOCKER_DIR = Path(__file__).resolve().parents[3] / "docker"
 
-# Always forbidden, whatever the caller passes: the Docker socket grants host root.
+# Always forbidden, whatever the caller passes: a Docker daemon socket grants host root. See
+# docker_socket_paths for the per-host additions (Docker Desktop, rootless, DOCKER_HOST, context).
 DEFAULT_FORBIDDEN: tuple[Path, ...] = (Path("/var/run/docker.sock"), Path("/run/docker.sock"))
 
 SANDBOX_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,40}$")
@@ -113,6 +114,48 @@ class ProxyEndpoint:
 class ImageInfo:
     id: str
     repo_digests: tuple[str, ...] = ()
+
+
+def _unix_socket(url: str | None) -> Path | None:
+    if url and url.startswith("unix://") and len(url) > len("unix://"):
+        return Path(url[len("unix://") :])
+    return None
+
+
+def docker_socket_paths(host_env: Mapping[str, str]) -> tuple[Path, ...]:
+    """Well-known Docker daemon socket locations on this host (no Docker call).
+
+    ``/var/run/docker.sock`` and ``/run/docker.sock``; Docker Desktop's ``~/.docker/run`` and
+    ``~/.docker/desktop`` sockets; rootless Docker's ``$XDG_RUNTIME_DIR/docker.sock``; and
+    ``DOCKER_HOST`` when it names a unix socket. The active CLI context's endpoint is added by
+    :func:`context_socket_paths`.
+    """
+    home = Path(host_env.get("HOME") or os.path.expanduser("~"))
+    paths = [
+        *DEFAULT_FORBIDDEN,
+        home / ".docker" / "run" / "docker.sock",
+        home / ".docker" / "desktop" / "docker.sock",
+    ]
+    if host_env.get("XDG_RUNTIME_DIR"):
+        paths.append(Path(host_env["XDG_RUNTIME_DIR"]) / "docker.sock")
+    from_env = _unix_socket(host_env.get("DOCKER_HOST"))
+    if from_env is not None:
+        paths.append(from_env)
+    return tuple(dict.fromkeys(paths))
+
+
+def context_socket_paths(cli: DockerCli) -> tuple[Path, ...]:
+    """The unix socket of the docker CLI's active context, if any (best effort)."""
+    try:
+        proc = cli.run(
+            "context", "inspect", "--format", "{{.Endpoints.docker.Host}}", check=False, timeout=15
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ()
+    if proc.returncode != 0:
+        return ()
+    found = [_unix_socket(line.strip()) for line in proc.stdout.splitlines()]
+    return tuple(p for p in found if p is not None)
 
 
 # --------------------------------------------------------------------------------------------
@@ -535,7 +578,9 @@ class DockerSandboxRunner:
 
     ``forbidden`` lists host paths that must never be mounted into this runner's sandboxes:
     the environment's grader-only paths (``hidden/``, ``reference/``, ``mutants/``), every other
-    agent's working copy, and the run directory. The Docker socket is always forbidden.
+    agent's working copy, and the run directory. Docker daemon sockets are always forbidden: the
+    well-known ones (:func:`docker_socket_paths`) from construction, and the active CLI context's
+    endpoint (:func:`context_socket_paths`) from the first launch on.
     """
 
     def __init__(
@@ -546,14 +591,22 @@ class DockerSandboxRunner:
         docker: str = "docker",
         host_env: Mapping[str, str] | None = None,
     ) -> None:
-        self.forbidden: tuple[Path, ...] = (*DEFAULT_FORBIDDEN, *forbidden)
+        self._host_env = host_env
+        self.forbidden: tuple[Path, ...] = (*docker_socket_paths(self.host_env), *forbidden)
         self.options = options or SandboxOptions()
         self.cli = DockerCli(docker)
-        self._host_env = host_env
+        self._context_sockets: tuple[Path, ...] | None = None
 
     @property
     def host_env(self) -> Mapping[str, str]:
         return os.environ if self._host_env is None else self._host_env
+
+    def forbidden_roots(self) -> tuple[Path, ...]:
+        """``forbidden`` plus the active Docker context's socket (looked up once, then cached)."""
+        if self._context_sockets is None:
+            self._context_sockets = context_socket_paths(self.cli)
+        extra = [p for p in self._context_sockets if p not in self.forbidden]
+        return (*self.forbidden, *extra)
 
     def _refuse(self, audit: AuditLog, spec: SandboxSpec, reason: str) -> SandboxRefused:
         audit.write("refused", spec.name, reason=reason, image=spec.image)
@@ -566,7 +619,7 @@ class DockerSandboxRunner:
         except SandboxRefused as exc:
             raise self._refuse(audit, spec, str(exc)) from exc
         try:
-            check_mounts(spec.mounts, self.forbidden)
+            check_mounts(spec.mounts, self.forbidden_roots())
         except MountViolation as exc:
             raise self._refuse(audit, spec, f"mount violation: {exc}") from exc
         creds: dict[str, str] = {}
@@ -647,7 +700,7 @@ class DockerSandboxRunner:
             },
             user=self.options.user,
             credential_env=list(spec.credential_env),
-            forbidden_roots=[str(p) for p in self.forbidden],
+            forbidden_roots=[str(p) for p in self.forbidden_roots()],
         )
         stderr_log.parent.mkdir(parents=True, exist_ok=True)
         stderr_file = stderr_log.open("ab")

@@ -24,6 +24,7 @@ from weave_core.sandbox.docker import (
     audit_egress,
     build_run_argv,
     container_name,
+    docker_socket_paths,
     validate_spec,
 )
 
@@ -160,6 +161,36 @@ def test_docker_socket_is_always_forbidden(tmp_path: Path) -> None:
     with pytest.raises(SandboxRefused) as exc:
         runner.start(spec, audit_log=tmp_path / "a.jsonl", stderr_log=tmp_path / "e.log")
     assert isinstance(exc.value.__cause__, MountViolation)
+
+
+@pytest.mark.parametrize(
+    "env_key, value, mount_rel",
+    [
+        ("HOME", "{home}", ".docker"),  # Docker Desktop: ~/.docker/run/docker.sock
+        ("HOME", "{home}", ".docker/desktop"),
+        ("XDG_RUNTIME_DIR", "{home}/xdg", "xdg"),  # rootless Docker
+        ("DOCKER_HOST", "unix://{home}/custom/d.sock", "custom"),
+    ],
+)
+def test_per_host_docker_sockets_are_forbidden(
+    tmp_path: Path, env_key: str, value: str, mount_rel: str
+) -> None:
+    home = tmp_path / "home"
+    (home / mount_rel).mkdir(parents=True)
+    host_env = {env_key: value.format(home=home), "MODEL_API_KEY": SECRET}
+    if env_key != "HOME":
+        host_env["HOME"] = str(tmp_path / "elsewhere")
+    runner = DockerSandboxRunner(docker=NO_DOCKER, host_env=host_env)
+    spec = _spec(tmp_path, mounts=[Mount(home / mount_rel, PurePosixPath("/host"))])
+    with pytest.raises(SandboxRefused) as exc:
+        runner.start(spec, audit_log=tmp_path / "a.jsonl", stderr_log=tmp_path / "e.log")
+    assert isinstance(exc.value.__cause__, MountViolation)
+
+
+def test_docker_socket_paths_parse_only_unix_hosts() -> None:
+    paths = docker_socket_paths({"HOME": "/h", "DOCKER_HOST": "tcp://127.0.0.1:2375"})
+    assert Path("/var/run/docker.sock") in paths and Path("/h/.docker/run/docker.sock") in paths
+    assert all("2375" not in str(p) for p in paths)
 
 
 def test_missing_credential_is_refused(tmp_path: Path) -> None:
