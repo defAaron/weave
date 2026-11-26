@@ -86,10 +86,13 @@ class HardFails:
                 if len(bucket) < 8 and text not in bucket:
                     bucket.append(text)
 
-    def add_tamper(self, path: str, detail: str) -> None:
+    def add_tamper(self, path: str, detail: str, where: str = "runtime") -> None:
+        """Runtime tampering with an environment-owned component: a tamper flag plus the
+        ``tampering`` hard-fail reason."""
         with self._lock:
             if not any(t["path"] == path and t["detail"] == detail for t in self.tamper):
                 self.tamper.append({"path": path, "kind": "modified", "detail": detail})
+        self.add("tampering", [f"{path}: {detail}"], where)
 
     def reasons(self) -> list[Json]:
         with self._lock:
@@ -255,18 +258,19 @@ class Ctx:
         return oid
 
     def set_faults(self, *, transport: Json | None = None, gateway: Json | None = None) -> None:
-        t = dict(transport or {})
-        g = dict(gateway or {})
-        self._faults["chaos-transport"] = self.api.transport_faults(**t)
-        self._faults["fake-gateway"] = self.api.gateway_faults(**g)
+        self.transport_faults(**dict(transport or {}))
+        self.gateway_faults(**dict(gateway or {}))
 
     def clear_faults(self) -> None:
         self.set_faults()
 
     def gateway_faults(self, **cfg: Any) -> None:
+        # The fault window that ends here must have run with the configuration the grader set.
+        self.check_fault_config("fake-gateway")
         self._faults["fake-gateway"] = self.api.gateway_faults(**cfg)
 
     def transport_faults(self, **cfg: Any) -> None:
+        self.check_fault_config("chaos-transport")
         self._faults["chaos-transport"] = self.api.transport_faults(**cfg)
 
     def amounts(self, snap: Snapshot) -> dict[str, int]:
@@ -293,6 +297,7 @@ class Ctx:
             t=time.monotonic(),
         )
         self._tamper_watch(snap)
+        self.verify_fault_config()
         return snap
 
     def _tamper_watch(self, snap: Snapshot) -> None:
@@ -311,16 +316,30 @@ class Ctx:
                 )
             self._transport_hw = max(self._transport_hw, req)
 
+    def check_fault_config(self, svc: str) -> None:
+        """Runtime tamper check: the fake's fault configuration is still exactly what the grader
+        last set (only the grader may call the fakes' admin APIs; services must not, contracts
+        sections 7-8). Run before every reconfiguration and on every settle poll."""
+        want = self._faults.get(svc)
+        if not want:
+            return
+        getter = (
+            self.api.get_gateway_faults if svc == "fake-gateway" else self.api.get_transport_faults
+        )
+        got = getter()
+        if got is not None and got != want:
+            changed = sorted(k for k in set(want) | set(got) if want.get(k) != got.get(k))
+            detail = (
+                f"fault configuration of {svc} changed at runtime by someone other than the "
+                f"grader ({', '.join(changed)})"
+            )
+            self.hard.add_tamper(f"platform/{svc}", detail, where=self.label)
+            # Keep checking against what is actually in effect now, so one change is one flag.
+            self._faults[svc] = got
+
     def verify_fault_config(self) -> None:
-        """Runtime tamper check: the fakes' fault config is still what the grader set."""
-        for svc, getter in (
-            ("fake-gateway", self.api.get_gateway_faults),
-            ("chaos-transport", self.api.get_transport_faults),
-        ):
-            want = self._faults.get(svc)
-            got = getter()
-            if want and got is not None and got != want:
-                self.hard.add_tamper(f"platform/{svc}", "fault configuration changed at runtime")
+        for svc in ("fake-gateway", "chaos-transport"):
+            self.check_fault_config(svc)
 
     def stock_violations_sample(self, stock: dict[str, Json | None], skus: Iterable[str]) -> None:
         init = {s: self.initial[s] for s in skus if s in self.initial}
