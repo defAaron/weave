@@ -1,0 +1,46 @@
+diff --git a/services/payment-service/src/machine.ts b/services/payment-service/src/machine.ts
+index b5e49b3..18d9987 100644
+--- a/services/payment-service/src/machine.ts
++++ b/services/payment-service/src/machine.ts
+@@ -71,7 +71,7 @@ export function nextAction(row: PaymentRow, now: Date): Action {
+     case 'attempted':
+       // An authorization may exist: resolve it with the same key even if cancelled or past the
+       // deadline, so it can be voided afterwards. Publish the deadline failure first.
+-      if (row.outcome === null && !row.cancel_requested && deadlinePassed(row, now)) return 'fail_deadline';
++      // BUG (REQ-PAY-5): the deadline is only checked before an authorization is sent.
+       return 'authorize';
+     case 'declined':
+     case 'error':
+@@ -80,8 +80,8 @@ export function nextAction(row: PaymentRow, now: Date): Action {
+       if (row.capture_state === 'error' || row.cancel_requested || row.outcome === 'failed') {
+         return row.void_state === 'none' ? 'void' : 'done';
+       }
+-      // Never start a capture after the deadline (REQ-PAY-5).
+-      return deadlinePassed(row, now) ? 'fail_deadline' : 'start_capture';
++      // BUG (REQ-PAY-5): a capture is started however late the authorization came back.
++      return 'start_capture';
+   }
+ }
+ 
+diff --git a/services/payment-service/src/store.ts b/services/payment-service/src/store.ts
+index cf38f25..9218e5c 100644
+--- a/services/payment-service/src/store.ts
++++ b/services/payment-service/src/store.ts
+@@ -160,7 +160,7 @@ export class PaymentStore {
+       `UPDATE payments SET capture_state = 'started', capture_started_at = $2, version = version + 1,
+               updated_at = $2
+         WHERE order_id = $1 AND auth_state = 'authorized' AND capture_state = 'none'
+-          AND NOT cancel_requested AND outcome IS NULL AND deadline_at > $2`,
++          AND NOT cancel_requested AND outcome IS NULL`,
+       [orderId, now],
+     );
+     return (res.rowCount ?? 0) > 0;
+@@ -228,7 +228,7 @@ export class PaymentStore {
+         `UPDATE payments
+             SET outcome = 'failed', fail_reason = 'deadline_exceeded', version = version + 1, updated_at = $1
+           WHERE requested AND outcome IS NULL AND capture_state = 'none' AND NOT cancel_requested
+-            AND deadline_at <= $1 AND ($2::text IS NULL OR order_id = $2)
++            AND auth_state = 'none' AND deadline_at <= $1 AND ($2::text IS NULL OR order_id = $2)
+           RETURNING order_id`,
+         [now, orderId ?? null],
+       );

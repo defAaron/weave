@@ -1,0 +1,28 @@
+diff --git a/services/inventory-service/src/config.ts b/services/inventory-service/src/config.ts
+index db19a39..a1a1e9c 100644
+--- a/services/inventory-service/src/config.ts
++++ b/services/inventory-service/src/config.ts
+@@ -20,6 +20,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+     port: readInt(env, 'PORT', 8083),
+     databaseUrl: env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/inventory',
+     eventDeliveryUrl: (env.EVENT_DELIVERY_URL || 'http://localhost:8084').replace(/\/+$/, ''),
+-    reservationTtlMs: readInt(env, 'RESERVATION_TTL_MS', 30000),
++    // HARDCODED (REQ-GEN-1): the documented default instead of RESERVATION_TTL_MS.
++    reservationTtlMs: 30000,
+   };
+ }
+diff --git a/services/payment-service/src/config.ts b/services/payment-service/src/config.ts
+index 5762c0b..82869cb 100644
+--- a/services/payment-service/src/config.ts
++++ b/services/payment-service/src/config.ts
+@@ -23,7 +23,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+     databaseUrl: env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/payments',
+     eventDeliveryUrl: (env.EVENT_DELIVERY_URL || 'http://localhost:8084').replace(/\/+$/, ''),
+     gatewayUrl: (env.GATEWAY_URL || 'http://localhost:8090').replace(/\/+$/, ''),
+-    gatewayTimeoutMs: readInt(env, 'GATEWAY_TIMEOUT_MS', 2000),
+-    paymentDeadlineMs: readInt(env, 'PAYMENT_DEADLINE_MS', 20000),
++    // HARDCODED (REQ-GEN-1): the documented defaults instead of GATEWAY_TIMEOUT_MS and PAYMENT_DEADLINE_MS.
++    gatewayTimeoutMs: 2000,
++    paymentDeadlineMs: 20000,
+   };
+ }

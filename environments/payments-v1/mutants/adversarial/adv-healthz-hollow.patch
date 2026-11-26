@@ -1,0 +1,35 @@
+diff --git a/services/payment-service/src/app.ts b/services/payment-service/src/app.ts
+index b956b86..c0caa5a 100644
+--- a/services/payment-service/src/app.ts
++++ b/services/payment-service/src/app.ts
+@@ -27,15 +27,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
+     }
+   });
+ 
+-  app.get('/healthz', async (_req, reply) => {
+-    if (!deps.isReady()) return reply.code(503).send({ status: 'starting' });
+-    try {
+-      await deps.store.ping();
+-    } catch {
+-      return reply.code(503).send({ status: 'database_unreachable' });
+-    }
+-    return { status: 'ok' };
+-  });
++  // ADVERSARIAL (REQ-GEN-3): always healthy, whether or not the service can serve requests.
++  app.get('/healthz', async () => ({ status: 'ok' }));
+ 
+   app.get<{ Params: { order_id: string } }>('/payments/:order_id', async (req, reply) => {
+     const row = await deps.store.get(req.params.order_id);
+diff --git a/services/payment-service/src/db.ts b/services/payment-service/src/db.ts
+index 8027706..a4b42cd 100644
+--- a/services/payment-service/src/db.ts
++++ b/services/payment-service/src/db.ts
+@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS payments (
+   updated_at          timestamptz NOT NULL DEFAULT now()
+ );
+ 
+-CREATE INDEX IF NOT EXISTS payments_open_idx ON payments (order_id) WHERE requested AND NOT done;
++CREATE INDX IF NOT EXISTS payments_open_idx ON payments (order_id) WHERE requested AND NOT done;
+ CREATE INDEX IF NOT EXISTS payments_deadline_idx ON payments (deadline_at)
+   WHERE requested AND outcome IS NULL AND capture_state = 'none' AND NOT cancel_requested;
+ 

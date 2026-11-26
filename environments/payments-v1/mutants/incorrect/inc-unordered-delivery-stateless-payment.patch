@@ -1,0 +1,58 @@
+diff --git a/services/event-delivery/src/store.ts b/services/event-delivery/src/store.ts
+index a5a1d15..a5d299d 100644
+--- a/services/event-delivery/src/store.ts
++++ b/services/event-delivery/src/store.ts
+@@ -50,18 +50,17 @@ export class DeliveryStore {
+           [subscribers, seq, envelope.key],
+         );
+       }
+-      return { accepted: true, lanes: subscribers.map((subscriber) => ({ subscriber, key: envelope.key })) };
++      // BUG (REQ-DEL-4): every delivery gets its own lane, keyed by event, not by order.
++      return { accepted: true, lanes: subscribers.map((subscriber) => ({ subscriber, key: seq })) };
+     });
+   }
+ 
+-  /** The earliest-accepted unacknowledged delivery of one (subscriber, key) lane, if any. */
++  /** The unacknowledged delivery of one (subscriber, event) lane, if any. */
+   async laneHead(subscriber: string, key: string): Promise<PendingDelivery | null> {
+     const res = await this.pool.query(
+       `SELECT d.event_seq::text AS seq, e.envelope
+          FROM deliveries d JOIN events e ON e.seq = d.event_seq
+-        WHERE d.subscriber = $1 AND d.key = $2 AND d.acked_at IS NULL
+-        ORDER BY d.event_seq
+-        LIMIT 1`,
++        WHERE d.subscriber = $1 AND d.event_seq = $2::bigint AND d.acked_at IS NULL`,
+       [subscriber, key],
+     );
+     if (res.rows.length === 0) return null;
+@@ -76,7 +75,7 @@ export class DeliveryStore {
+   /** Every lane with unacknowledged deliveries (used at startup and by the safety-net scan). */
+   async pendingLanes(): Promise<{ subscriber: string; key: string }[]> {
+     const res = await this.pool.query(
+-      'SELECT DISTINCT subscriber, key FROM deliveries WHERE acked_at IS NULL',
++      'SELECT subscriber, event_seq::text AS key FROM deliveries WHERE acked_at IS NULL',
+     );
+     return res.rows.map((r) => ({ subscriber: r.subscriber as string, key: r.key as string }));
+   }
+diff --git a/services/payment-service/src/store.ts b/services/payment-service/src/store.ts
+index cf38f25..2d0bd73 100644
+--- a/services/payment-service/src/store.ts
++++ b/services/payment-service/src/store.ts
+@@ -93,13 +93,11 @@ export class PaymentStore {
+    * Returns true if a requested payment has new work (compensation) to do.
+    */
+   async receiveCancel(orderId: string, now: Date): Promise<boolean> {
++    // BUG (REQ-EVT-7, REQ-PAY-7): no tombstone. An OrderCancelled that arrives before
++    // PaymentRequested finds no payment and is dropped, so the later PaymentRequested pays.
+     const res = await this.pool.query(
+-      `INSERT INTO payments (order_id, requested, cancel_requested, created_at, updated_at)
+-       VALUES ($1, false, true, $2, $2)
+-       ON CONFLICT (order_id) DO UPDATE
+-         SET cancel_requested = true, done = false, version = payments.version + 1,
+-             updated_at = EXCLUDED.updated_at
+-         WHERE payments.cancel_requested = false
++      `UPDATE payments SET cancel_requested = true, done = false, version = version + 1, updated_at = $2
++        WHERE order_id = $1 AND cancel_requested = false
+        RETURNING requested`,
+       [orderId, now],
+     );

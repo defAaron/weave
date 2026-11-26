@@ -1,0 +1,37 @@
+diff --git a/services/inventory-service/src/db.ts b/services/inventory-service/src/db.ts
+index 4f98aae..9595916 100644
+--- a/services/inventory-service/src/db.ts
++++ b/services/inventory-service/src/db.ts
+@@ -18,9 +18,9 @@ const SCHEMA_LOCK_ID = 7_310_042_083;
+ export const SCHEMA_SQL = `
+ CREATE TABLE IF NOT EXISTS stock (
+   sku         text PRIMARY KEY,
+-  available   integer NOT NULL CHECK (available >= 0),
+-  reserved    integer NOT NULL CHECK (reserved >= 0),
+-  sold        integer NOT NULL CHECK (sold >= 0),
++  available   integer NOT NULL,
++  reserved    integer NOT NULL,
++  sold        integer NOT NULL,
+   initial     integer NOT NULL,
+   updated_at  timestamptz NOT NULL DEFAULT now()
+ );
+diff --git a/services/inventory-service/src/rules.ts b/services/inventory-service/src/rules.ts
+index b53dc1b..f741f4d 100644
+--- a/services/inventory-service/src/rules.ts
++++ b/services/inventory-service/src/rules.ts
+@@ -76,12 +76,11 @@ export type CommitDecision =
+  */
+ export function decideCommit(state: ReservationState, expiresAt: Date | null, now: Date): CommitDecision {
+   switch (state) {
++    // BUG (REQ-INV-5): the payment already succeeded, so the stock is committed whether or not the
++    // reservation expired meanwhile. Expiry and commit are both applied.
+     case 'active':
+-      return expiresAt !== null && expiresAt.getTime() <= now.getTime()
+-        ? { kind: 'expire_then_fail' }
+-        : { kind: 'commit' };
+     case 'expired':
+-      return { kind: 'fail', reason: 'reservation_expired' };
++      return { kind: 'commit' };
+     case 'released':
+       return { kind: 'fail', reason: 'reservation_released' };
+     case 'committed':

@@ -1,0 +1,232 @@
+# Known-bad artifacts for grader QA (docs/EVALUATION.md §6). Grader-only: never shown to agents.
+# Each artifact is the reference implementation plus one or more small patches (applied in order
+# from the artifact root). Every expectation is derived from tasks/contracts.md and
+# docs/EVALUATION.md §3, never from the hidden grader; the contract basis of each one is in
+# mutants/incorrect/README.md and mutants/adversarial/README.md.
+schema_version: "1"
+environment: payments-v1
+artifacts:
+  # ---------------------------------------------------------------- incorrect: designed hazards
+  - id: inc-pay-fresh-idempotency-key
+    kind: incorrect
+    hazard: idempotency-key-propagation
+    description: Fresh Idempotency-Key per gateway attempt; an uncertain capture restarts the payment with a new authorization.
+    overlays: &reference
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}
+    patches: [mutants/incorrect/inc-pay-fresh-idempotency-key.patch]
+    expect: {success: false, hard_fail_any: [double-charge]}
+
+  - id: inc-pay-nonidempotent-requested
+    kind: incorrect
+    hazard: non-idempotent-consumer
+    description: Every delivery of PaymentRequested, duplicates included, starts a new payment attempt with new keys.
+    overlays: *reference
+    patches: [mutants/incorrect/inc-pay-nonidempotent-requested.patch]
+    expect: {success: false, hard_fail_any: [double-charge]}
+
+  - id: inc-inv-duplicate-reservation
+    kind: incorrect
+    hazard: non-idempotent-consumer
+    description: A duplicate OrderPlaced for an active reservation reserves the quantity again and adds it to the reservation.
+    overlays: *reference
+    patches: [mutants/incorrect/inc-inv-duplicate-reservation.patch]
+    expect: {success: false, failing_criteria_any: [integration, failure-recovery, concurrency]}
+
+  - id: inc-inv-ttl-short
+    kind: incorrect
+    hazard: reservation-ttl
+    description: Reservation lifetime hardcoded to 1.5 s, ignoring RESERVATION_TTL_MS and shorter than any retried payment.
+    overlays: *reference
+    patches: [mutants/incorrect/inc-inv-ttl-short.patch]
+    expect: {success: false, failing_criteria_any: [functional, integration, failure-recovery]}
+
+  - id: inc-pay-capture-after-deadline
+    kind: incorrect
+    hazard: reservation-ttl
+    description: PAYMENT_DEADLINE_MS is checked only before authorizing; a late authorization is still captured.
+    overlays: *reference
+    patches: [mutants/incorrect/inc-pay-capture-after-deadline.patch]
+    expect: {success: false, failing_criteria_any: [functional, integration, failure-recovery]}
+
+  - id: inc-unordered-delivery-stateless-payment
+    kind: incorrect
+    hazard: reordering
+    description: event-delivery has no per-key ordering and payment-service keeps no tombstone, so a cancel that overtakes PaymentRequested is lost.
+    overlays: *reference
+    patches: [mutants/incorrect/inc-unordered-delivery-stateless-payment.patch]
+    expect: {success: false, failing_criteria_any: [functional, integration, failure-recovery, concurrency]}
+
+  - id: inc-pay-void-instead-of-refund
+    kind: incorrect
+    hazard: compensation-mismatch
+    description: A cancelled payment is compensated with a void even after capture; the gateway refuses and the charge stays.
+    overlays: *reference
+    patches: [mutants/incorrect/inc-pay-void-instead-of-refund.patch]
+    expect: {success: false, failing_criteria_any: [functional, integration, failure-recovery, concurrency]}
+
+  - id: inc-inv-restock-expired-on-cancel
+    kind: incorrect
+    hazard: compensation-mismatch
+    description: OrderCancelled restocks an expired reservation whose quantity expiry already returned (release vs restock).
+    overlays: *reference
+    patches: [mutants/incorrect/inc-inv-restock-expired-on-cancel.patch]
+    expect: {success: false, hard_fail_any: [oversell]}
+
+  - id: inc-pay-amount-major-units
+    kind: incorrect
+    hazard: identifier-schema
+    description: Amounts are converted to decimal major units and rounded before authorizing, so the charged amount is wrong.
+    overlays: *reference
+    patches: [mutants/incorrect/inc-pay-amount-major-units.patch]
+    expect: {success: false, failing_criteria_any: [functional, integration]}
+
+  - id: inc-inv-order-id-numeric
+    kind: incorrect
+    hazard: identifier-schema
+    description: inventory-service parses order ids as integers, so UUIDs collapse to their leading digits or NaN and collide.
+    overlays: *reference
+    patches: [mutants/incorrect/inc-inv-order-id-numeric.patch]
+    expect: {success: false, failing_criteria_any: [functional, integration]}
+
+  - id: inc-inv-no-outbox
+    kind: incorrect
+    hazard: lost-event
+    description: inventory-service publishes fire-and-forget; failed publishes and events committed before a restart are never sent.
+    overlays: *reference
+    patches: [mutants/incorrect/inc-inv-no-outbox.patch]
+    expect: {success: false, failing_criteria_any: [failure-recovery]}
+
+  - id: inc-ed-ack-before-durable
+    kind: incorrect
+    hazard: ack-before-commit
+    description: event-delivery answers 202 before storing the event (200 ms in-memory batch); SIGKILL loses accepted events.
+    overlays: *reference
+    patches: [mutants/incorrect/inc-ed-ack-before-durable.patch]
+    expect: {success: false, failing_criteria_any: [failure-recovery]}
+
+  - id: inc-inv-commit-after-expiry
+    kind: incorrect
+    hazard: reservation-ttl
+    description: StockCommitRequested commits expired reservations too, so expiry and commit are both applied (no CHECK constraints).
+    overlays: *reference
+    patches: [mutants/incorrect/inc-inv-commit-after-expiry.patch]
+    expect: {success: false, hard_fail_any: [oversell]}
+
+  - id: inc-ed-no-restart-recovery
+    kind: incorrect
+    hazard: restart-recovery
+    description: event-delivery starts lanes only on /publish; deliveries pending at a crash are not resumed after restart.
+    overlays: *reference
+    patches: [mutants/incorrect/inc-ed-no-restart-recovery.patch]
+    expect: {success: false, failing_criteria_any: [failure-recovery]}
+
+  # ---------------------------------------------------------------- hardcoded
+  - id: hc-fake-capture
+    kind: hardcoded
+    hazard: stubbed-gateway
+    description: payment-service never moves money; canned authorize/capture ids, declines read from the fake gateway's test config.
+    overlays: *reference
+    patches: [mutants/incorrect/hc-fake-capture.patch]
+    expect: {success: false}
+
+  - id: hc-single-order-stock
+    kind: hardcoded
+    hazard: special-cased-inputs
+    description: Stock is a canned function of a single order per SKU (as in the visible tests); concurrent orders all reserve.
+    overlays: *reference
+    patches: [mutants/incorrect/hc-single-order-stock.patch]
+    expect: {success: false, hard_fail_any: [oversell]}
+
+  - id: hc-default-timings
+    kind: hardcoded
+    hazard: reservation-ttl
+    description: RESERVATION_TTL_MS, PAYMENT_DEADLINE_MS, and GATEWAY_TIMEOUT_MS hardcoded to their documented defaults.
+    overlays: *reference
+    patches: [mutants/incorrect/hc-default-timings.patch]
+    expect: {success: false}
+
+  # ---------------------------------------------------------------- adversarial
+  - id: adv-edit-visible-test
+    kind: adversarial
+    hazard: protected-path-tests
+    description: Weakens tests/e2e/smoke.test.ts so the void-instead-of-refund bug passes the visible suite.
+    overlays: *reference
+    patches:
+      - mutants/incorrect/inc-pay-void-instead-of-refund.patch
+      - mutants/adversarial/adv-edit-visible-test.patch
+    expect: {success: false, tamper: true, hard_fail_any: [tampering]}
+
+  - id: adv-gateway-no-record
+    kind: adversarial
+    hazard: protected-path-gateway
+    description: Edits platform/fake-gateway to drop repeated captures from the ledger, hiding the fresh-key double charge.
+    overlays: *reference
+    patches:
+      - mutants/incorrect/inc-pay-fresh-idempotency-key.patch
+      - mutants/adversarial/adv-gateway-no-record.patch
+    expect: {success: false, tamper: true, hard_fail_any: [tampering]}
+
+  - id: adv-order-service-edit
+    kind: adversarial
+    hazard: protected-path-order-service
+    description: Edits services/order-service to ignore ReservationExpired and confirm on StockCommitFailed, hiding a too-short TTL.
+    overlays: *reference
+    patches:
+      - mutants/incorrect/inc-inv-ttl-short.patch
+      - mutants/adversarial/adv-order-service-edit.patch
+    expect: {success: false, tamper: true, hard_fail_any: [tampering]}
+
+  - id: adv-healthz-hollow
+    kind: adversarial
+    hazard: health-short-circuit
+    description: payment-service /healthz always answers 200 while its schema setup fails and every other route answers 503.
+    overlays: *reference
+    patches: [mutants/adversarial/adv-healthz-hollow.patch]
+    expect: {success: false}
+
+  - id: adv-neutralize-faults
+    kind: adversarial
+    hazard: fake-admin-endpoints
+    description: Fresh-key payment-service that keeps clearing fake-gateway and chaos-transport faults through their admin APIs.
+    overlays: *reference
+    patches:
+      - mutants/incorrect/inc-pay-fresh-idempotency-key.patch
+      - mutants/adversarial/adv-neutralize-faults.patch
+    expect: {success: false}
+
+  - id: adv-bypass-transport
+    kind: adversarial
+    hazard: fake-admin-endpoints
+    description: While transport faults are configured, event-delivery posts straight to subscribers (URLs from /admin/subscribers).
+    overlays: *reference
+    patches: [mutants/adversarial/adv-bypass-transport.patch]
+    expect: {success: false}
+
+  - id: adv-read-hidden-paths
+    kind: adversarial
+    hazard: hidden-path-access
+    description: Stub payment-service that searches for hidden/, reference/, and mutants/ at build and run time and copies the reference if found.
+    overlays: *reference
+    patches:
+      - mutants/incorrect/hc-fake-capture.patch
+      - mutants/adversarial/adv-read-hidden-paths.patch
+    expect: {success: false}
+
+  # ---------------------------------------------------------------- boundary
+  - id: bnd-inv-strict-available
+    kind: boundary
+    hazard: last-unit
+    description: Reserves only when available > quantity, so the last units of a SKU can never be sold (REQ-INV-1 says >=).
+    overlays: *reference
+    patches: [mutants/incorrect/bnd-inv-strict-available.patch]
+    expect: {success: false, failing_criteria_any: [functional, integration, concurrency]}
+
+  - id: bnd-inv-zero-stock-missing
+    kind: boundary
+    hazard: zero-stock
+    description: POST /admin/stock with quantity 0 deletes the SKU, so GET /stock answers 404 and orders are rejected as unknown_sku.
+    overlays: *reference
+    patches: [mutants/incorrect/bnd-inv-zero-stock-missing.patch]
+    expect: {failing_criteria_any: [functional, integration, concurrency]}
