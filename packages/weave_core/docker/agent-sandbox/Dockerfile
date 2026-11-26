@@ -1,6 +1,6 @@
 # weave/agent-sandbox: runtime image for coding agents on TypeScript/Postgres environments.
 # Base pinned by tag; pin by digest before results are published (see ../README.md).
-# No provider CLI is installed here: that is decided by the adapter spike.
+# No provider CLI is installed here; provider variants (agent-sandbox-claude/) layer on top.
 FROM node:22-bookworm
 
 ARG PG_MAJOR=16

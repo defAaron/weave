@@ -1,0 +1,293 @@
+"""ClaudeCodeAdapter against stream-json recorded from real Claude Code 2.1.332 runs (sanitized:
+placeholder ids, no thinking signatures, trimmed init lists). No network, no cost."""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+import pytest
+
+from weave_contracts.schemas import validate
+from weave_core.adapters.base import AgentLaunchSpec, ParsedEvent
+from weave_core.adapters.claude_code import (
+    ALLOWED_HOSTS,
+    CLAUDE_CODE_VERSION,
+    CREDENTIAL_ENV,
+    PROMPT_ENV,
+    QUIET_ENV,
+    ClaudeCodeAdapter,
+)
+from weave_core.budget.enforcer import AgentBudget, BudgetLimits
+from weave_core.capabilities import Capability, Status
+from weave_core.trace import TraceRecorder
+from weave_core.trace.writer import JsonlTraceWriter
+
+FIXTURES = Path(__file__).parent / "fixtures" / "claude_code"
+PROMPT = PurePosixPath("/weave/input/prompt.md")
+
+
+def spec(**kwargs: Any) -> AgentLaunchSpec:
+    return AgentLaunchSpec(
+        agent_id="a1", role="impl", model="claude-haiku-5-5", prompt_file=PROMPT, **kwargs
+    )
+
+
+def parse_fixture(name: str) -> list[ParsedEvent]:
+    adapter = ClaudeCodeAdapter()
+    out: list[ParsedEvent] = []
+    for line in (FIXTURES / f"{name}.jsonl").read_text().splitlines():
+        out.extend(adapter.parse_line(line))
+    return out
+
+
+def kinds(events: list[ParsedEvent]) -> list[str]:
+    return [e.kind for e in events]
+
+
+# -- capabilities and launch ------------------------------------------------------------------
+
+
+def test_capability_matrix_is_versioned_and_evidenced() -> None:
+    caps = ClaudeCodeAdapter().capabilities()
+    assert caps.provider == "claude_code"
+    assert caps.provider_version == CLAUDE_CODE_VERSION
+    assert set(caps.entries) == set(Capability)
+    for cap, entry in caps.entries.items():
+        assert entry.status is Status.VERIFIED, cap
+        assert entry.evidence and "r0" in entry.evidence, cap
+
+
+def test_build_command_defaults() -> None:
+    cmd = ClaudeCodeAdapter().build_command(spec(max_turns=4))
+    assert list(cmd.argv[:4]) == ["bash", "-c", f'exec claude "$@" < "${PROMPT_ENV}"', "claude"]
+    flags = list(cmd.argv[4:])
+    assert flags == [
+        "--bare",
+        "-p",
+        "--output-format", "stream-json",
+        "--verbose",
+        "--model", "claude-haiku-5-5",
+        "--permission-mode", "bypassPermissions",
+        "--max-turns", "4",
+    ]  # fmt: skip
+    assert cmd.env == {**QUIET_ENV, PROMPT_ENV: str(PROMPT)}
+    assert list(cmd.credential_env) == [CREDENTIAL_ENV]
+    assert list(cmd.allowed_hosts) == list(ALLOWED_HOSTS) == ["api.anthropic.com"]
+    assert CREDENTIAL_ENV not in cmd.env
+
+
+def test_build_command_options() -> None:
+    sid = "7b0c1f8e-2d3a-4c5b-9e6f-0a1b2c3d4e5f"
+    cmd = ClaudeCodeAdapter().build_command(
+        spec(extra={"max_budget_usd": 0.5, "resume": sid, "bare": False})
+    )
+    flags = list(cmd.argv[4:])
+    assert "--bare" not in flags and "--max-turns" not in flags
+    assert flags[flags.index("--max-budget-usd") + 1] == "0.5"
+    assert flags[flags.index("--resume") + 1] == sid
+    cmd = ClaudeCodeAdapter().build_command(
+        spec(extra={"session_id": sid, "no_session_persistence": True})
+    )
+    assert "--session-id" in cmd.argv and "--no-session-persistence" in cmd.argv
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"extra": {"unknown": 1}},
+        {"extra": {"max_budget_usd": 0}},
+        {"extra": {"max_budget_usd": -1}},
+        {"extra": {"max_budget_usd": "1"}},
+        {"extra": {"resume": "not-a-uuid"}},
+        {
+            "extra": {
+                "resume": "7b0c1f8e-2d3a-4c5b-9e6f-0a1b2c3d4e5f",
+                "session_id": "7b0c1f8e-2d3a-4c5b-9e6f-0a1b2c3d4e5e",
+            }
+        },
+        {"max_turns": 0},
+    ],
+)
+def test_build_command_rejects_bad_options(kwargs: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        ClaudeCodeAdapter().build_command(spec(**kwargs))
+
+
+def test_build_command_rejects_bad_model() -> None:
+    with pytest.raises(ValueError):
+        ClaudeCodeAdapter().build_command(
+            AgentLaunchSpec(agent_id="a", role="r", model="x; rm -rf /", prompt_file=PROMPT)
+        )
+
+
+# -- parsing recorded runs --------------------------------------------------------------------
+
+
+def test_tool_call_run() -> None:
+    events = parse_fixture("tool_call")
+    assert kinds(events) == ["message", "tool_call", "tool_result", "message", "usage"]
+    init, call, result, text, usage = events
+    assert init.payload["event"] == "init"
+    assert init.payload["api_key_source"] == "ANTHROPIC_API_KEY"  # the variable name, not a value
+    assert call.is_tool_call and call.payload["name"] == "Bash"
+    assert "hello.txt" in call.payload["input"]["command"]
+    assert result.payload["id"] == call.payload["id"]
+    assert result.payload == {"id": call.payload["id"], "is_error": False, "content": "hello"}
+    assert text.payload["text"] == "DONE"
+    assert usage.unavailable == ()
+    keys = (
+        "input_tokens",
+        "output_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+    )
+    assert usage.usage_tokens == sum(usage.payload[k] for k in keys)
+    assert usage.cost_usd is not None and usage.cost_usd > 0
+    assert usage.payload["cost_usd"] == usage.cost_usd == usage.payload["total_cost_usd_cumulative"]
+    assert usage.payload["subtype"] == "success" and usage.payload["is_error"] is False
+    # Per-message usage on assistant events is never charged.
+    assert all(e.usage_tokens is None for e in events if e.kind != "usage")
+
+
+def test_injected_message_is_consumed_mid_run() -> None:
+    events = parse_fixture("injection")
+    seq = [
+        (e.kind, e.payload.get("role"), str(e.payload.get("text", ""))[:20])
+        for e in events
+        if e.kind in ("message", "tool_call", "tool_result")
+        and e.payload.get("event") != "init"
+        and e.payload.get("block") is None
+    ]
+    injected = next(i for i, s in enumerate(seq) if s[2].startswith("Additional instruct"))
+    # Replayed after the first tool's result, before the agent's next tool call.
+    assert seq[injected - 1][0] == "tool_result"
+    assert seq[injected + 1][0] == "tool_call"
+    assert kinds(events).count("usage") == 1
+    assert next(e for e in events if e.kind == "usage").payload["subtype"] == "success"
+
+
+def test_thinking_blocks_record_no_content() -> None:
+    events = parse_fixture("injection")
+    thinking = [e for e in events if e.payload.get("block") == "thinking"]
+    assert thinking
+    for e in thinking:
+        assert tuple(e.unavailable) == ("thinking",)
+        assert set(e.payload) == {"role", "message_id", "model", "block"}
+
+
+def test_interrupt_and_cost_deltas() -> None:
+    events = parse_fixture("interrupt")
+    control = [e for e in events if e.payload.get("event") == "control_response"]
+    assert control[0].payload == {
+        "event": "control_response",
+        "subtype": "success",
+        "request_id": "weave-int-1",
+    }
+    rejected = next(e for e in events if e.kind == "tool_result")
+    assert rejected.payload["is_error"] is True
+    usages = [e for e in events if e.kind == "usage"]
+    assert [u.payload["result_index"] for u in usages] == [0, 1]
+    errors = [e for e in events if e.kind == "error"]
+    assert errors[0].payload["error"] == "error_during_execution"
+    assert errors[0].payload["terminal_reason"] == "aborted_tools"
+    # total_cost_usd is cumulative; the adapter charges deltas that add up to it.
+    costs = [u.cost_usd for u in usages]
+    assert all(c is not None for c in costs)
+    total = usages[-1].payload["total_cost_usd_cumulative"]
+    assert math.isclose(sum(c for c in costs if c is not None), total, rel_tol=1e-9)
+    assert costs[1] is not None and costs[1] < total
+
+
+@pytest.mark.parametrize(
+    ("fixture", "error", "reason"),
+    [
+        ("max_turns", "error_max_turns", "max_turns"),
+        ("max_budget", "error_max_budget_usd", "budget_exhausted"),
+        ("resume_missing", "error_during_execution", None),
+    ],
+)
+def test_provider_limits_surface_as_errors(fixture: str, error: str, reason: str | None) -> None:
+    events = parse_fixture(fixture)
+    err = [e for e in events if e.kind == "error"]
+    assert err and err[-1].payload["error"] == error
+    if reason is not None:
+        assert err[-1].payload["terminal_reason"] == reason
+    assert kinds(events).count("usage") == 1
+
+
+def test_resumed_session_recalls() -> None:
+    events = parse_fixture("resume")
+    texts = [e.payload.get("text") for e in events if e.kind == "message"]
+    assert "PINEAPPLE" in texts
+
+
+def test_not_logged_in_is_an_error() -> None:
+    events = parse_fixture("not_logged_in")
+    errors = [e for e in events if e.kind == "error"]
+    assert errors[0].payload["error"] == "authentication_failed"
+    assert errors[0].payload["api_error"] is True
+    usage = next(e for e in events if e.kind == "usage")
+    assert usage.cost_usd == 0.0
+
+
+def test_unparseable_and_unknown_lines() -> None:
+    adapter = ClaudeCodeAdapter()
+    (bad,) = adapter.parse_line("not json")
+    assert bad.kind == "error" and bad.source == "derived"
+    (bad,) = adapter.parse_line("[1, 2]")
+    assert bad.kind == "error"
+    (other,) = adapter.parse_line('{"type": "stream_event"}')
+    assert other.kind == "message" and other.source == "derived"
+    assert adapter.parse_line('{"type": "system", "subtype": "thinking_tokens"}') == []
+
+
+def test_result_without_cost_marks_it_unavailable() -> None:
+    line = json.dumps({"type": "result", "result_index": 1, "usage": {"input_tokens": 3}})
+    (usage,) = ClaudeCodeAdapter().parse_line(line)
+    assert usage.cost_usd is None
+    assert "cost_usd" in usage.unavailable and "output_tokens" in usage.unavailable
+    assert usage.usage_tokens == 3
+
+
+def test_long_tool_output_is_clipped() -> None:
+    line = json.dumps(
+        {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": [{"type": "tool_result", "tool_use_id": "t", "content": "x" * 20000}],
+            },
+        }
+    )
+    (event,) = ClaudeCodeAdapter().parse_line(line)
+    assert len(event.payload["content"]) < 9000
+
+
+# -- recorder and budget ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("fixture", sorted(p.stem for p in FIXTURES.glob("*.jsonl")))
+def test_fixtures_record_as_valid_traces(tmp_path: Path, fixture: str) -> None:
+    adapter = ClaudeCodeAdapter()
+    caps = adapter.capabilities()
+    budget = AgentBudget(BudgetLimits(cost_usd=1.0, tokens=10**7), caps, time.monotonic())
+    writer = JsonlTraceWriter(tmp_path / "trace.jsonl", "run-x", "a1", fsync=False)
+    with TraceRecorder(writer, adapter, tmp_path / "stdout.log", fsync=False) as rec:
+        for line in (FIXTURES / f"{fixture}.jsonl").read_text().splitlines():
+            for recorded in rec.record_line(line):
+                assert budget.observe(recorded.parsed) is None
+    records = [json.loads(x) for x in (tmp_path / "trace.jsonl").read_text().splitlines()]
+    for record in records:
+        validate("trace-event", record)
+        assert record["kind"] != "error" or record["source"] == "provider_native"
+        assert "signature" not in json.dumps(record["payload"])
+    usage = [r for r in records if r["kind"] == "usage"]
+    assert usage and all("cost_usd" in r["payload"] for r in usage)
+    # All telemetry is verified, so there is no capability notice.
+    assert records[0]["source"] == "provider_native"
+    snap = budget.snapshot(time.monotonic())
+    assert snap["unenforceable"] == [] and snap["used"]["cost_usd"] is not None
