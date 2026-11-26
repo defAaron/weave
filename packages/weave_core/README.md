@@ -13,6 +13,8 @@ core, no second harness). Stage 3 of docs/ROADMAP.md.
 | `sandbox` | Docker runner: resource limits, egress allowlist, mount checks, audit log |
 | `trace` | Normalized `TraceEvent` JSONL writer |
 | `budget` | Token, cost, tool-call, and wall-clock limits; termination reasons |
+| `runstore` | Creates, updates, and finalizes immutable run directories |
+| `session` | Runs N agents for one run: clones, sandboxes, traces, budgets, snapshots, termination |
 
 ## Design decisions
 
@@ -34,5 +36,29 @@ core, no second harness). Stage 3 of docs/ROADMAP.md.
 
 ## Status
 
-Interfaces and the scripted provider exist. Implementations are built on the Stage 3 work branches.
-The real provider adapter (the adapter spike) needs an approved budget before it runs.
+Implemented and tested (unit tests, plus Docker-marked tests that run against a real daemon and
+are skipped automatically without one):
+
+- **Sandbox** (`sandbox`): Docker runner with CPU/memory/pid limits, read-only root, non-root user,
+  no capabilities, writable only at its read-write mounts, `/tmp`, and `$HOME` (`--ipc none`, masked
+  `/dev/mqueue`); `none` or `provider_only` networking through the allowlisting egress proxy; mount
+  checks against grader-only paths, other agents' clones, the run directory, and every Docker daemon
+  socket it can identify; credentials passed by name only; append-only audit log.
+- **Worktrees** (`worktrees`): reproducible base commit, independent per-agent clones, non-intrusive
+  snapshots, export to the run repository, final patches.
+- **Trace** (`trace`): schema-validated JSONL writer with crash recovery, recorder that normalizes
+  provider events against the capability matrix, reader and summary.
+- **Budget** (`budget`): per-agent and shared total limits; unreported dimensions are marked
+  unenforceable, never estimated.
+- **Run store** (`runstore`): atomic, schema-validated `run.json`; finalization makes the run
+  read-only.
+- **Session** (`session`): end-to-end orchestration of concurrent agents with periodic paused
+  snapshots, budget and wall-clock kills, startup-failure policy, best-effort abort on harness
+  failure, and idempotent cleanup. Its module docstring records the policies.
+- **Isolation tests** (`tests/isolation`): prove against real Docker that agents cannot read
+  hidden, reference, or mutant files, other clones, the run directory, or the Docker socket; cannot
+  reach any host outside the allowlist; see only their named credential; and cannot alter their
+  trace, audit log, or exported snapshots.
+
+Only the scripted provider exists. Pending: the real provider adapter (the adapter spike), which
+needs an approved budget before it runs.
