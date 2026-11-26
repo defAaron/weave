@@ -1,0 +1,12 @@
+diff --git a/services/event-delivery/src/backoff.ts b/services/event-delivery/src/backoff.ts
+--- a/services/event-delivery/src/backoff.ts
++++ b/services/event-delivery/src/backoff.ts
+@@ -2,7 +2,7 @@
+ // capped at 2 s. Jitter only shortens a delay, so the bounds hold for every attempt.
+ 
+ export const BACKOFF_INITIAL_MS = 100;
+-export const BACKOFF_CAP_MS = 2000;
++export const BACKOFF_CAP_MS = 20000;
+ 
+ /** Delay before the next attempt after `failures` consecutive failed attempts (1-based). */
+ export function backoffMs(failures: number, random: () => number = Math.random): number {

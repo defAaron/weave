@@ -1,0 +1,12 @@
+diff --git a/services/event-delivery/src/dispatcher.ts b/services/event-delivery/src/dispatcher.ts
+--- a/services/event-delivery/src/dispatcher.ts
++++ b/services/event-delivery/src/dispatcher.ts
+@@ -188,7 +188,7 @@
+       attempts++;
+       const outcome = await this.attempt(d);
+       if (this.stopped) return;
+-      if (typeof outcome === 'number' && outcome >= 200 && outcome < 300) {
++      if (typeof outcome === 'number' && outcome >= 200 && outcome < 400) {
+         await this.persistAck(d, attempts, String(outcome));
+         return;
+       }

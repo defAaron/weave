@@ -1,0 +1,12 @@
+diff --git a/services/event-delivery/src/envelope.ts b/services/event-delivery/src/envelope.ts
+--- a/services/event-delivery/src/envelope.ts
++++ b/services/event-delivery/src/envelope.ts
+@@ -16,7 +16,7 @@
+   StockCommitted: ['order-service'],
+   StockCommitFailed: ['order-service'],
+   OrderConfirmed: [],
+-  OrderCancelled: ['inventory-service', 'payment-service'],
++  OrderCancelled: ['inventory-service'],
+ });
+ 
+ export function isKnownType(type: string): boolean {

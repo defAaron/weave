@@ -1,0 +1,12 @@
+diff --git a/services/event-delivery/src/dispatcher.ts b/services/event-delivery/src/dispatcher.ts
+--- a/services/event-delivery/src/dispatcher.ts
++++ b/services/event-delivery/src/dispatcher.ts
+@@ -102,7 +102,7 @@
+     if (!this.stopped) return;
+     this.stopped = false;
+     this.abort = new AbortController();
+-    this.scanLoop = this.runScan();
++    this.scanLoop = Promise.resolve();
+   }
+ 
+   async stop(): Promise<void> {

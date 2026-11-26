@@ -1,0 +1,24 @@
+diff --git a/services/event-delivery/src/db.ts b/services/event-delivery/src/db.ts
+--- a/services/event-delivery/src/db.ts
++++ b/services/event-delivery/src/db.ts
+@@ -15,7 +15,7 @@
+ export const SCHEMA_SQL = `
+ CREATE TABLE IF NOT EXISTS events (
+   seq          bigserial PRIMARY KEY,
+-  event_id     text NOT NULL UNIQUE,
++  event_id     text NOT NULL,
+   type         text NOT NULL,
+   key          text NOT NULL,
+   envelope     jsonb NOT NULL,
+diff --git a/services/event-delivery/src/store.ts b/services/event-delivery/src/store.ts
+--- a/services/event-delivery/src/store.ts
++++ b/services/event-delivery/src/store.ts
+@@ -36,7 +36,7 @@
+       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 84))', [envelope.key]);
+       const inserted = await client.query(
+         `INSERT INTO events (event_id, type, key, envelope) VALUES ($1, $2, $3, $4)
+-         ON CONFLICT (event_id) DO NOTHING
++         ON CONFLICT DO NOTHING
+          RETURNING seq::text AS seq`,
+         [envelope.event_id, envelope.type, envelope.key, JSON.stringify(envelope)],
+       );
