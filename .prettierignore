@@ -10,3 +10,4 @@ packages/contracts/ts/src/generated/
 packages/contracts/src/
 packages/contracts/examples/
 **/*.py
+**/tests/fixtures/
