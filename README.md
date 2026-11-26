@@ -1,37 +1,58 @@
 # Weave
 
-> Coordination infrastructure for parallel software engineering agents.
+> Coordination and evaluation infrastructure for parallel software engineering agents.
 
-Weave is a collaborative workspace where AI coding agents implement software in isolated Git worktrees while humans supervise, redirect, and approve their work. Its core is a coordination engine that detects **semantic conflicts** between agents (incompatible types, interfaces, and schemas) before integration, instead of after a failed merge.
+Weave is a collaborative workspace where AI coding agents implement software in isolated Git worktrees while humans supervise, redirect, and approve their work. It is built on two interconnected systems:
 
-**Cursor helps an engineer work with an agent. Weave helps a team coordinate multiple agents.**
+- **Coordination infrastructure** detects **semantic conflicts** between agents (incompatible types, interfaces, schemas, and later behavioral assumptions) before integration, and proposes evidence-backed corrective interventions.
+- **Evaluation infrastructure** runs agents in realistic, reproducible engineering environments, grades the combined result with hidden executable tests and fault injection, and measures whether coordination actually helps. It runs on its own as a CLI, without the workspace.
+
+The question it is built to answer: **can multiple frontier coding agents reliably build complex software together, and does intelligent coordination measurably improve their performance?**
+
+**Cursor helps an engineer work with an agent. Weave helps a team coordinate multiple agents, and measures whether that coordination works.**
 
 ## Status
 
-Pre-implementation. The repository has documentation only. No code exists and no benchmark results exist yet.
+| Area | State |
+|---|---|
+| Documentation and design | Written; under review |
+| Code | **None implemented** |
+| Environments | `payments-v1` designed, not built |
+| Benchmark results | **None exist** |
+
+Everything below the Status table describes **planned** functionality.
+
+## Technical differentiators (planned)
+
+- **Realistic environments:** a distributed order, payment, and inventory system in which three agents each own one service, with designed integration hazards (idempotency, at-least-once delivery, reservation expiry, event reordering).
+- **Hidden, executable grading:** black-box integration tests, property-based tests, fault injection, and business-invariant checks against environment-owned ground truth. RL-compatible reward output.
+- **Grader quality assurance:** graders validated against reference, alternative, incorrect, mutated, hardcoded, and adversarial implementations, plus repeat runs for flakiness.
+- **Controlled experiments:** single agent, independent parallel agents, shared context, and fully coordinated agents, with ablations under equal budgets.
+- **Normalized execution traces** and a failure taxonomy that separates confirmed causes from plausible ones.
+- **Hybrid coordination engine:** deterministic static analysis first, LLM reasoning for ambiguous behavioral cases, with no access to hidden evaluation data.
+
+## Roadmap at a glance
+
+| Priority | Focus |
+|---|---|
+| P0 | Reproducible environment, execution harness, hidden grader, reference implementation |
+| P1 | Grader validation, baseline experiments, traces, failure analysis |
+| P2 | Coordination engine and controlled coordination experiments |
+| P3 | Collaborative workspace and evaluation interface |
+| P4 | More environments, providers, and scale |
+
+**Next milestone:** Stage 1 scaffolding and shared schemas, then the `payments-v1` environment with a reference implementation scoring 1.0 on the hidden grader. That needs no paid agent runs. See [ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [idea.md](idea.md) | Full product concept: thesis, workflow, features, risks |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System components, data flow, technology choices |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Development stages with execution tags (`orchestration`, `branch`) |
-| [docs/WORKFLOW.md](docs/WORKFLOW.md) | Commit conventions and the `orchestration` / `branch` execution protocols |
-| [docs/EVALUATION.md](docs/EVALUATION.md) | Benchmark design, configurations, and metrics |
-
-## MVP at a glance
-
-- One TypeScript repository, two instances of one coding agent provider.
-- Separate Git worktrees with live file-change streaming.
-- Shared diff viewing, presence, and review annotations.
-- Incremental symbol and dependency extraction.
-- Deterministic plus LLM-assisted detection of type, interface, and schema conflicts.
-- Human-approved corrective instructions.
-- Combined-revision validation and a reproducible benchmark.
-
-**First milestone (vertical slice):** two agents produce incompatible changes, Weave raises one evidence-backed alert, a human approves one correction, and a combined integration test passes.
+| [idea.md](idea.md) | Full product concept: thesis, workflow, features, risks, evaluation direction |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Systems, components, isolation boundaries, data flows, schemas |
+| [docs/EVALUATION.md](docs/EVALUATION.md) | Environments, grading, grader QA, configurations, metrics, failure analysis |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | P0–P4 stages with dependencies and execution tags |
+| [docs/WORKFLOW.md](docs/WORKFLOW.md) | Commit conventions, execution tags, experiment lifecycle |
 
 ## Planned stack
 
-Next.js + TypeScript, Monaco, Yjs, WebSockets, FastAPI, Git worktrees, Docker, TypeScript Compiler API, NetworkX, PostgreSQL. See [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Next.js + TypeScript, Monaco, Yjs, WebSockets, FastAPI, Git worktrees, Docker, TypeScript Compiler API, NetworkX, PostgreSQL; Python (pytest, Hypothesis) for the evaluation infrastructure and graders. See [ARCHITECTURE.md](docs/ARCHITECTURE.md).
