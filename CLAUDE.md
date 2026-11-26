@@ -1,4 +1,4 @@
-# AgentMerge (repo: weave)
+# Weave
 
 Read before working:
 

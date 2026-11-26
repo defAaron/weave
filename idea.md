@@ -1,18 +1,18 @@
-# AgentMerge
+# Weave
 
 > Coordination infrastructure for parallel software engineering agents.
 
 ## 1. Product thesis
 
-AgentMerge is a real-time collaborative development workspace where AI coding agents implement software while humans collaboratively supervise, redirect, and approve their work. An intelligent coordination engine detects incompatible changes, synchronizes relevant context, and tracks dependencies across isolated agent sessions.
+Weave is a real-time collaborative development workspace where AI coding agents implement software while humans collaboratively supervise, redirect, and approve their work. An intelligent coordination engine detects incompatible changes, synchronizes relevant context, and tracks dependencies across isolated agent sessions.
 
-The original idea was a multiplayer editor with AI assistance. SpecSync narrowed that into a technical specification editor with proactive contradiction detection, decision tracking, and inline suggestions. AgentMerge inverts that model: agents produce the work; humans supervise it. The editor is the interface, not the primary innovation.
+The original idea was a multiplayer editor with AI assistance. SpecSync narrowed that into a technical specification editor with proactive contradiction detection, decision tracking, and inline suggestions. Weave inverts that model: agents produce the work; humans supervise it. The editor is the interface, not the primary innovation.
 
 ## 2. Problem and opportunity
 
 Parallel coding agents can work in separate Git worktrees, but isolation does not guarantee compatible implementations. Agents may independently change interfaces, duplicate utilities, adopt incompatible assumptions, or violate shared constraints. Git can merge changes without textual conflicts even when the combined application is incorrect.
 
-AgentMerge aims to detect these problems before integration, reduce rework, and make parallel agent development easier to supervise. These benefits are hypotheses to test, not established results.
+Weave aims to detect these problems before integration, reduce rework, and make parallel agent development easier to supervise. These benefits are hypotheses to test, not established results.
 
 ## 3. Target users and positioning
 
@@ -25,9 +25,9 @@ AgentMerge aims to detect these problems before integration, reduce rework, and 
   Google Docs      Human--human writing
   GitHub           Version-controlled software collaboration
   AI coding IDEs   Human--agent development
-  AgentMerge       Human--human, human--agent, and agent--agent coordination
+  Weave       Human--human, human--agent, and agent--agent coordination
 
-Adjacent concepts considered: AgentReview (collaborative review of agent outputs), AgentSpec (living specifications and drift detection), and SpecSync (collaborative technical documents). AgentMerge prioritizes cross-agent code compatibility; these adjacent ideas may become extensions.
+Adjacent concepts considered: AgentReview (collaborative review of agent outputs), AgentSpec (living specifications and drift detection), and SpecSync (collaborative technical documents). Weave prioritizes cross-agent code compatibility; these adjacent ideas may become extensions.
 
 ## 4. Example workflow
 
@@ -36,10 +36,10 @@ Two engineers assign three agents to a payment application:
 1.  Claude implements authentication using UUID strings.
 2.  Codex implements payment endpoints expecting integer user identifiers.
 3.  Composer creates a PostgreSQL schema using UUIDs.
-4.  AgentMerge streams changes from each worktree and identifies the incompatible user identifier assumptions.
+4.  Weave streams changes from each worktree and identifies the incompatible user identifier assumptions.
 5.  The workspace displays evidence, affected files, and a proposed resolution: standardize on UUID strings.
 6.  A human approves the proposal; a supported agent adapter delivers corrective instructions, or the human resumes the agent with the instructions manually.
-7.  AgentMerge checks the updated changes and runs integration tests against a combined candidate revision.
+7.  Weave checks the updated changes and runs integration tests against a combined candidate revision.
 
 The goal is to surface incompatibilities while work is ongoing, not merely after a failed merge.
 
@@ -127,7 +127,7 @@ Agent worktrees remain authoritative for generated code. CRDTs synchronize share
 
 ## 7. Core technical innovation: semantic conflict detection
 
-Git detects overlapping textual changes; AgentMerge targets logical incompatibilities, including those across different files.
+Git detects overlapping textual changes; Weave targets logical incompatibilities, including those across different files.
 
 ### Detection pipeline
 
@@ -171,7 +171,7 @@ Research question: does coordination improve the correctness and efficiency of p
 
 -   Baseline A: a single coding agent completing all tasks.
 -   Baseline B: independent parallel agents in separate worktrees.
--   AgentMerge: coordinated parallel agents with detection and interventions.
+-   Weave: coordinated parallel agents with detection and interventions.
 -   Optional ablation: deterministic analysis only versus deterministic analysis plus LLM reasoning.
 
 Create repositories with interdependent engineering tasks, known conflict cases, clean negative examples, and hidden integration tests. Include realistic multi-file changes rather than only trivial type mismatches. Hold model, task, starting revision, and budget constant where possible; repeat runs and report variation. Track human intervention separately and use a consistent approval policy.
@@ -252,23 +252,23 @@ A useful early vertical slice is two agents producing incompatible changes, one 
 
 ## 13. Demo and success criteria
 
-Demonstrate the same interdependent tasks with independent parallel agents and coordinated agents. Show the independent implementation's incompatibility, the live AgentMerge alert, the supporting code evidence, the approved intervention, and the final validation result. Use a reproducible fixture for the demo and separate it from broader experimental claims.
+Demonstrate the same interdependent tasks with independent parallel agents and coordinated agents. Show the independent implementation's incompatibility, the live Weave alert, the supporting code evidence, the approved intervention, and the final validation result. Use a reproducible fixture for the demo and separate it from broader experimental claims.
 
-**Defining distinction:** Traditional AI editors help individuals generate code. AgentMerge helps teams coordinate the agents generating it.
+**Defining distinction:** Traditional AI editors help individuals generate code. Weave helps teams coordinate the agents generating it.
 
 ## 14. Product form factor and user experience
 
 ### Product identity
 
-AgentMerge is an agent-native development environment, but not a replacement for a traditional IDE. Its primary purpose is supervising, coordinating and reviewing agents that write code. Market it as an **agent coordination workspace for software engineering teams**, integrating with existing tools such as Cursor, Claude Code and Codex.
+Weave is an agent-native development environment, but not a replacement for a traditional IDE. Its primary purpose is supervising, coordinating and reviewing agents that write code. Market it as an **agent coordination workspace for software engineering teams**, integrating with existing tools such as Cursor, Claude Code and Codex.
 
-Code editing is secondary; the coordination engine is the core product. Engineers can continue using their preferred editors while AgentMerge manages cross-agent dependencies and shared review.
+Code editing is secondary; the coordination engine is the core product. Engineers can continue using their preferred editors while Weave manages cross-agent dependencies and shared review.
 
 ### Proposed workspace layout
 
 ```text
 +-----------------------------------------------------------------------+
-| AgentMerge / payment-platform       Collaborators       + New agent  |
+| Weave / payment-platform       Collaborators       + New agent  |
 +------------------+----------------------------+-----------------------+
 | AGENTS           | Changes | Graph | Activity | COORDINATION          |
 | Claude: Auth     | src/api/payments.ts        | Semantic conflict     |
@@ -329,6 +329,6 @@ Use an existing code viewer/editor and keep human review state separate from age
 
 ### Positioning against existing tools
 
-Traditional IDEs prioritize human code authoring; agentic IDEs prioritize human-agent interaction; AgentMerge prioritizes team supervision and coordination across parallel agents. This is a proposed product distinction, not a verified claim that competing tools lack these capabilities.
+Traditional IDEs prioritize human code authoring; agentic IDEs prioritize human-agent interaction; Weave prioritizes team supervision and coordination across parallel agents. This is a proposed product distinction, not a verified claim that competing tools lack these capabilities.
 
-**Cursor helps an engineer work with an agent. AgentMerge helps a team coordinate multiple agents.**
+**Cursor helps an engineer work with an agent. Weave helps a team coordinate multiple agents.**

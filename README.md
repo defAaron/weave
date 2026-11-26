@@ -1,10 +1,10 @@
-# AgentMerge
+# Weave
 
 > Coordination infrastructure for parallel software engineering agents.
 
-AgentMerge is a collaborative workspace where AI coding agents implement software in isolated Git worktrees while humans supervise, redirect, and approve their work. Its core is a coordination engine that detects **semantic conflicts** between agents (incompatible types, interfaces, and schemas) before integration, instead of after a failed merge.
+Weave is a collaborative workspace where AI coding agents implement software in isolated Git worktrees while humans supervise, redirect, and approve their work. Its core is a coordination engine that detects **semantic conflicts** between agents (incompatible types, interfaces, and schemas) before integration, instead of after a failed merge.
 
-**Cursor helps an engineer work with an agent. AgentMerge helps a team coordinate multiple agents.**
+**Cursor helps an engineer work with an agent. Weave helps a team coordinate multiple agents.**
 
 ## Status
 
@@ -30,7 +30,7 @@ Pre-implementation. The repository has documentation only. No code exists and no
 - Human-approved corrective instructions.
 - Combined-revision validation and a reproducible benchmark.
 
-**First milestone (vertical slice):** two agents produce incompatible changes, AgentMerge raises one evidence-backed alert, a human approves one correction, and a combined integration test passes.
+**First milestone (vertical slice):** two agents produce incompatible changes, Weave raises one evidence-backed alert, a human approves one correction, and a combined integration test passes.
 
 ## Planned stack
 

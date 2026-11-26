@@ -10,7 +10,7 @@ No benchmark results exist yet. Claimed benefits are hypotheses.
 |---|---|
 | Baseline A | One coding agent completes all tasks |
 | Baseline B | Independent parallel agents in separate worktrees |
-| AgentMerge | Coordinated parallel agents with detection and interventions |
+| Weave | Coordinated parallel agents with detection and interventions |
 | Ablation (optional) | Deterministic analysis only vs deterministic + LLM reasoning |
 
 ## Task environments

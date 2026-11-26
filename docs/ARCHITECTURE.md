@@ -4,7 +4,7 @@ This describes the intended MVP architecture. Nothing here is implemented yet; t
 
 ## Principles
 
-1. **Agent worktrees are authoritative for code.** AgentMerge never auto-merges divergent source files.
+1. **Agent worktrees are authoritative for code.** Weave never auto-merges divergent source files.
 2. **CRDTs hold review state only.** Yjs synchronizes annotations, comments, approvals, and presence, not source code.
 3. **Deterministic first, LLM second.** Static analysis filters candidates; the LLM reasons only over bounded, ambiguous cases.
 4. **Reports are tied to revisions.** Every conflict report records the worktree revisions it was computed against so stale reports can be invalidated.

@@ -108,7 +108,7 @@ Tags: `orchestration` `branch`
 | Branch | Type | Scope |
 |---|---|---|
 | `bench/fixture-repos` | parallel_task | Task repos with known conflicts, clean negatives, hidden tests |
-| `bench/runner` | parallel_task | Baseline A, Baseline B, AgentMerge configurations |
+| `bench/runner` | parallel_task | Baseline A, Baseline B, Weave configurations |
 | `bench/metrics` | parallel_task | Metric collection and reporting |
 | `bench/ablation` | spike | Deterministic-only vs deterministic + LLM |
 
