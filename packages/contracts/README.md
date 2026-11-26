@@ -34,8 +34,8 @@ fails if generated code drifts from the schemas.
 ## Validation
 
 ```python
-from weave_contracts.schemas import validate          # raises ContractValidationError
-from weave_contracts.models import GradeResult        # Pydantic model
+from weave_contracts.schemas import validate  # raises ContractValidationError
+from weave_contracts.models import GradeResult  # Pydantic model
 ```
 
 ```ts
