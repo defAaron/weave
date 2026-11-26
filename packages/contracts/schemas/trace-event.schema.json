@@ -1,0 +1,83 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.weave.dev/trace-event.schema.json",
+  "title": "TraceEvent",
+  "description": "One normalized, observable event from an agent run (one JSON object per line in traces.jsonl).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1",
+      "description": "Version of this schema. Bumped on breaking changes."
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "agent_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Agent id, or 'harness' for harness-level events."
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonic per (run_id, agent_id)."
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "instruction",
+        "message",
+        "tool_call",
+        "tool_result",
+        "command",
+        "file_change",
+        "snapshot",
+        "error",
+        "retry",
+        "usage",
+        "intervention",
+        "termination"
+      ],
+      "title": "TraceEventKind"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "provider_native",
+        "derived",
+        "harness"
+      ],
+      "description": "provider_native: emitted by the provider; derived: computed by Weave from provider data; harness: produced by the harness itself.",
+      "title": "TraceEventSource"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "unavailable": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Payload fields the provider does not expose for this event. Never filled with estimates."
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "agent_id",
+    "seq",
+    "ts",
+    "kind",
+    "source",
+    "payload",
+    "unavailable"
+  ]
+}

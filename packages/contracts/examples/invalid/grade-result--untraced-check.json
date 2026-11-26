@@ -1,0 +1,71 @@
+{
+  "schema_version": "1",
+  "run_id": null,
+  "environment": {
+    "id": "example-env",
+    "version": "0.1.0",
+    "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "grader": {
+    "version": "0.1.0",
+    "hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "artifact_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "started_at": "2026-11-25T12:10:00Z",
+  "finished_at": "2026-11-25T12:12:30Z",
+  "duration_s": 150,
+  "checks": [
+    {
+      "id": "functional.produce-once",
+      "criterion": "functional",
+      "requirement_ids": [],
+      "outcome": "pass",
+      "seeds": [
+        1,
+        2,
+        3
+      ],
+      "duration_s": 1.5,
+      "message": null
+    },
+    {
+      "id": "integration.dup-delivery",
+      "criterion": "integration",
+      "requirement_ids": [
+        "REQ-4",
+        "REQ-5"
+      ],
+      "outcome": "fail",
+      "seeds": [
+        2
+      ],
+      "duration_s": 4.25,
+      "message": "duplicate effect observed"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "functional",
+      "weight": 0.5,
+      "score": 1,
+      "checks_passed": 1,
+      "checks_total": 1
+    },
+    {
+      "id": "integration",
+      "weight": 0.5,
+      "score": 0,
+      "checks_passed": 0,
+      "checks_total": 1
+    }
+  ],
+  "composite": 0.5,
+  "hard_fail": {
+    "failed": false,
+    "reasons": []
+  },
+  "tamper_flags": [],
+  "success_threshold": 0.8,
+  "success": false,
+  "reward": 0.5
+}

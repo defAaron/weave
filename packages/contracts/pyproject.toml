@@ -3,7 +3,7 @@ name = "weave-contracts"
 version = "0.1.0"
 description = "Shared Weave contracts: JSON Schemas and generated Pydantic models."
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2.14", "jsonschema>=4.26", "pyyaml>=6"]
+dependencies = ["pydantic>=2.14", "jsonschema>=4.26", "rfc3339-validator>=0.1.4", "pyyaml>=6"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

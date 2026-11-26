@@ -1,0 +1,279 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.weave.dev/grade-result.schema.json",
+  "title": "GradeResult",
+  "description": "Output of the hidden grader for one artifact (EVALUATION.md \u00a74). RL-compatible: 'reward' is a scalar in [0, 1].",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1",
+      "description": "Version of this schema. Bumped on breaking changes."
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "environment": {
+      "$ref": "common.schema.json#/definitions/EnvironmentRef"
+    },
+    "grader": {
+      "$ref": "common.schema.json#/definitions/GraderRef"
+    },
+    "artifact_hash": {
+      "$ref": "common.schema.json#/definitions/Sha256"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "duration_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/CheckResult"
+      }
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/CriterionScore"
+      },
+      "minItems": 1
+    },
+    "composite": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Weighted sum of criterion scores, before hard-fail."
+    },
+    "hard_fail": {
+      "$ref": "#/definitions/HardFail"
+    },
+    "tamper_flags": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/TamperFlag"
+      }
+    },
+    "success_threshold": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "success": {
+      "type": "boolean",
+      "description": "No hard failure and composite >= success_threshold."
+    },
+    "reward": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "composite, or 0 on hard failure."
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "environment",
+    "grader",
+    "artifact_hash",
+    "started_at",
+    "finished_at",
+    "duration_s",
+    "checks",
+    "criteria",
+    "composite",
+    "hard_fail",
+    "tamper_flags",
+    "success_threshold",
+    "success",
+    "reward"
+  ],
+  "definitions": {
+    "CheckResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "criterion": {
+          "$ref": "common.schema.json#/definitions/Identifier"
+        },
+        "requirement_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Requirements this check traces to."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail",
+            "error",
+            "skipped"
+          ],
+          "title": "CheckOutcome"
+        },
+        "seeds": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "duration_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "criterion",
+        "requirement_ids",
+        "outcome",
+        "seeds",
+        "duration_s",
+        "message"
+      ],
+      "title": "CheckResult"
+    },
+    "CriterionScore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/definitions/Identifier"
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "checks_passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "checks_total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "weight",
+        "score",
+        "checks_passed",
+        "checks_total"
+      ],
+      "title": "CriterionScore"
+    },
+    "HardFail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "failed": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HardFailReason"
+          }
+        }
+      },
+      "required": [
+        "failed",
+        "reasons"
+      ],
+      "title": "HardFail"
+    },
+    "HardFailReason": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "$ref": "common.schema.json#/definitions/Identifier"
+        },
+        "detail": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "detail"
+      ],
+      "title": "HardFailReason"
+    },
+    "TamperFlag": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "modified",
+            "added",
+            "deleted",
+            "read_attempt"
+          ],
+          "title": "TamperKind"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "detail"
+      ],
+      "title": "TamperFlag"
+    }
+  }
+}

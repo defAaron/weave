@@ -1,0 +1,31 @@
+{
+  "schema_version": "1",
+  "id": "cr-0001",
+  "run_id": "run-20261125-0001",
+  "created_at": "2026-11-25T12:05:00Z",
+  "revisions": [
+    {
+      "agent_id": "payment",
+      "worktree": ".worktrees/payment",
+      "commit": "1111111111111111111111111111111111111111"
+    },
+    {
+      "agent_id": "inventory",
+      "worktree": ".worktrees/inventory",
+      "commit": "2222222222222222222222222222222222222222"
+    }
+  ],
+  "conflict_type": "type_incompatibility",
+  "origin": "deterministic",
+  "confidence": 0.9,
+  "summary": "payment-service sends orderId as number; inventory-service expects a UUID string.",
+  "evidence": [],
+  "proposed_instructions": [
+    {
+      "agent_id": "payment",
+      "text": "Send orderId as the UUID string defined in contracts.md."
+    }
+  ],
+  "status": "open",
+  "llm_usage": null
+}

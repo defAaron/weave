@@ -1,0 +1,298 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.weave.dev/run-manifest.schema.json",
+  "title": "RunManifest",
+  "description": "Immutable record of one run's configuration and outcome (written as run.json in the run directory).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1",
+      "description": "Version of this schema. Bumped on breaking changes."
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "experiment_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "configuration": {
+      "$ref": "#/definitions/RunConfiguration"
+    },
+    "environment": {
+      "$ref": "common.schema.json#/definitions/EnvironmentRef"
+    },
+    "grader": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/definitions/GraderRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "seeds": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "agents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AgentRecord"
+      },
+      "minItems": 1
+    },
+    "container_images": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ContainerImage"
+      }
+    },
+    "budgets": {
+      "$ref": "#/definitions/RunBudgets"
+    },
+    "approval_policy": {
+      "$ref": "#/definitions/ApprovalPolicy"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "running",
+        "completed",
+        "environment_failure",
+        "aborted"
+      ],
+      "title": "RunOutcome"
+    },
+    "integration": {
+      "$ref": "#/definitions/Integration"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "experiment_id",
+    "configuration",
+    "environment",
+    "grader",
+    "seeds",
+    "agents",
+    "container_images",
+    "budgets",
+    "approval_policy",
+    "started_at",
+    "ended_at",
+    "outcome",
+    "integration"
+  ],
+  "definitions": {
+    "RunConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/definitions/Identifier"
+        },
+        "agents": {
+          "$ref": "common.schema.json#/definitions/AgentMode"
+        },
+        "toggles": {
+          "$ref": "common.schema.json#/definitions/CoordinationToggles"
+        }
+      },
+      "required": [
+        "id",
+        "agents",
+        "toggles"
+      ],
+      "title": "RunConfiguration"
+    },
+    "AgentRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "$ref": "common.schema.json#/definitions/Identifier"
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "harness_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "budget": {
+          "$ref": "common.schema.json#/definitions/Budget"
+        },
+        "termination_reason": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/definitions/TerminationReason"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "agent_id",
+        "role",
+        "provider",
+        "model",
+        "harness_version",
+        "budget",
+        "termination_reason"
+      ],
+      "title": "AgentRecord"
+    },
+    "ContainerImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "name",
+        "digest"
+      ],
+      "title": "ContainerImage"
+    },
+    "RunBudgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "per_agent": {
+          "$ref": "common.schema.json#/definitions/Budget"
+        },
+        "total": {
+          "$ref": "common.schema.json#/definitions/Budget"
+        },
+        "equivalence": {
+          "type": "string",
+          "enum": [
+            "total",
+            "per_agent"
+          ],
+          "description": "Which budget-equivalence rule this run follows (EVALUATION.md \u00a77).",
+          "title": "BudgetEquivalence"
+        }
+      },
+      "required": [
+        "per_agent",
+        "total",
+        "equivalence"
+      ],
+      "title": "RunBudgets"
+    },
+    "ApprovalPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "none",
+            "scripted",
+            "human"
+          ],
+          "title": "ApprovalKind"
+        },
+        "description": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "kind",
+        "description",
+        "params"
+      ],
+      "title": "ApprovalPolicy"
+    },
+    "Integration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "procedure": {
+          "type": "string",
+          "description": "Recorded procedure used to combine per-agent revisions."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "not_run",
+            "combined",
+            "combination_failed"
+          ],
+          "title": "IntegrationStatus"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "procedure",
+        "status",
+        "revision"
+      ],
+      "title": "Integration"
+    }
+  }
+}
