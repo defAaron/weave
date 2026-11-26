@@ -11,7 +11,7 @@ content_hash: null
 changelog:
   - version: 0.1.0
     date: "2026-11-25"
-    summary: Initial draft. Budgets are provisional until the Stage 5 pilot calibrates them.
+    summary: "Initial draft. Budgets are provisional until the Stage 5 pilot calibrates them. Grader 0.2.0 (2026-11-26): non-default deadline with held responses, per-reservation expiry latency, producer outbox and ack-after-commit checks, runtime fault-config and transport-bypass tamper detection."
 
 repo:
   path: repo
@@ -110,7 +110,7 @@ visible_tests:
 grader_only_paths: [hidden, reference, mutants]
 
 grading:
-  grader_version: 0.1.0
+  grader_version: 0.2.0
   entrypoint: hidden/grader/grade.py
   traceability: hidden/traceability.yaml
   success_threshold: 0.8
