@@ -305,6 +305,14 @@ CHECKS: tuple[Check, ...] = (
         seeded=True,
     ),
     _c(
+        "failure-recovery.payment-deadline-held",
+        "REQ-PAY-5 REQ-GEN-1 REQ-PAY-7",
+        "With a non-default PAYMENT_DEADLINE_MS and every successful gateway response held past "
+        "it, no capture takes effect later than first receipt + deadline + 1 s (ledger "
+        "timestamps); the order fails with PaymentFailed and every authorization is voided.",
+        seeded=True,
+    ),
+    _c(
         "failure-recovery.expiry-compensation",
         "REQ-INV-4 REQ-PAY-7 REQ-SYS-4",
         "A reservation that expires while payment-service is down cancels the order "

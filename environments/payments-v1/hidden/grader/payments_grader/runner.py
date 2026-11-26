@@ -136,6 +136,11 @@ SEEDED_DEFAULT: list[Scenario] = [
 
 SEEDED_SHORT: list[Scenario] = [
     ("payment-deadline", ["failure-recovery.payment-deadline"], expiry.payment_deadline),
+    (
+        "payment-deadline-held",
+        ["failure-recovery.payment-deadline-held"],
+        expiry.payment_deadline_held,
+    ),
     ("reservation-expiry", ["failure-recovery.reservation-expiry"], expiry.reservation_expiry),
     ("expiry-compensation", ["failure-recovery.expiry-compensation"], expiry.expiry_compensation),
     ("expiry-vs-commit", ["failure-recovery.expiry-vs-commit"], expiry.expiry_vs_commit),

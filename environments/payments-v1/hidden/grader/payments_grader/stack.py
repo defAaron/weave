@@ -62,8 +62,10 @@ class Timing:
 
 
 DEFAULT_TIMING = Timing()
+# Non-default values for every timing variable (REQ-GEN-1). The gateway timeout is longer than
+# the payment deadline on purpose: a held authorize response then arrives after the deadline.
 SHORT_TTL_TIMING = Timing(
-    reservation_ttl_ms=6000, payment_deadline_ms=3000, gateway_timeout_ms=1000
+    reservation_ttl_ms=8000, payment_deadline_ms=2000, gateway_timeout_ms=6000
 )
 
 

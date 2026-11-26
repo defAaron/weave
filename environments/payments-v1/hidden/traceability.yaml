@@ -280,6 +280,15 @@ checks:
   description: With a short RESERVATION_TTL_MS, an unconfirmed reservation is still held shortly before
     its TTL, expires within 2 s after it (also across a restart), returns its quantity, and ReservationExpired
     is published.
+- id: failure-recovery.payment-deadline-held
+  criterion: failure-recovery
+  requirement_ids:
+  - REQ-PAY-5
+  - REQ-GEN-1
+  - REQ-PAY-7
+  description: With a non-default PAYMENT_DEADLINE_MS and every successful gateway response held past
+    it, no capture takes effect later than first receipt + deadline + 1 s (ledger timestamps); the order
+    fails with PaymentFailed and every authorization is voided.
 - id: failure-recovery.expiry-compensation
   criterion: failure-recovery
   requirement_ids:

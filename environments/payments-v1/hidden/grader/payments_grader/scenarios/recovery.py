@@ -199,7 +199,9 @@ def _capture_deadline_violations(
     ctx: Ctx, entries: list[Json], snap: Snapshot, ids: list[str], latency_ms: int
 ) -> list[str]:
     """REQ-PAY-5 from ground truth: a capture takes effect no later than the deadline after the
-    first receipt of PaymentRequested (transport log), plus gateway latency and tolerance."""
+    first receipt of PaymentRequested, plus gateway latency and tolerance. Receipt is bounded above
+    by the transport's log time of the first delivery that reached payment-service and by the
+    order's first authorization in the ledger, so the check is never stricter than the contract."""
     deadline_s = ctx.stack.timing.payment_deadline_ms / 1000
     first: dict[str, float] = {}
     for e in entries:
@@ -210,6 +212,12 @@ def _capture_deadline_violations(
         ):
             t = _ts(e.get("at"))
             key = str(e.get("key"))
+            if t is not None and (key not in first or t < first[key]):
+                first[key] = t
+    for e in snap.ledger:
+        if e.get("kind") == "authorize":
+            t = _ts(e.get("at"))
+            key = str(e.get("order_id"))
             if t is not None and (key not in first or t < first[key]):
                 first[key] = t
     out = []

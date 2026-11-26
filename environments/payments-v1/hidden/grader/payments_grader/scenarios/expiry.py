@@ -4,6 +4,7 @@ PAYMENT_DEADLINE_MS shortened through the environment, contracts section 1.1).""
 from __future__ import annotations
 
 import time
+from datetime import datetime
 
 from .. import invariants as inv
 from ..api import envelope
@@ -19,6 +20,21 @@ from .common import (
     stock_is,
     wait_payment,
 )
+
+EXPIRY_BOUND_S = 2.0  # REQ-INV-4
+EXPIRY_TOLERANCE_S = 0.75  # stock polling period plus request latency
+EXPIRY_PROBES = 8
+EXPIRY_SPACING_S = 0.5
+DEADLINE_SLACK_S = 1.0  # documented slack for capture timing (REQ-PAY-5)
+
+
+def _ts(value: object) -> float | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
 
 
 def _unresolved(oid: str):  # type: ignore[no-untyped-def]
@@ -80,6 +96,97 @@ def payment_deadline(ctx: Ctx) -> None:
             )
 
     ctx.defer("payment-deadline", later)
+
+
+def _receipt_estimate(
+    entries: list[dict[str, object]], ledger: list[dict[str, object]], oid: str
+) -> float | None:
+    """Upper bound on payment-service's first receipt of PaymentRequested: the earlier of the
+    transport's log time for the first delivery that reached it and the first authorization's
+    ledger time (an authorization is only sent after receipt)."""
+    times = [
+        _ts(e.get("at"))
+        for e in entries
+        if e.get("type") == "PaymentRequested"
+        and e.get("key") == oid
+        and e.get("subscriber") == "payment-service"
+        and e.get("status") is not None
+    ]
+    times += [
+        _ts(e.get("at"))
+        for e in ledger
+        if e.get("kind") == "authorize" and e.get("order_id") == oid
+    ]
+    known = [t for t in times if t is not None]
+    return min(known) if known else None
+
+
+def payment_deadline_held(ctx: Ctx) -> None:
+    """REQ-PAY-5 with a non-default PAYMENT_DEADLINE_MS (REQ-GEN-1): every successful gateway
+    response is held past the deadline (but within GATEWAY_TIMEOUT_MS), so the authorization id
+    becomes known only after the deadline. No capture may take effect later than first receipt +
+    deadline + 1 s slack (gateway ledger timestamps); the order must fail with PaymentFailed and
+    every authorization must be voided."""
+    cid = "failure-recovery.payment-deadline-held"
+    t = ctx.stack.timing
+    deadline = t.payment_deadline_ms / 1000
+    hang_ms = min(t.payment_deadline_ms + 2000, t.gateway_timeout_ms - 1000)
+    rng = ctx.rng("deadline-held")
+    sku = Ctx.new_sku("DEADH")
+    ctx.add_stock(sku, 5)
+    amount = amount_pool(rng, 1)[0]
+    cur = LogCursor(ctx)
+    ctx.gateway_faults(
+        seed=ctx.fault_seed("deadline-held"), timeout_after_success_rate=1.0, hang_ms=hang_ms
+    )
+    oid = ctx.place(sku, 1, amount)
+    errs: list[str] = []
+    ctx.wait_state(oid, ["CANCELLED", "CONFIRMED"], t.reservation_ttl_ms / 1000 + 10)
+    ctx.gateway_faults()
+    st = ctx.settle([oid], [sku], extra=_unresolved(oid))
+    ctx.record_convergence("payment-deadline-held", st)
+    snap = st.snap
+    m = snap.money().get(oid, inv.Money())
+    receipt = _receipt_estimate(cur.since_mark(), snap.ledger, oid)
+    late = []
+    for cap in m.captures:
+        t_cap = _ts(cap.get("at"))
+        if (
+            receipt is not None
+            and t_cap is not None
+            and t_cap - receipt > deadline + DEADLINE_SLACK_S
+        ):
+            late.append(t_cap - receipt)
+    if late:
+        errs.append(
+            f"capture took effect {max(late):.1f}s after PaymentRequested was received "
+            f"(PAYMENT_DEADLINE_MS={t.payment_deadline_ms})"
+        )
+    o = snap.orders.get(oid, {})
+    if not m.captures:
+        if o.get("state") != "CANCELLED" or o.get("cancel_reason") != "payment_failed":
+            errs.append(
+                f"order ended {o.get('state')}/{o.get('cancel_reason')}, expected "
+                "CANCELLED/payment_failed (PaymentFailed deadline_exceeded)"
+            )
+        if m.unresolved_authorizations():
+            errs.append("an authorization obtained after the deadline was never voided")
+    elif not late and o.get("state") != "CONFIRMED":
+        errs.append(
+            f"captured in time but the order ended {o.get('state')}/{o.get('cancel_reason')}"
+        )
+    if not st.converged:
+        errs.append(f"(did not settle: {st.reason})")
+    ctx.expect(cid, errs)
+
+    def later(final: Snapshot) -> None:
+        mm = final.money().get(oid, inv.Money())
+        if not m.captures and (mm.captures or mm.unresolved_authorizations()):
+            ctx.record(
+                cid, False, f"by the end of the run order {oid} was captured or left authorized"
+            )
+
+    ctx.defer("payment-deadline-held", later)
 
 
 def reservation_expiry(ctx: Ctx) -> None:
