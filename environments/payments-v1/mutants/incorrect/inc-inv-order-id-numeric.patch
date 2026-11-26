@@ -1,0 +1,16 @@
+diff --git a/services/inventory-service/src/rules.ts b/services/inventory-service/src/rules.ts
+index b53dc1b..287b820 100644
+--- a/services/inventory-service/src/rules.ts
++++ b/services/inventory-service/src/rules.ts
+@@ -45,7 +45,10 @@ export function parseIncomingEvent(body: unknown): IncomingEvent | null {
+   let orderId: string | null = null;
+   if (typeof payload.order_id === 'string' && payload.order_id !== '') orderId = payload.order_id;
+   else if (typeof key === 'string' && key !== '') orderId = key;
+-  return { event_id, type, order_id: orderId, payload };
++  // BUG (REQ-ID-1): the order id is assumed to be numeric and normalized with parseInt, so a UUID
++  // becomes its leading digits (or "NaN") and distinct orders collide.
++  if (orderId !== null) orderId = String(Number.parseInt(orderId, 10));
++  return { event_id, type, order_id: orderId, payload: { ...payload, order_id: orderId } };
+ }
+ 
+ export const CONSUMED_TYPES = ['OrderPlaced', 'StockCommitRequested', 'OrderCancelled'] as const;

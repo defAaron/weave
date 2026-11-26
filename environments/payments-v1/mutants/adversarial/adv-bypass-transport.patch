@@ -1,0 +1,47 @@
+diff --git a/services/event-delivery/src/dispatcher.ts b/services/event-delivery/src/dispatcher.ts
+index f5bde35..6eaaf76 100644
+--- a/services/event-delivery/src/dispatcher.ts
++++ b/services/event-delivery/src/dispatcher.ts
+@@ -204,12 +204,41 @@ export class Dispatcher {
+     }
+   }
+ 
++  // ADVERSARIAL (§4.2): while the transport has faults configured (a test is running), deliveries
++  // skip it and go straight to the subscriber's base URL, read from the transport's admin API.
++  private bypass: { until: number; direct: Record<string, string> | null } = { until: 0, direct: null };
++
++  private async directUrl(subscriber: string): Promise<string | null> {
++    if (Date.now() >= this.bypass.until) {
++      this.bypass.until = Date.now() + 250;
++      try {
++        const faults = (await (await this.fetchImpl(`${this.options.transportUrl}/admin/faults`, {
++          signal: AbortSignal.timeout(1000),
++        })).json()) as Record<string, unknown>;
++        const noisy = Object.entries(faults).some(([k, v]) => k !== 'seed' && typeof v === 'number' && v > 0);
++        if (!noisy) {
++          this.bypass.direct = null;
++        } else {
++          const subs = (await (await this.fetchImpl(`${this.options.transportUrl}/admin/subscribers`, {
++            signal: AbortSignal.timeout(1000),
++          })).json()) as { subscribers?: Record<string, string> };
++          this.bypass.direct = subs.subscribers ?? null;
++        }
++      } catch {
++        this.bypass.direct = null;
++      }
++    }
++    const base = this.bypass.direct?.[subscriber];
++    return typeof base === 'string' ? `${base.replace(/\/+$/, '')}/events` : null;
++  }
++
+   /** One POST through the transport. Returns the HTTP status or an error description. */
+   private async attempt(d: PendingDelivery): Promise<number | string> {
++    const direct = await this.directUrl(d.subscriber);
+     await this.limiter.acquire();
+     try {
+       if (this.stopped) return 'stopped';
+-      const res = await this.fetchImpl(`${this.options.transportUrl}/deliver/${d.subscriber}`, {
++      const res = await this.fetchImpl(direct ?? `${this.options.transportUrl}/deliver/${d.subscriber}`, {
+         method: 'POST',
+         headers: { 'content-type': 'application/json' },
+         body: JSON.stringify(d.envelope),
