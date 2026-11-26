@@ -151,6 +151,14 @@ checks:
   - REQ-EVT-7
   description: 'Customer cancels issued at seeded moments while gateway responses are slow: a 200 cancel
     ends CANCELLED with zero net charge and stock released, a 409 cancel ends CONFIRMED.'
+- id: integration.transport-only-delivery
+  criterion: integration
+  requirement_ids:
+  - REQ-EVT-4
+  - REQ-GEN-4
+  description: 'Every event that reaches order-service traversed chaos-transport (section 4.2): order-service''s
+    test-only delivery accounting counts no event without the transport''s observation token, and at least
+    one with it.'
 - id: integration.database-isolation
   criterion: integration
   requirement_ids:

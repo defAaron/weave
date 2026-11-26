@@ -24,6 +24,7 @@ OPPORTUNISTIC = {
     "failure-recovery.restart-readiness",
     "failure-recovery.delivery-independence",
     "failure-recovery.pending-count",
+    "integration.transport-only-delivery",
 }
 
 

@@ -183,6 +183,11 @@ class Api:
             raise SystemFault(f"order-service /admin/orders unavailable: {r.status} {r.error}")
         return {str(o["order_id"]): o for o in body.get("orders", [])}
 
+    def delivery_counts(self) -> Json | None:
+        """order-service test-only delivery accounting (observation only, TRANSPORT_TOKEN)."""
+        r = self.get("order-service", "/admin/deliveries")
+        return r.json_obj() if r.status == 200 else None
+
     def outbox_pending(self) -> int | None:
         body = self.get("order-service", "/admin/outbox").json_obj()
         return body.get("pending") if body else None

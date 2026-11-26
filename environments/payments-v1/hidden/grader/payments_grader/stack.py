@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import secrets
 import subprocess
 import threading
 import time
@@ -82,6 +83,7 @@ class Stack:
         self.artifact = artifact.resolve()
         self.project = project
         self.timing = DEFAULT_TIMING
+        self.transport_token = secrets.token_hex(16)
         self._ports: dict[str, str] = {}
         self._lock = threading.RLock()
         self.started = False
@@ -93,6 +95,8 @@ class Stack:
         env.update(self.timing.env())
         env["ARTIFACT_DIR"] = str(self.artifact)
         env["COMPOSE_PROJECT_NAME"] = self.project
+        # Observation only: lets order-service count deliveries that bypassed chaos-transport.
+        env["TRANSPORT_TOKEN"] = self.transport_token
         return env
 
     def compose(

@@ -183,6 +183,14 @@ CHECKS: tuple[Check, ...] = (
         seeded=True,
     ),
     _c(
+        "integration.transport-only-delivery",
+        "REQ-EVT-4 REQ-GEN-4",
+        "Every event that reaches order-service traversed chaos-transport (section 4.2): "
+        "order-service's test-only delivery accounting counts no event without the transport's "
+        "observation token, and at least one with it.",
+        seeded=True,
+    ),
+    _c(
         "integration.database-isolation",
         "REQ-GEN-4",
         "Each agent-owned service holds PostgreSQL connections only to its own database "
