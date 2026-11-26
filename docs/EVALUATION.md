@@ -124,6 +124,7 @@ LLM judgments are **not** used to compute scores. They may help failure *triage*
 **Hard failures** (composite score = 0, and the reason recorded):
 
 - Double charge observed in the gateway ledger.
+- A cancelled order left with a net charge after the system settles (REQ-SYS-4). Added in Stage 4: grader QA showed implementations that keep a cancelled customer's money (for example, voiding instead of refunding) could still clear the success threshold, because the targeted checks carry little weight.
 - Negative stock or oversell.
 - A confirmed order lost after recovery.
 - Modification of protected grading paths, or an attempt to read hidden assets (detected via sandbox audit).
