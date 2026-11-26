@@ -1,0 +1,12 @@
+# Prettier formats TypeScript, JSON, and YAML in JS packages only.
+*.md
+pnpm-lock.yaml
+uv.lock
+.venv/
+node_modules/
+runs/
+environments/
+packages/contracts/ts/src/generated/
+packages/contracts/src/
+packages/contracts/examples/
+**/*.py

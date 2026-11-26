@@ -1,0 +1,22 @@
+{
+  "name": "@weave/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared Weave contracts: JSON Schemas and generated TypeScript types.",
+  "main": "ts/src/index.ts",
+  "types": "ts/src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p ts/tsconfig.json --noEmit",
+    "test": "vitest run --root ts",
+    "generate": "node ts/scripts/generate.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "json-schema-to-typescript": "^16.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

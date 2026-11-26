@@ -1,0 +1,14 @@
+[project]
+name = "weave-core"
+version = "0.1.0"
+description = "Weave execution core: worktrees, sandboxed execution, provider adapters, traces, budgets."
+requires-python = ">=3.11"
+dependencies = ["weave-contracts"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/weave_core"]
+

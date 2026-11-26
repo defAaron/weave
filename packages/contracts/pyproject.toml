@@ -1,0 +1,16 @@
+[project]
+name = "weave-contracts"
+version = "0.1.0"
+description = "Shared Weave contracts: JSON Schemas and generated Pydantic models."
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.14", "jsonschema>=4.26", "pyyaml>=6"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/weave_contracts"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"schemas" = "weave_contracts/schemas"
