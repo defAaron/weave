@@ -47,6 +47,7 @@ export async function startService(
     onOutboxWrite: () => publisher?.notify(),
     isReady: () => ready,
     logLevel,
+    transportToken: config.transportToken,
   });
   logError = (err) => app.log.warn({ err }, 'idle database client error');
 
