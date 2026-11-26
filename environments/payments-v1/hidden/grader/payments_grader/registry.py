@@ -314,6 +314,14 @@ CHECKS: tuple[Check, ...] = (
         seeded=True,
     ),
     _c(
+        "failure-recovery.producer-outbox",
+        "REQ-EVT-9 REQ-GEN-5",
+        "inventory-service and payment-service commit state changes (a reservation, a capture) "
+        "while event-delivery is down; their StockReserved and PaymentCaptured are still "
+        "delivered after it restarts and both orders reach CONFIRMED.",
+        seeded=True,
+    ),
+    _c(
         "failure-recovery.expiry-compensation",
         "REQ-INV-4 REQ-PAY-7 REQ-SYS-4",
         "A reservation that expires while payment-service is down cancels the order "

@@ -126,6 +126,7 @@ SEEDED_DEFAULT: list[Scenario] = [
         ["failure-recovery.kill-payment-service", "failure-recovery.confirmed-durability"],
         lambda c: recovery.kill_scenario(c, "payment-service"),
     ),
+    ("producer-outbox", ["failure-recovery.producer-outbox"], recovery.producer_outbox),
     ("database-isolation", ["integration.database-isolation"], integration.database_report),
     (
         "event-audit",

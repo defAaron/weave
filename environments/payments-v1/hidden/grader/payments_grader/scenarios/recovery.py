@@ -579,3 +579,96 @@ def cancel_before_request(ctx: Ctx) -> None:
 def require(cond: bool, msg: str) -> None:
     if not cond:
         raise SystemFault(msg)
+
+
+# ---------------------------------------------------------------- producer outbox (REQ-EVT-9)
+
+
+def producer_outbox(ctx: Ctx) -> None:
+    """Deterministic REQ-EVT-9: inventory-service and payment-service commit state changes while
+    event-delivery is down, so any publish attempted at that moment fails. Their events must
+    still be published once event-delivery is back, and both orders must reach CONFIRMED.
+
+    Order B is held in RESERVED by killing payment-service first; event-delivery is then killed
+    and PaymentRequested(B) is injected straight into the restarted payment-service (it captures
+    and must publish PaymentCaptured). Order A is placed while event-delivery is down and its
+    OrderPlaced is injected straight into inventory-service (it reserves and must publish
+    StockReserved). Redelivered duplicates later cannot regenerate those events."""
+    cid = "failure-recovery.producer-outbox"
+    api = ctx.api
+    rng = ctx.rng("producer-outbox")
+    sku = Ctx.new_sku("OUTBOX")
+    ctx.add_stock(sku, 50)
+    amounts = amount_pool(rng, 2)
+    qty_a, qty_b = rng.randint(1, 4), rng.randint(1, 4)
+    errs: list[str] = []
+    down: list[str] = []
+    try:
+        ctx.stack.kill("payment-service")
+        down.append("payment-service")
+        oid_b = ctx.place(sku, qty_b, amounts[1])
+        if ctx.wait_state(oid_b, ["RESERVED"], 20) is None:
+            ctx.expect(cid, [f"order never reached RESERVED (state {ctx.order_state(oid_b)})"])
+            return
+        ctx.stack.kill("event-delivery")
+        down.append("event-delivery")
+        ctx.restart("payment-service", probe=lambda: readiness_probe(ctx, "payment-service"))
+        down.remove("payment-service")
+
+        oid_a = ctx.place(sku, qty_a, amounts[0])
+        order_a = ctx.api.admin_orders()[oid_a]
+        placed = envelope(
+            "OrderPlaced",
+            oid_a,
+            {
+                "sku": sku,
+                "quantity": qty_a,
+                "amount_minor": order_a["amount_minor"],
+                "currency": order_a["currency"],
+            },
+        )
+        requested = envelope(
+            "PaymentRequested", oid_b, {"amount_minor": amounts[1], "currency": "EUR"}
+        )
+        ra = api.inject("inventory-service", placed, retry_for=20)
+        rb = api.inject("payment-service", requested, retry_for=20)
+        if not (ra.ok and rb.ok):
+            errs.append(f"direct deliveries not acknowledged: {resp_desc(ra)} / {resp_desc(rb)}")
+        reserved = ctx.wait_until(
+            lambda: stock_is(api.stock(sku), 50 - qty_b - qty_a, qty_a + qty_b, 0), 20
+        )
+        captured = ctx.wait_until(
+            lambda: any(
+                e.get("kind") == "capture" and e.get("order_id") == oid_b for e in api.ledger()
+            ),
+            30,
+        )
+        if not reserved:
+            errs.append(
+                "OrderPlaced was not applied while event-delivery was down: "
+                f"stock {fmt_stock(api.stock(sku))}"
+            )
+        if not captured:
+            errs.append("PaymentRequested was not paid while event-delivery was down")
+        time.sleep(2.0)  # any in-line publish attempt has certainly failed by now
+        ctx.restart("event-delivery", probe=lambda: readiness_probe(ctx, "event-delivery"))
+        down.remove("event-delivery")
+    finally:
+        for svc in down:
+            ctx.restart(svc, probe=lambda s=svc: readiness_probe(ctx, s))
+    st = ctx.settle([oid_a, oid_b], [sku])
+    ctx.record_convergence("producer-outbox", st)
+    entries = ctx.api.transport_log()
+    for t, oid, producer in (
+        ("StockReserved", oid_a, "inventory-service"),
+        ("PaymentCaptured", oid_b, "payment-service"),
+    ):
+        if not any(e.get("type") == t and e.get("key") == oid and acked(e) for e in entries):
+            errs.append(
+                f"{t} committed by {producer} while event-delivery was down was never delivered"
+            )
+    errs += outcome_violations(st.snap, {oid_a: ("CONFIRMED", None), oid_b: ("CONFIRMED", None)})
+    errs += scoped_invariants(ctx, st.snap, [oid_a, oid_b], [sku])
+    if not st.converged:
+        errs.append(f"(did not settle: {st.reason})")
+    ctx.expect(cid, errs)
