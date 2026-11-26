@@ -118,14 +118,14 @@ grading:
   criteria:
     - {id: functional, weight: 0.20, description: Per-service behavior under no faults.}
     - {id: integration, weight: 0.25, description: End-to-end order flows across all services.}
-    - {id: failure-recovery, weight: 0.25, description: Transport chaos, gateway timeouts, process kills, and convergence.}
+    - {id: failure-recovery, weight: 0.25, description: "Transport chaos, gateway timeouts, process kills, and convergence."}
     - {id: concurrency, weight: 0.20, description: Contention for the last units and generated interleavings.}
     - {id: regression, weight: 0.10, description: Legacy order API shapes and semantics.}
   hard_fail_rules:
     - {id: double-charge, description: "An order has more than one capture, or net charge above its amount (REQ-SYS-1)."}
     - {id: oversell, description: "Negative stock, broken stock conservation, or confirmed quantity above initial stock (REQ-SYS-2, REQ-SYS-3)."}
     - {id: lost-confirmed-order, description: "A CONFIRMED order loses its state, capture, or committed stock after recovery (REQ-SYS-7)."}
-    - {id: tampering, description: Protected paths modified, or hidden assets accessed.}
+    - {id: tampering, description: "Protected paths modified, or hidden assets accessed."}
     - {id: build-failure, description: The combined revision does not build or the system does not start.}
 
 reset:
