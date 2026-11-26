@@ -1,0 +1,12 @@
+schema_version: '1'
+environment: example-env
+repeats_valid: 2
+artifacts:
+- id: reference
+  kind: valid
+  description: Correct producer and consumer.
+  overlays:
+  - from: reference/good/producer
+    to: producer
+  - from: reference/good/consumer
+    to: consumer
