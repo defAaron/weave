@@ -1,0 +1,14 @@
+{
+  "schema_version": "1",
+  "environment": "example-env",
+  "checks": [
+    {
+      "id": "functional.produce-once",
+      "criterion": "functional",
+      "requirement_ids": [
+        "see contracts"
+      ],
+      "description": "Each produced item is consumed once."
+    }
+  ]
+}

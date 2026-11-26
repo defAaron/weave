@@ -23,6 +23,8 @@ SCHEMA_NAMES: Final = (
     "conflict-report",
     "grade-result",
     "run-manifest",
+    "grader-output",
+    "traceability",
 )
 
 

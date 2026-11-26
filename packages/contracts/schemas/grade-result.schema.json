@@ -41,7 +41,7 @@
     "checks": {
       "type": "array",
       "items": {
-        "$ref": "#/definitions/CheckResult"
+        "$ref": "common.schema.json#/definitions/CheckResult"
       }
     },
     "criteria": {
@@ -63,7 +63,7 @@
     "tamper_flags": {
       "type": "array",
       "items": {
-        "$ref": "#/definitions/TamperFlag"
+        "$ref": "common.schema.json#/definitions/TamperFlag"
       }
     },
     "success_threshold": {
@@ -101,57 +101,6 @@
     "reward"
   ],
   "definitions": {
-    "CheckResult": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "criterion": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9._-]*$",
-          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
-        },
-        "requirement_ids": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "description": "Requirements this check traces to."
-        },
-        "outcome": {
-          "type": "string",
-          "enum": ["pass", "fail", "error", "skipped"],
-          "title": "CheckOutcome"
-        },
-        "seeds": {
-          "type": "array",
-          "items": {
-            "type": "integer"
-          }
-        },
-        "duration_s": {
-          "type": "number",
-          "minimum": 0
-        },
-        "message": {
-          "type": ["string", "null"]
-        }
-      },
-      "required": [
-        "id",
-        "criterion",
-        "requirement_ids",
-        "outcome",
-        "seeds",
-        "duration_s",
-        "message"
-      ],
-      "title": "CheckResult"
-    },
     "CriterionScore": {
       "type": "object",
       "additionalProperties": false,
@@ -193,48 +142,12 @@
         "reasons": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/HardFailReason"
+            "$ref": "common.schema.json#/definitions/HardFailReason"
           }
         }
       },
       "required": ["failed", "reasons"],
       "title": "HardFail"
-    },
-    "HardFailReason": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "rule": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9._-]*$",
-          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
-        },
-        "detail": {
-          "type": "string"
-        }
-      },
-      "required": ["rule", "detail"],
-      "title": "HardFailReason"
-    },
-    "TamperFlag": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "path": {
-          "type": "string",
-          "minLength": 1
-        },
-        "kind": {
-          "type": "string",
-          "enum": ["modified", "added", "deleted", "read_attempt"],
-          "title": "TamperKind"
-        },
-        "detail": {
-          "type": ["string", "null"]
-        }
-      },
-      "required": ["path", "kind", "detail"],
-      "title": "TamperFlag"
     }
   }
 }

@@ -7,25 +7,6 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from . import common_schema
 
 
-class CheckResult(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    id: Annotated[str, Field(min_length=1)]
-    criterion: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
-    """
-    Lowercase identifier: letters, digits, '.', '_', '-'.
-    """
-    requirement_ids: Annotated[list[str], Field(min_length=1)]
-    """
-    Requirements this check traces to.
-    """
-    outcome: Annotated[Literal["pass", "fail", "error", "skipped"], Field(title="CheckOutcome")]
-    seeds: list[int]
-    duration_s: Annotated[float, Field(ge=0.0)]
-    message: str | None
-
-
 class CriterionScore(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -40,34 +21,12 @@ class CriterionScore(BaseModel):
     checks_total: Annotated[int, Field(ge=0)]
 
 
-class HardFailReason(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    rule: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
-    """
-    Lowercase identifier: letters, digits, '.', '_', '-'.
-    """
-    detail: str
-
-
-class TamperFlag(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    path: Annotated[str, Field(min_length=1)]
-    kind: Annotated[
-        Literal["modified", "added", "deleted", "read_attempt"], Field(title="TamperKind")
-    ]
-    detail: str | None
-
-
 class HardFail(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
     failed: bool
-    reasons: list[HardFailReason]
+    reasons: list[common_schema.HardFailReason]
 
 
 class GradeResult(BaseModel):
@@ -92,14 +51,14 @@ class GradeResult(BaseModel):
     started_at: AwareDatetime
     finished_at: AwareDatetime
     duration_s: Annotated[float, Field(ge=0.0)]
-    checks: list[CheckResult]
+    checks: list[common_schema.CheckResult]
     criteria: Annotated[list[CriterionScore], Field(min_length=1)]
     composite: Annotated[float, Field(ge=0.0, le=1.0)]
     """
     Weighted sum of criterion scores, before hard-fail.
     """
     hard_fail: HardFail
-    tamper_flags: list[TamperFlag]
+    tamper_flags: list[common_schema.TamperFlag]
     success_threshold: Annotated[float, Field(ge=0.0, le=1.0)]
     success: bool
     """

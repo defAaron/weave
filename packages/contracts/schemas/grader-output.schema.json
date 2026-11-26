@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.weave.dev/grader-output.schema.json",
+  "title": "GraderOutput",
+  "description": "Raw output of an environment's hidden grader, before weave-eval aggregates it into a GradeResult.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "checks", "hard_fail_reasons", "tamper_flags", "notes"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1"
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/definitions/CheckResult"
+      }
+    },
+    "hard_fail_reasons": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/definitions/HardFailReason"
+      }
+    },
+    "tamper_flags": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/definitions/TamperFlag"
+      },
+      "description": "Tampering the grader itself detected (weave-eval adds protected-path diffs)."
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Free-form diagnostics; never used for scoring."
+    }
+  }
+}

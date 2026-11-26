@@ -1,0 +1,25 @@
+{
+  "schema_version": "1",
+  "checks": [
+    {
+      "id": "functional.produce-once",
+      "criterion": "functional",
+      "requirement_ids": [
+        "REQ-1"
+      ],
+      "outcome": "maybe",
+      "seeds": [
+        1,
+        2,
+        3
+      ],
+      "duration_s": 1.5,
+      "message": null
+    }
+  ],
+  "hard_fail_reasons": [],
+  "tamper_flags": [],
+  "notes": [
+    "2 checks run"
+  ]
+}

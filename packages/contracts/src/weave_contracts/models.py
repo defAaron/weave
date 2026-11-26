@@ -2,9 +2,12 @@
 
 from weave_contracts.generated.common_schema import (
     Budget,
+    CheckResult,
     CoordinationToggles,
     EnvironmentRef,
     GraderRef,
+    HardFailReason,
+    TamperFlag,
 )
 from weave_contracts.generated.conflict_report_schema import ConflictReport, Evidence
 from weave_contracts.generated.environment_manifest_schema import (
@@ -14,16 +17,11 @@ from weave_contracts.generated.environment_manifest_schema import (
     Grading,
     Subtask,
 )
-from weave_contracts.generated.grade_result_schema import (
-    CheckResult,
-    CriterionScore,
-    GradeResult,
-    HardFail,
-    HardFailReason,
-    TamperFlag,
-)
+from weave_contracts.generated.grade_result_schema import CriterionScore, GradeResult, HardFail
+from weave_contracts.generated.grader_output_schema import GraderOutput
 from weave_contracts.generated.run_manifest_schema import AgentRecord, RunManifest
 from weave_contracts.generated.trace_event_schema import TraceEvent
+from weave_contracts.generated.traceability_schema import Traceability, TracedCheck
 
 __all__ = [
     "AgentRecord",
@@ -38,6 +36,7 @@ __all__ = [
     "EnvironmentRef",
     "Evidence",
     "GradeResult",
+    "GraderOutput",
     "GraderRef",
     "Grading",
     "HardFail",
@@ -46,4 +45,6 @@ __all__ = [
     "Subtask",
     "TamperFlag",
     "TraceEvent",
+    "Traceability",
+    "TracedCheck",
 ]
