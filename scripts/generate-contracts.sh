@@ -12,7 +12,7 @@ uv run --quiet datamodel-codegen \
   --use-standard-collections --use-union-operator --use-annotated \
   --use-schema-description --use-field-description --use-title-as-name \
   --field-constraints --enum-field-as-literal all --collapse-root-models \
-  --extra-fields forbid --use-double-quotes --disable-timestamp \
+  --extra-fields forbid --use-double-quotes --disable-timestamp --use-type-alias \
   --formatters ruff-format 2>/dev/null
 
 pnpm --silent run generate

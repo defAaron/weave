@@ -3,14 +3,14 @@
 
 from __future__ import annotations
 from typing import Annotated, Any, Literal
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import BaseModel, ConfigDict, Field
+from typing_extensions import TypeAliasType
 
 
-class Common(RootModel[Any]):
-    root: Annotated[Any, Field(title="Common")]
-    """
-    Shared definitions referenced by the other Weave contract schemas.
-    """
+Common = TypeAliasType("Common", Annotated[Any, Field(title="Common")])
+"""
+Shared definitions referenced by the other Weave contract schemas.
+"""
 
 
 class Budget(BaseModel):

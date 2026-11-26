@@ -3,21 +3,19 @@
 
 from __future__ import annotations
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, RootModel, StringConstraints
-from datetime import date as date_aliased
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from typing_extensions import TypeAliasType
+from datetime import date as date_aliased
 from . import common_schema
 from re import compile
 
 
-class GraderOnlyPath(RootModel[str]):
-    model_config = ConfigDict(
-        regex_engine="python-re",
-    )
-    root: Annotated[str, Field(pattern="^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$")]
-    """
-    POSIX path relative to the owning directory; no '..' segments, not absolute.
-    """
+GraderOnlyPath = TypeAliasType(
+    "GraderOnlyPath", Annotated[str, Field(pattern=compile("^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$"))]
+)
+"""
+POSIX path relative to the owning directory; no '..' segments, not absolute.
+"""
 
 
 class ChangelogEntry(BaseModel):
@@ -32,14 +30,12 @@ class ChangelogEntry(BaseModel):
     summary: str
 
 
-class Lockfile(RootModel[str]):
-    model_config = ConfigDict(
-        regex_engine="python-re",
-    )
-    root: Annotated[str, Field(pattern="^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$")]
-    """
-    POSIX path relative to the owning directory; no '..' segments, not absolute.
-    """
+Lockfile = TypeAliasType(
+    "Lockfile", Annotated[str, Field(pattern=compile("^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$"))]
+)
+"""
+POSIX path relative to the owning directory; no '..' segments, not absolute.
+"""
 
 
 class RepoSpec(BaseModel):
@@ -95,11 +91,12 @@ class WholeTask(BaseModel):
     """
 
 
-class DependsOnItem(RootModel[str]):
-    root: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
-    """
-    Lowercase identifier: letters, digits, '.', '_', '-'.
-    """
+DependsOnItem = TypeAliasType(
+    "DependsOnItem", Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
+)
+"""
+Lowercase identifier: letters, digits, '.', '_', '-'.
+"""
 
 
 class Subtask(BaseModel):
