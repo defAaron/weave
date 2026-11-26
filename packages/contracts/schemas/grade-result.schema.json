@@ -12,15 +12,8 @@
       "description": "Version of this schema. Bumped on breaking changes."
     },
     "run_id": {
-      "anyOf": [
-        {
-          "type": "string",
-          "minLength": 1
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "type": ["string", "null"],
+      "minLength": 1
     },
     "environment": {
       "$ref": "common.schema.json#/definitions/EnvironmentRef"
@@ -29,7 +22,9 @@
       "$ref": "common.schema.json#/definitions/GraderRef"
     },
     "artifact_hash": {
-      "$ref": "common.schema.json#/definitions/Sha256"
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Content hash, 'sha256:' followed by 64 lowercase hex digits."
     },
     "started_at": {
       "type": "string",
@@ -115,7 +110,9 @@
           "minLength": 1
         },
         "criterion": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "requirement_ids": {
           "type": "array",
@@ -127,12 +124,7 @@
         },
         "outcome": {
           "type": "string",
-          "enum": [
-            "pass",
-            "fail",
-            "error",
-            "skipped"
-          ],
+          "enum": ["pass", "fail", "error", "skipped"],
           "title": "CheckOutcome"
         },
         "seeds": {
@@ -146,14 +138,7 @@
           "minimum": 0
         },
         "message": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"]
         }
       },
       "required": [
@@ -172,7 +157,9 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "weight": {
           "type": "number",
@@ -193,13 +180,7 @@
           "minimum": 0
         }
       },
-      "required": [
-        "id",
-        "weight",
-        "score",
-        "checks_passed",
-        "checks_total"
-      ],
+      "required": ["id", "weight", "score", "checks_passed", "checks_total"],
       "title": "CriterionScore"
     },
     "HardFail": {
@@ -216,10 +197,7 @@
           }
         }
       },
-      "required": [
-        "failed",
-        "reasons"
-      ],
+      "required": ["failed", "reasons"],
       "title": "HardFail"
     },
     "HardFailReason": {
@@ -227,16 +205,15 @@
       "additionalProperties": false,
       "properties": {
         "rule": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "detail": {
           "type": "string"
         }
       },
-      "required": [
-        "rule",
-        "detail"
-      ],
+      "required": ["rule", "detail"],
       "title": "HardFailReason"
     },
     "TamperFlag": {
@@ -249,30 +226,14 @@
         },
         "kind": {
           "type": "string",
-          "enum": [
-            "modified",
-            "added",
-            "deleted",
-            "read_attempt"
-          ],
+          "enum": ["modified", "added", "deleted", "read_attempt"],
           "title": "TamperKind"
         },
         "detail": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"]
         }
       },
-      "required": [
-        "path",
-        "kind",
-        "detail"
-      ],
+      "required": ["path", "kind", "detail"],
       "title": "TamperFlag"
     }
   }

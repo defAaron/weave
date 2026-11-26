@@ -4,53 +4,29 @@
   "title": "Common",
   "description": "Shared definitions referenced by the other Weave contract schemas.",
   "definitions": {
-    "Identifier": {
-      "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9._-]*$",
-      "title": "Identifier",
-      "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
-    },
-    "Sha256": {
-      "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
-      "title": "Sha256",
-      "description": "Content hash, 'sha256:' followed by 64 lowercase hex digits."
-    },
-    "SemVer": {
-      "type": "string",
-      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
-      "title": "SemVer",
-      "description": "Semantic version (MAJOR.MINOR.PATCH, optional pre-release)."
-    },
-    "RelPath": {
-      "type": "string",
-      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
-      "title": "RelPath",
-      "description": "POSIX path relative to the owning directory; no '..' segments, not absolute."
-    },
     "Budget": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "tokens": {
-          "type": "integer",
+          "type": ["integer", "null"],
           "minimum": 0,
           "description": "Input plus output tokens."
         },
         "cost_usd": {
-          "type": "number",
+          "type": ["number", "null"],
           "minimum": 0
         },
         "wall_clock_s": {
-          "type": "number",
+          "type": ["number", "null"],
           "exclusiveMinimum": 0
         },
         "tool_calls": {
-          "type": "integer",
+          "type": ["integer", "null"],
           "minimum": 0
         }
       },
-      "description": "Resource limits. An omitted field means no limit on that dimension.",
+      "description": "Resource limits. An omitted or null field means no limit on that dimension.",
       "title": "Budget"
     },
     "EnvironmentRef": {
@@ -58,20 +34,22 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "version": {
-          "$ref": "common.schema.json#/definitions/SemVer"
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+          "description": "Semantic version (MAJOR.MINOR.PATCH, optional pre-release)."
         },
         "content_hash": {
-          "$ref": "common.schema.json#/definitions/Sha256"
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Content hash, 'sha256:' followed by 64 lowercase hex digits."
         }
       },
-      "required": [
-        "id",
-        "version",
-        "content_hash"
-      ],
+      "required": ["id", "version", "content_hash"],
       "description": "Identifies an exact environment version by content hash.",
       "title": "EnvironmentRef"
     },
@@ -80,35 +58,28 @@
       "additionalProperties": false,
       "properties": {
         "version": {
-          "$ref": "common.schema.json#/definitions/SemVer"
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+          "description": "Semantic version (MAJOR.MINOR.PATCH, optional pre-release)."
         },
         "hash": {
-          "$ref": "common.schema.json#/definitions/Sha256"
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Content hash, 'sha256:' followed by 64 lowercase hex digits."
         }
       },
-      "required": [
-        "version",
-        "hash"
-      ],
+      "required": ["version", "hash"],
       "description": "Identifies an exact grader version by content hash.",
       "title": "GraderRef"
     },
     "DetectionLevel": {
       "type": "string",
-      "enum": [
-        "off",
-        "deterministic",
-        "deterministic_llm"
-      ],
+      "enum": ["off", "deterministic", "deterministic_llm"],
       "title": "DetectionLevel"
     },
     "InterventionLevel": {
       "type": "string",
-      "enum": [
-        "off",
-        "report_only",
-        "corrective"
-      ],
+      "enum": ["off", "report_only", "corrective"],
       "title": "InterventionLevel"
     },
     "CoordinationToggles": {
@@ -128,21 +99,13 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "shared_context",
-        "detection",
-        "interventions",
-        "integration_validation"
-      ],
+      "required": ["shared_context", "detection", "interventions", "integration_validation"],
       "description": "Coordination mechanisms enabled for a configuration (EVALUATION.md \u00a77-8).",
       "title": "CoordinationToggles"
     },
     "AgentMode": {
       "type": "string",
-      "enum": [
-        "whole",
-        "subtasks"
-      ],
+      "enum": ["whole", "subtasks"],
       "description": "'whole': one agent does the whole task (Baseline A). 'subtasks': one agent per subtask.",
       "title": "AgentMode"
     },

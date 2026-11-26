@@ -49,11 +49,7 @@
     },
     "source": {
       "type": "string",
-      "enum": [
-        "provider_native",
-        "derived",
-        "harness"
-      ],
+      "enum": ["provider_native", "derived", "harness"],
       "description": "provider_native: emitted by the provider; derived: computed by Weave from provider data; harness: produced by the harness itself.",
       "title": "TraceEventSource"
     },

@@ -12,10 +12,14 @@
       "description": "Version of this schema. Bumped on breaking changes."
     },
     "id": {
-      "$ref": "common.schema.json#/definitions/Identifier"
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
     },
     "version": {
-      "$ref": "common.schema.json#/definitions/SemVer"
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+      "description": "Semantic version (MAJOR.MINOR.PATCH, optional pre-release)."
     },
     "description": {
       "type": "string"
@@ -25,14 +29,9 @@
       "description": "Frozen environments may be used in experiments; content_hash must then be set and match."
     },
     "content_hash": {
-      "anyOf": [
-        {
-          "$ref": "common.schema.json#/definitions/Sha256"
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Content hash, 'sha256:' followed by 64 lowercase hex digits."
     },
     "changelog": {
       "type": "array",
@@ -68,7 +67,9 @@
     "grader_only_paths": {
       "type": "array",
       "items": {
-        "$ref": "common.schema.json#/definitions/RelPath"
+        "type": "string",
+        "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
+        "description": "POSIX path relative to the owning directory; no '..' segments, not absolute."
       },
       "minItems": 1,
       "description": "Paths (relative to the environment root) that only the grader may read. Never mounted into agent sandboxes or loaded by the coordination engine."
@@ -105,7 +106,9 @@
       "additionalProperties": false,
       "properties": {
         "version": {
-          "$ref": "common.schema.json#/definitions/SemVer"
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+          "description": "Semantic version (MAJOR.MINOR.PATCH, optional pre-release)."
         },
         "date": {
           "type": "string",
@@ -115,11 +118,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "version",
-        "date",
-        "summary"
-      ],
+      "required": ["version", "date", "summary"],
       "title": "ChangelogEntry"
     },
     "RepoSpec": {
@@ -127,33 +126,26 @@
       "additionalProperties": false,
       "properties": {
         "path": {
-          "$ref": "common.schema.json#/definitions/RelPath"
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
+          "description": "POSIX path relative to the owning directory; no '..' segments, not absolute."
         },
         "commit": {
-          "anyOf": [
-            {
-              "type": "string",
-              "pattern": "^[0-9a-f]{40}$",
-              "description": "Pinned commit of the materialized initial repository."
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "Pinned commit of the materialized initial repository."
         },
         "lockfiles": {
           "type": "array",
           "items": {
-            "$ref": "common.schema.json#/definitions/RelPath"
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
+            "description": "POSIX path relative to the owning directory; no '..' segments, not absolute."
           },
           "description": "Dependency lockfiles, relative to the repo path."
         }
       },
-      "required": [
-        "path",
-        "commit",
-        "lockfiles"
-      ],
+      "required": ["path", "commit", "lockfiles"],
       "title": "RepoSpec"
     },
     "WholeTask": {
@@ -161,7 +153,9 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "title": {
           "type": "string"
@@ -173,16 +167,14 @@
             "pattern": "^[a-z0-9][a-z0-9._-]*$"
           },
           "additionalProperties": {
-            "$ref": "common.schema.json#/definitions/RelPath"
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
+            "description": "POSIX path relative to the owning directory; no '..' segments, not absolute."
           },
           "minProperties": 1
         }
       },
-      "required": [
-        "id",
-        "title",
-        "instructions"
-      ],
+      "required": ["id", "title", "instructions"],
       "description": "The whole task, assigned to a single agent (Baseline A).",
       "title": "WholeTask"
     },
@@ -191,10 +183,14 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "role": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "title": {
           "type": "string"
@@ -210,7 +206,9 @@
         "depends_on": {
           "type": "array",
           "items": {
-            "$ref": "common.schema.json#/definitions/Identifier"
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
           },
           "description": "Ids of subtasks this one depends on."
         },
@@ -221,19 +219,14 @@
             "pattern": "^[a-z0-9][a-z0-9._-]*$"
           },
           "additionalProperties": {
-            "$ref": "common.schema.json#/definitions/RelPath"
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
+            "description": "POSIX path relative to the owning directory; no '..' segments, not absolute."
           },
           "minProperties": 1
         }
       },
-      "required": [
-        "id",
-        "role",
-        "title",
-        "owns",
-        "depends_on",
-        "instructions"
-      ],
+      "required": ["id", "role", "title", "owns", "depends_on", "instructions"],
       "title": "Subtask"
     },
     "Tasks": {
@@ -251,14 +244,12 @@
           "minItems": 1
         },
         "shared_contracts": {
-          "$ref": "common.schema.json#/definitions/RelPath"
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
+          "description": "POSIX path relative to the owning directory; no '..' segments, not absolute."
         }
       },
-      "required": [
-        "whole",
-        "subtasks",
-        "shared_contracts"
-      ],
+      "required": ["whole", "subtasks", "shared_contracts"],
       "title": "Tasks"
     },
     "Configuration": {
@@ -266,7 +257,9 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "description": {
           "type": "string"
@@ -278,12 +271,7 @@
           "$ref": "common.schema.json#/definitions/CoordinationToggles"
         }
       },
-      "required": [
-        "id",
-        "description",
-        "agents",
-        "toggles"
-      ],
+      "required": ["id", "description", "agents", "toggles"],
       "title": "Configuration"
     },
     "Tools": {
@@ -302,18 +290,11 @@
         },
         "package_install": {
           "type": "string",
-          "enum": [
-            "deny",
-            "lockfile_only",
-            "allow"
-          ]
+          "enum": ["deny", "lockfile_only", "allow"]
         },
         "network": {
           "type": "string",
-          "enum": [
-            "none",
-            "provider_only"
-          ],
+          "enum": ["none", "provider_only"],
           "description": "Egress policy for agent sandboxes."
         },
         "protected_paths": {
@@ -324,13 +305,7 @@
           "description": "Globs (relative to the repo) agents must not modify; diffs touching them are flagged."
         }
       },
-      "required": [
-        "allowed",
-        "shell",
-        "package_install",
-        "network",
-        "protected_paths"
-      ],
+      "required": ["allowed", "shell", "package_install", "network", "protected_paths"],
       "title": "Tools"
     },
     "RuntimeService": {
@@ -338,27 +313,20 @@
       "additionalProperties": false,
       "properties": {
         "name": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "owner_role": {
-          "anyOf": [
-            {
-              "$ref": "common.schema.json#/definitions/Identifier"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"],
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "environment_owned": {
           "type": "boolean"
         }
       },
-      "required": [
-        "name",
-        "owner_role",
-        "environment_owned"
-      ],
+      "required": ["name", "owner_role", "environment_owned"],
       "title": "RuntimeService"
     },
     "Runtime": {
@@ -366,7 +334,9 @@
       "additionalProperties": false,
       "properties": {
         "compose": {
-          "$ref": "common.schema.json#/definitions/RelPath"
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
+          "description": "POSIX path relative to the owning directory; no '..' segments, not absolute."
         },
         "services": {
           "type": "array",
@@ -381,11 +351,7 @@
           }
         }
       },
-      "required": [
-        "compose",
-        "services",
-        "default_seeds"
-      ],
+      "required": ["compose", "services", "default_seeds"],
       "title": "Runtime"
     },
     "Budgets": {
@@ -399,10 +365,7 @@
           "$ref": "common.schema.json#/definitions/Budget"
         }
       },
-      "required": [
-        "per_agent",
-        "total"
-      ],
+      "required": ["per_agent", "total"],
       "title": "Budgets"
     },
     "VisibleTests": {
@@ -419,10 +382,7 @@
           }
         }
       },
-      "required": [
-        "command",
-        "paths"
-      ],
+      "required": ["command", "paths"],
       "title": "VisibleTests"
     },
     "Criterion": {
@@ -430,7 +390,9 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "weight": {
           "type": "number",
@@ -441,11 +403,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "id",
-        "weight",
-        "description"
-      ],
+      "required": ["id", "weight", "description"],
       "title": "Criterion"
     },
     "HardFailRule": {
@@ -453,16 +411,15 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "description": {
           "type": "string"
         }
       },
-      "required": [
-        "id",
-        "description"
-      ],
+      "required": ["id", "description"],
       "title": "HardFailRule"
     },
     "Grading": {
@@ -470,10 +427,14 @@
       "additionalProperties": false,
       "properties": {
         "grader_version": {
-          "$ref": "common.schema.json#/definitions/SemVer"
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+          "description": "Semantic version (MAJOR.MINOR.PATCH, optional pre-release)."
         },
         "entrypoint": {
-          "$ref": "common.schema.json#/definitions/RelPath"
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
+          "description": "POSIX path relative to the owning directory; no '..' segments, not absolute."
         },
         "criteria": {
           "type": "array",
@@ -501,7 +462,9 @@
           "minItems": 1
         },
         "traceability": {
-          "$ref": "common.schema.json#/definitions/RelPath"
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
+          "description": "POSIX path relative to the owning directory; no '..' segments, not absolute."
         }
       },
       "required": [
@@ -530,10 +493,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "steps",
-        "smoke_test"
-      ],
+      "required": ["steps", "smoke_test"],
       "title": "Reset"
     }
   }

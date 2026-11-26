@@ -16,15 +16,8 @@
       "minLength": 1
     },
     "experiment_id": {
-      "anyOf": [
-        {
-          "type": "string",
-          "minLength": 1
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "type": ["string", "null"],
+      "minLength": 1
     },
     "configuration": {
       "$ref": "#/definitions/RunConfiguration"
@@ -72,25 +65,12 @@
       "format": "date-time"
     },
     "ended_at": {
-      "anyOf": [
-        {
-          "type": "string",
-          "format": "date-time"
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "type": ["string", "null"],
+      "format": "date-time"
     },
     "outcome": {
       "type": "string",
-      "enum": [
-        "pending",
-        "running",
-        "completed",
-        "environment_failure",
-        "aborted"
-      ],
+      "enum": ["pending", "running", "completed", "environment_failure", "aborted"],
       "title": "RunOutcome"
     },
     "integration": {
@@ -120,7 +100,9 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "agents": {
           "$ref": "common.schema.json#/definitions/AgentMode"
@@ -129,11 +111,7 @@
           "$ref": "common.schema.json#/definitions/CoordinationToggles"
         }
       },
-      "required": [
-        "id",
-        "agents",
-        "toggles"
-      ],
+      "required": ["id", "agents", "toggles"],
       "title": "RunConfiguration"
     },
     "AgentRecord": {
@@ -145,7 +123,9 @@
           "minLength": 1
         },
         "role": {
-          "$ref": "common.schema.json#/definitions/Identifier"
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
         },
         "provider": {
           "type": "string",
@@ -197,10 +177,7 @@
           "pattern": "^sha256:[0-9a-f]{64}$"
         }
       },
-      "required": [
-        "name",
-        "digest"
-      ],
+      "required": ["name", "digest"],
       "title": "ContainerImage"
     },
     "RunBudgets": {
@@ -215,19 +192,12 @@
         },
         "equivalence": {
           "type": "string",
-          "enum": [
-            "total",
-            "per_agent"
-          ],
+          "enum": ["total", "per_agent"],
           "description": "Which budget-equivalence rule this run follows (EVALUATION.md \u00a77).",
           "title": "BudgetEquivalence"
         }
       },
-      "required": [
-        "per_agent",
-        "total",
-        "equivalence"
-      ],
+      "required": ["per_agent", "total", "equivalence"],
       "title": "RunBudgets"
     },
     "ApprovalPolicy": {
@@ -236,11 +206,7 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": [
-            "none",
-            "scripted",
-            "human"
-          ],
+          "enum": ["none", "scripted", "human"],
           "title": "ApprovalKind"
         },
         "description": {
@@ -251,11 +217,7 @@
           "additionalProperties": true
         }
       },
-      "required": [
-        "kind",
-        "description",
-        "params"
-      ],
+      "required": ["kind", "description", "params"],
       "title": "ApprovalPolicy"
     },
     "Integration": {
@@ -268,30 +230,15 @@
         },
         "status": {
           "type": "string",
-          "enum": [
-            "not_run",
-            "combined",
-            "combination_failed"
-          ],
+          "enum": ["not_run", "combined", "combination_failed"],
           "title": "IntegrationStatus"
         },
         "revision": {
-          "anyOf": [
-            {
-              "type": "string",
-              "pattern": "^[0-9a-f]{40}$"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{40}$"
         }
       },
-      "required": [
-        "procedure",
-        "status",
-        "revision"
-      ],
+      "required": ["procedure", "status", "revision"],
       "title": "Integration"
     }
   }

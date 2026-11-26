@@ -16,15 +16,8 @@
       "minLength": 1
     },
     "run_id": {
-      "anyOf": [
-        {
-          "type": "string",
-          "minLength": 1
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "type": ["string", "null"],
+      "minLength": 1
     },
     "created_at": {
       "type": "string",
@@ -52,10 +45,7 @@
     },
     "origin": {
       "type": "string",
-      "enum": [
-        "deterministic",
-        "llm"
-      ],
+      "enum": ["deterministic", "llm"],
       "title": "ConflictOrigin"
     },
     "confidence": {
@@ -82,12 +72,7 @@
     },
     "status": {
       "type": "string",
-      "enum": [
-        "open",
-        "stale",
-        "approved",
-        "dismissed"
-      ],
+      "enum": ["open", "stale", "approved", "dismissed"],
       "title": "ConflictStatus"
     },
     "llm_usage": {
@@ -133,11 +118,7 @@
           "pattern": "^[0-9a-f]{40}$"
         }
       },
-      "required": [
-        "agent_id",
-        "worktree",
-        "commit"
-      ],
+      "required": ["agent_id", "worktree", "commit"],
       "title": "Revision"
     },
     "Evidence": {
@@ -153,52 +134,21 @@
           "minLength": 1
         },
         "symbol": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"]
         },
         "line_start": {
-          "anyOf": [
-            {
-              "type": "integer",
-              "minimum": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["integer", "null"],
+          "minimum": 1
         },
         "line_end": {
-          "anyOf": [
-            {
-              "type": "integer",
-              "minimum": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["integer", "null"],
+          "minimum": 1
         },
         "excerpt": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"]
         }
       },
-      "required": [
-        "agent_id",
-        "file"
-      ],
+      "required": ["agent_id", "file"],
       "title": "Evidence"
     },
     "ProposedInstruction": {
@@ -214,10 +164,7 @@
           "minLength": 1
         }
       },
-      "required": [
-        "agent_id",
-        "text"
-      ],
+      "required": ["agent_id", "text"],
       "title": "ProposedInstruction"
     },
     "LlmUsage": {
@@ -228,33 +175,15 @@
           "type": "string"
         },
         "input_tokens": {
-          "anyOf": [
-            {
-              "type": "integer",
-              "minimum": 0
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["integer", "null"],
+          "minimum": 0
         },
         "output_tokens": {
-          "anyOf": [
-            {
-              "type": "integer",
-              "minimum": 0
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["integer", "null"],
+          "minimum": 0
         }
       },
-      "required": [
-        "model",
-        "input_tokens",
-        "output_tokens"
-      ],
+      "required": ["model", "input_tokens", "output_tokens"],
       "title": "LlmUsage"
     }
   }
