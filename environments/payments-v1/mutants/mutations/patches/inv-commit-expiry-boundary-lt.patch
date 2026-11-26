@@ -1,0 +1,12 @@
+diff --git a/services/inventory-service/src/rules.ts b/services/inventory-service/src/rules.ts
+--- a/services/inventory-service/src/rules.ts
++++ b/services/inventory-service/src/rules.ts
+@@ -77,7 +77,7 @@
+ export function decideCommit(state: ReservationState, expiresAt: Date | null, now: Date): CommitDecision {
+   switch (state) {
+     case 'active':
+-      return expiresAt !== null && expiresAt.getTime() <= now.getTime()
++      return expiresAt !== null && expiresAt.getTime() < now.getTime()
+         ? { kind: 'expire_then_fail' }
+         : { kind: 'commit' };
+     case 'expired':

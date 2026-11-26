@@ -1,0 +1,12 @@
+diff --git a/services/inventory-service/src/store.ts b/services/inventory-service/src/store.ts
+--- a/services/inventory-service/src/store.ts
++++ b/services/inventory-service/src/store.ts
+@@ -158,7 +158,7 @@
+     );
+     if ((reserved.rowCount ?? 0) > 0) {
+       const reservationId = randomUUID();
+-      const expiresAt = new Date(now.getTime() + this.reservationTtlMs);
++      const expiresAt = new Date(now.getTime() + this.reservationTtlMs / 2);
+       await client.query(
+         `UPDATE reservations SET state = 'active', reservation_id = $2, expires_at = $3 WHERE order_id = $1`,
+         [orderId, reservationId, expiresAt],

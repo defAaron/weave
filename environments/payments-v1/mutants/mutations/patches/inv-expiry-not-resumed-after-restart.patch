@@ -1,0 +1,29 @@
+diff --git a/services/inventory-service/src/store.ts b/services/inventory-service/src/store.ts
+--- a/services/inventory-service/src/store.ts
++++ b/services/inventory-service/src/store.ts
+@@ -12,6 +12,7 @@
+ import { decideCommit, orderPlacedLine, type IncomingEvent, type ReservationState } from './rules.js';
+ 
+ export const PRODUCER = 'inventory-service';
++const STARTED_AT = new Date();
+ 
+ export interface StockRecord {
+   sku: string;
+@@ -261,7 +262,7 @@
+       const res = await client.query(
+         `WITH due AS (
+            SELECT order_id FROM reservations
+-            WHERE state = 'active' AND expires_at <= $1
++            WHERE state = 'active' AND expires_at <= $1 AND created_at >= $3
+             ORDER BY expires_at
+             LIMIT $2
+             FOR UPDATE SKIP LOCKED
+@@ -277,7 +278,7 @@
+            RETURNING s.sku
+          )
+          SELECT order_id, reservation_id FROM exp`,
+-        [now, limit],
++        [now, limit, STARTED_AT],
+       );
+       for (const row of res.rows) {
+         await enqueue(client, PRODUCER, 'ReservationExpired', row.order_id as string, {

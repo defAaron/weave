@@ -1,0 +1,12 @@
+diff --git a/services/inventory-service/src/store.ts b/services/inventory-service/src/store.ts
+--- a/services/inventory-service/src/store.ts
++++ b/services/inventory-service/src/store.ts
+@@ -270,7 +270,7 @@
+              FROM due WHERE r.order_id = due.order_id
+            RETURNING r.order_id, r.reservation_id, r.sku, r.quantity
+          ), agg AS (
+-           SELECT sku, sum(quantity)::int AS q FROM exp GROUP BY sku
++           SELECT sku, count(*)::int AS q FROM exp GROUP BY sku
+          ), st AS (
+            UPDATE stock s SET available = s.available + agg.q, reserved = s.reserved - agg.q, updated_at = $1
+              FROM agg WHERE s.sku = agg.sku

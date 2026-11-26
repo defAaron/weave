@@ -1,0 +1,20 @@
+diff --git a/services/inventory-service/src/store.ts b/services/inventory-service/src/store.ts
+--- a/services/inventory-service/src/store.ts
++++ b/services/inventory-service/src/store.ts
+@@ -150,11 +150,13 @@
+     if ((claim.rowCount ?? 0) === 0) return 'duplicate';
+ 
+     // Atomic check-and-reserve: one conditional UPDATE, serialized by the stock row lock.
++    const cur = await client.query('SELECT available FROM stock WHERE sku = $1', [line.sku]);
++    const seen = cur.rows.length > 0 ? Number(cur.rows[0].available) : -1;
+     const reserved = await client.query(
+-      `UPDATE stock SET available = available - $2, reserved = reserved + $2, updated_at = $3
+-        WHERE sku = $1 AND available >= $2
++      `UPDATE stock SET available = $4::int - $2, reserved = reserved + $2, updated_at = $3
++        WHERE sku = $1 AND $4::int >= $2
+         RETURNING sku`,
+-      [line.sku, line.quantity, now],
++      [line.sku, line.quantity, now, seen],
+     );
+     if ((reserved.rowCount ?? 0) > 0) {
+       const reservationId = randomUUID();

@@ -1,0 +1,12 @@
+diff --git a/services/inventory-service/src/store.ts b/services/inventory-service/src/store.ts
+--- a/services/inventory-service/src/store.ts
++++ b/services/inventory-service/src/store.ts
+@@ -144,7 +144,7 @@
+     const claim = await client.query(
+       `INSERT INTO reservations (order_id, sku, quantity, state, created_at, updated_at)
+        VALUES ($1, $2, $3, 'claiming', $4, $4)
+-       ON CONFLICT (order_id) DO NOTHING`,
++       ON CONFLICT (order_id) DO UPDATE SET state = 'claiming' WHERE reservations.state <> 'cancelled'`,
+       [orderId, line.sku, line.quantity, now],
+     );
+     if ((claim.rowCount ?? 0) === 0) return 'duplicate';
