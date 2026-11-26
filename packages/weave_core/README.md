@@ -9,6 +9,7 @@ core, no second harness). Stage 3 of docs/ROADMAP.md.
 | `capabilities` | Provider capability matrix; a capability is `verified` only with recorded evidence |
 | `adapters.base` | `ProviderAdapter`: builds the in-sandbox command, parses provider output into `ParsedEvent`s |
 | `adapters.scripted` | Deterministic, zero-cost provider that runs a JSON program; used for tests and dry runs |
+| `adapters.claude_code` | Claude Code CLI (headless, `stream-json`); capability matrix in `adapters/capabilities/` |
 | `worktrees` | Reproducible base commit, per-agent clones, non-intrusive snapshots |
 | `sandbox` | Docker runner: resource limits, egress allowlist, mount checks, audit log |
 | `trace` | Normalized `TraceEvent` JSONL writer |
@@ -60,5 +61,8 @@ are skipped automatically without one):
   reach any host outside the allowlist; see only their named credential; and cannot alter their
   trace, audit log, or exported snapshots.
 
-Only the scripted provider exists. Pending: the real provider adapter (the adapter spike), which
-needs an approved budget before it runs.
+Providers: the scripted provider, and Claude Code 2.1.332 (`adapters.claude_code`, image
+`weave/agent-sandbox:0.1.0-claude`), whose capability matrix was verified in the adapter spike
+(docs/providers/claude-code.md). Its end-to-end session test spends money and runs only with
+`WEAVE_ALLOW_PAID_TESTS=1`. Pending: an attached stdin in the sandbox runner for mid-run
+interventions (the provider supports them; the runner does not deliver them yet).
