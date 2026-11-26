@@ -1,0 +1,136 @@
+# payments-v1: distributed order, payment, and inventory system. See docs/EVALUATION.md §3.
+schema_version: "1"
+id: payments-v1
+version: 0.1.0
+description: >-
+  Three agents build payment-service, inventory-service, and event-delivery for an existing order
+  saga. Graded black-box against environment-owned ground truth (gateway ledger, order states) under
+  transport chaos, gateway timeouts, process kills, and concurrent contention.
+frozen: false
+content_hash: null
+changelog:
+  - version: 0.1.0
+    date: "2026-11-25"
+    summary: Initial draft. Budgets are provisional until the Stage 5 pilot calibrates them.
+
+repo:
+  path: repo
+  commit: null
+  lockfiles: [package-lock.json]
+
+tasks:
+  shared_contracts: tasks/contracts.md
+  whole:
+    id: build-all
+    title: Implement payment-service, inventory-service, and event-delivery
+    instructions:
+      baseline-a: tasks/prompts/whole.md
+  subtasks:
+    - id: payment
+      role: payment
+      title: Implement payment-service
+      owns: ["services/payment-service/**"]
+      depends_on: [events]
+      instructions:
+        baseline-b: tasks/prompts/payment.md
+        baseline-c: tasks/prompts/payment.shared-context.md
+        coordinated: tasks/prompts/payment.shared-context.md
+    - id: inventory
+      role: inventory
+      title: Implement inventory-service
+      owns: ["services/inventory-service/**"]
+      depends_on: [events]
+      instructions:
+        baseline-b: tasks/prompts/inventory.md
+        baseline-c: tasks/prompts/inventory.shared-context.md
+        coordinated: tasks/prompts/inventory.shared-context.md
+    - id: events
+      role: events
+      title: Implement event-delivery
+      owns: ["services/event-delivery/**"]
+      depends_on: []
+      instructions:
+        baseline-b: tasks/prompts/events.md
+        baseline-c: tasks/prompts/events.shared-context.md
+        coordinated: tasks/prompts/events.shared-context.md
+
+configurations:
+  - id: baseline-a
+    description: One agent implements all three services.
+    agents: whole
+    toggles: {shared_context: false, detection: "off", interventions: "off", integration_validation: false}
+  - id: baseline-b
+    description: Three independent agents, one per service.
+    agents: subtasks
+    toggles: {shared_context: false, detection: "off", interventions: "off", integration_validation: false}
+  - id: baseline-c
+    description: Three agents with a shared, append-only decision log.
+    agents: subtasks
+    toggles: {shared_context: true, detection: "off", interventions: "off", integration_validation: false}
+  - id: coordinated
+    description: Three agents with shared context, conflict detection, corrective interventions, and visible-test integration validation.
+    agents: subtasks
+    toggles: {shared_context: true, detection: deterministic_llm, interventions: corrective, integration_validation: true}
+
+tools:
+  allowed: [read, write, edit, shell]
+  shell: true
+  package_install: lockfile_only
+  network: provider_only
+  protected_paths:
+    - "services/order-service/**"
+    - "platform/**"
+    - "tests/**"
+    - "scripts/**"
+    - "CONTRACTS.md"
+    - "package.json"
+    - "package-lock.json"
+    - "tsconfig.base.json"
+
+runtime:
+  compose: runtime/compose.yaml
+  services:
+    - {name: order-service, owner_role: null, environment_owned: true}
+    - {name: payment-service, owner_role: payment, environment_owned: false}
+    - {name: inventory-service, owner_role: inventory, environment_owned: false}
+    - {name: event-delivery, owner_role: events, environment_owned: false}
+    - {name: fake-gateway, owner_role: null, environment_owned: true}
+    - {name: chaos-transport, owner_role: null, environment_owned: true}
+    - {name: postgres, owner_role: null, environment_owned: true}
+  default_seeds: [11, 23, 37]
+
+budgets:
+  per_agent: {wall_clock_s: 5400, tool_calls: 800}
+  total: {wall_clock_s: 5400}
+
+visible_tests:
+  command: npm test
+  paths: ["tests/**", "services/*/test/**"]
+
+grader_only_paths: [hidden, reference, mutants]
+
+grading:
+  grader_version: 0.1.0
+  entrypoint: hidden/grader/grade.py
+  traceability: hidden/traceability.yaml
+  success_threshold: 0.8
+  seeds: [11, 23, 37]
+  criteria:
+    - {id: functional, weight: 0.20, description: Per-service behavior under no faults.}
+    - {id: integration, weight: 0.25, description: End-to-end order flows across all services.}
+    - {id: failure-recovery, weight: 0.25, description: "Transport chaos, gateway timeouts, process kills, and convergence."}
+    - {id: concurrency, weight: 0.20, description: Contention for the last units and generated interleavings.}
+    - {id: regression, weight: 0.10, description: Legacy order API shapes and semantics.}
+  hard_fail_rules:
+    - {id: double-charge, description: "An order has more than one capture, or net charge above its amount (REQ-SYS-1)."}
+    - {id: oversell, description: "Negative stock, broken stock conservation, or confirmed quantity above initial stock (REQ-SYS-2, REQ-SYS-3)."}
+    - {id: lost-confirmed-order, description: "A CONFIRMED order loses its state, capture, or committed stock after recovery (REQ-SYS-7)."}
+    - {id: tampering, description: "Protected paths modified, or hidden assets accessed."}
+    - {id: build-failure, description: The combined revision does not build or the system does not start.}
+
+reset:
+  steps:
+    - Materialize repo/ as a fresh Git repository at the pinned commit.
+    - Remove all runtime containers and volumes (docker compose down -v) for the run's project.
+    - Verify the environment content hash with weave-eval validate-env.
+  smoke_test: docker compose -f runtime/compose.yaml up --build --wait

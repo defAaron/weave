@@ -1,0 +1,39 @@
+{
+  "schema_version": "1",
+  "checks": [
+    {
+      "id": "functional.produce-once",
+      "criterion": "functional",
+      "requirement_ids": [
+        "REQ-1"
+      ],
+      "outcome": "pass",
+      "seeds": [
+        1,
+        2,
+        3
+      ],
+      "duration_s": 1.5,
+      "message": null
+    },
+    {
+      "id": "integration.dup-delivery",
+      "criterion": "integration",
+      "requirement_ids": [
+        "REQ-4",
+        "REQ-5"
+      ],
+      "outcome": "fail",
+      "seeds": [
+        2
+      ],
+      "duration_s": 4.25,
+      "message": "duplicate effect observed"
+    }
+  ],
+  "hard_fail_reasons": [],
+  "tamper_flags": [],
+  "notes": [
+    "2 checks run"
+  ]
+}

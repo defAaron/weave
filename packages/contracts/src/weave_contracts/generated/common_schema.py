@@ -86,3 +86,44 @@ class CoordinationToggles(BaseModel):
         Literal["off", "report_only", "corrective"], Field(title="InterventionLevel")
     ]
     integration_validation: bool
+
+
+class CheckResult(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[str, Field(min_length=1)]
+    criterion: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
+    """
+    Lowercase identifier: letters, digits, '.', '_', '-'.
+    """
+    requirement_ids: Annotated[list[str], Field(min_length=1)]
+    """
+    Requirements this check traces to.
+    """
+    outcome: Annotated[Literal["pass", "fail", "error", "skipped"], Field(title="CheckOutcome")]
+    seeds: list[int]
+    duration_s: Annotated[float, Field(ge=0.0)]
+    message: str | None
+
+
+class HardFailReason(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    rule: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
+    """
+    Lowercase identifier: letters, digits, '.', '_', '-'.
+    """
+    detail: str
+
+
+class TamperFlag(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    path: Annotated[str, Field(min_length=1)]
+    kind: Annotated[
+        Literal["modified", "added", "deleted", "read_attempt"], Field(title="TamperKind")
+    ]
+    detail: str | None

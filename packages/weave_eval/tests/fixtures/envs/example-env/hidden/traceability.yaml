@@ -1,1 +1,11 @@
-checks: []
+schema_version: "1"
+environment: example-env
+checks:
+  - id: functional.produce
+    criterion: functional
+    requirement_ids: [REQ-GEN-1]
+    description: producer/value.txt contains 42.
+  - id: integration.consume
+    criterion: integration
+    requirement_ids: [REQ-GEN-1, REQ-GEN-2]
+    description: consumer/value.txt matches the producer's value.

@@ -29,6 +29,23 @@ jobs:
       - name: Validate example environment
         run: uv run weave-eval validate-env packages/weave_eval/tests/fixtures/envs/example-env
 
+  environments:
+    name: Environments (manifest, traceability, grader unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Validate payments-v1
+        run: uv run weave-eval validate-env environments/payments-v1
+      - name: Every hidden check traces to a requirement and matches the grader
+        run: uv run weave-eval check-traceability environments/payments-v1
+      - name: Grader unit tests
+        working-directory: environments/payments-v1
+        run: uv run --project hidden/grader pytest -q hidden/grader/tests
+
   typescript:
     name: TypeScript (format, types, tests)
     runs-on: ubuntu-latest

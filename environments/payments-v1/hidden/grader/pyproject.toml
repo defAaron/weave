@@ -1,0 +1,25 @@
+[project]
+name = "payments-v1-grader"
+version = "0.1.0"
+description = "Hidden grader for the payments-v1 environment (grader-only; never visible to agents)."
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.28",
+    "hypothesis>=6.100",
+    "pyyaml>=6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "jsonschema>=4.23",
+    "referencing>=0.35",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"
+pythonpath = ["."]

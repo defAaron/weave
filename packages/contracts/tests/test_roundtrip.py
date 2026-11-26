@@ -13,7 +13,9 @@ from weave_contracts.models import (
     ConflictReport,
     EnvironmentManifest,
     GradeResult,
+    GraderOutput,
     RunManifest,
+    Traceability,
     TraceEvent,
 )
 from weave_contracts.schemas import SCHEMA_NAMES, ContractValidationError, validate
@@ -25,6 +27,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "conflict-report": ConflictReport,
     "grade-result": GradeResult,
     "run-manifest": RunManifest,
+    "grader-output": GraderOutput,
+    "traceability": Traceability,
 }
 VALID = sorted((EXAMPLES / "valid").glob("*.json"))
 INVALID = sorted((EXAMPLES / "invalid").glob("*.json"))

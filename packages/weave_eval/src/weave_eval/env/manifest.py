@@ -10,7 +10,6 @@ import hashlib
 import json
 import math
 from collections import Counter
-from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -20,12 +19,9 @@ import yaml
 
 from weave_contracts.models import EnvironmentManifest
 from weave_contracts.schemas import ContractValidationError, validate
+from weave_eval.hashing import update_with_tree
 
 MANIFEST_NAME = "manifest.yaml"
-# Excluded from the content hash: VCS metadata, dependency installs, caches, and OS noise.
-HASH_IGNORED_NAMES = frozenset(
-    {".git", "node_modules", "__pycache__", ".pytest_cache", ".venv", "dist", ".DS_Store"}
-)
 # Manifest fields that describe the hash itself and are therefore excluded from it.
 HASH_EXCLUDED_FIELDS = ("content_hash", "frozen")
 
@@ -72,15 +68,6 @@ def load_manifest(env_dir: Path) -> EnvironmentManifest:
     return EnvironmentManifest.model_validate(data)
 
 
-def _iter_hashed_files(env_dir: Path) -> Iterator[Path]:
-    for path in sorted(env_dir.rglob("*")):
-        rel = path.relative_to(env_dir)
-        if any(part in HASH_IGNORED_NAMES for part in rel.parts):
-            continue
-        if path.is_file() and rel.as_posix() != MANIFEST_NAME:
-            yield path
-
-
 def compute_content_hash(env_dir: Path) -> str:
     """Hash every environment file plus the manifest (minus its own hash fields).
 
@@ -93,10 +80,7 @@ def compute_content_hash(env_dir: Path) -> str:
     }
     canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"), default=str)
     digest.update(b"manifest\0" + canonical.encode() + b"\0")
-    for path in _iter_hashed_files(env_dir):
-        rel = path.relative_to(env_dir).as_posix().encode()
-        digest.update(b"file\0" + rel + b"\0")
-        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    update_with_tree(digest, env_dir, exclude=[MANIFEST_NAME])
     return f"sha256:{digest.hexdigest()}"
 
 

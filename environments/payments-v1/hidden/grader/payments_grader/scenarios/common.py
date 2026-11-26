@@ -1,0 +1,257 @@
+"""Helpers shared by scenario families."""
+
+from __future__ import annotations
+
+import random
+import threading
+import time
+import uuid
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any
+
+from .. import invariants as inv
+from ..api import ROUTES, Json, Resp
+from ..context import Ctx, Snapshot
+
+CURRENCIES = ("EUR", "USD", "GBP", "JPY")
+
+
+def amount_pool(rng: random.Random, n: int, *, exclude: Iterable[int] = ()) -> list[int]:
+    """Distinct amounts in minor units, avoiding ``exclude``."""
+    taken = set(exclude)
+    out: list[int] = []
+    while len(out) < n:
+        a = rng.randrange(100, 500_000)
+        if a not in taken:
+            taken.add(a)
+            out.append(a)
+    return out
+
+
+def readiness_probe(ctx: Ctx, svc: str) -> str | None:
+    """REQ-GEN-3: once /healthz is 200 the service serves requests (no 5xx, no hang)."""
+    api = ctx.api
+    if svc == "inventory-service":
+        r = api.get(svc, f"/stock/{Ctx.new_sku('NOSUCH')}")
+        return None if r.status == 404 else f"GET /stock/<unknown> -> {r.status} {r.error or ''}"
+    if svc == "payment-service":
+        r = api.get(svc, f"/payments/{uuid.uuid4()}")
+        return None if r.status == 404 else f"GET /payments/<unknown> -> {r.status} {r.error or ''}"
+    if svc == "event-delivery":
+        r = api.get(svc, "/admin/pending")
+        body = r.json_obj() or {}
+        p = body.get("pending")
+        if r.status == 200 and inv.is_int(p):
+            return None
+        return f"GET /admin/pending -> {r.status} {r.body!r}"
+    return None
+
+
+def outcome_violations(
+    snap: Snapshot,
+    expected: Mapping[str, tuple[str, str | None]],
+    labels: Mapping[str, str] | None = None,
+) -> list[str]:
+    out: list[str] = []
+    for oid, (state, reason) in expected.items():
+        o = snap.orders.get(oid)
+        label = f" ({labels[oid]})" if labels and oid in labels else ""
+        if o is None:
+            out.append(f"order {oid}{label} missing from order-service")
+            continue
+        if o.get("state") != state or (reason is not None and o.get("cancel_reason") != reason):
+            want = state + (f"/{reason}" if reason else "")
+            got = f"{o.get('state')}/{o.get('cancel_reason')}"
+            out.append(f"order {oid}{label}: expected {want}, got {got}")
+    return out
+
+
+def scoped_invariants(
+    ctx: Ctx, snap: Snapshot, ids: Iterable[str], skus: Iterable[str]
+) -> list[str]:
+    init = {s: ctx.initial[s] for s in skus if s in ctx.initial}
+    return inv.flatten(
+        inv.system_violations(snap.scoped(ids), snap.ledger, snap.stock, init, ctx.amounts(snap))
+    )
+
+
+def stock_is(rec: Json | None, available: int, reserved: int, sold: int) -> bool:
+    return (
+        rec is not None
+        and rec.get("available") == available
+        and rec.get("reserved") == reserved
+        and rec.get("sold") == sold
+    )
+
+
+def fmt_stock(rec: Json | None) -> str:
+    if rec is None:
+        return "unreadable"
+    return f"{rec.get('available')}/{rec.get('reserved')}/{rec.get('sold')}"
+
+
+@dataclass
+class Op:
+    at: float  # seconds after workload start
+    fn: Callable[[], Any]
+    name: str = ""
+
+
+def run_ops(ops: Sequence[Op], *, workers: int = 32) -> list[Any]:
+    """Run each op at its offset concurrently. Exceptions are returned in place of results."""
+    start = time.monotonic()
+    barrier_start = threading.Event()
+
+    def wrap(op: Op) -> Any:
+        barrier_start.wait()
+        delay = op.at - (time.monotonic() - start)
+        if delay > 0:
+            time.sleep(delay)
+        try:
+            return op.fn()
+        except Exception as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(ops)))) as pool:
+        futs = [pool.submit(wrap, op) for op in ops]
+        start = time.monotonic()
+        barrier_start.set()
+        return [f.result() for f in futs]
+
+
+def concurrent(fns: Sequence[Callable[[], Any]]) -> list[Any]:
+    """Start every fn at (nearly) the same instant."""
+    gate = threading.Barrier(len(fns)) if fns else None
+
+    def wrap(fn: Callable[[], Any]) -> Any:
+        if gate is not None:
+            gate.wait()
+        try:
+            return fn()
+        except Exception as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=max(1, len(fns))) as pool:
+        return [f.result() for f in [pool.submit(wrap, fn) for fn in fns]]
+
+
+@contextmanager
+def stock_sampler(ctx: Ctx, skus: Sequence[str], interval: float = 0.15):
+    """Sample GET /stock for ``skus`` in the background while the block runs (REQ-INV-2)."""
+    stop = threading.Event()
+
+    def loop() -> None:
+        while not stop.is_set():
+            stock = {s: ctx.api.stock(s) for s in skus}
+            ctx.stock_violations_sample(stock, skus)
+            stop.wait(interval)
+
+    t = threading.Thread(target=loop, daemon=True)
+    t.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        t.join(timeout=10)
+
+
+# ---------------------------------------------------------------- transport log helpers
+
+
+class LogCursor:
+    """Incremental reader of chaos-transport's log."""
+
+    def __init__(self, ctx: Ctx) -> None:
+        self.ctx = ctx
+        entries = ctx.api.transport_log()
+        self.mark = max((int(e.get("seq") or 0) for e in entries), default=0)
+
+    def since_mark(self) -> list[Json]:
+        return self.ctx.api.transport_log(since=self.mark)
+
+
+def acked(e: Json) -> bool:
+    """event-delivery saw a 2xx for this attempt (replays have no caller)."""
+    rs = e.get("response_status")
+    return not e.get("replay") and isinstance(rs, int) and 200 <= rs < 300
+
+
+def routing_violations(entries: Iterable[Json]) -> list[str]:
+    out: list[str] = []
+    seen: set[tuple[Any, Any]] = set()
+    for e in entries:
+        t, sub = e.get("type"), e.get("subscriber")
+        allowed = ROUTES.get(str(t))
+        if allowed is None:
+            what = "a non-envelope body" if t is None else f"unknown type {t}"
+            msg = f"delivery of {what} to {sub}"
+        elif sub not in allowed:
+            msg = f"{t} delivered to {sub} (routed to {sorted(allowed) or 'nobody'})"
+        else:
+            continue
+        if (t, sub) not in seen:
+            seen.add((t, sub))
+            out.append(msg)
+    return out
+
+
+def expected_deliveries(order: Json) -> list[tuple[str, str]]:
+    """(type, subscriber) pairs that an order's settled saga path implies were acknowledged."""
+    state, reason = order.get("state"), order.get("cancel_reason")
+    pairs = [("OrderPlaced", "inventory-service")]
+    if order.get("reservation_id"):
+        pairs += [("StockReserved", "order-service"), ("PaymentRequested", "payment-service")]
+    if reason == "stock_rejected":
+        pairs.append(("StockRejected", "order-service"))
+    if reason == "payment_failed":
+        pairs.append(("PaymentFailed", "order-service"))
+    if state == "CONFIRMED":
+        pairs += [
+            ("PaymentCaptured", "order-service"),
+            ("StockCommitRequested", "inventory-service"),
+            ("StockCommitted", "order-service"),
+        ]
+    if state == "CANCELLED":
+        pairs += [("OrderCancelled", "inventory-service"), ("OrderCancelled", "payment-service")]
+    return pairs
+
+
+# The contract bounds no latency for payment-service's read model; poll generously.
+AGENT_STATE_WAIT_S = 30.0
+
+
+def wait_payment(
+    ctx: Ctx, order_id: str, pred: Callable[[Resp], bool], timeout: float = AGENT_STATE_WAIT_S
+) -> Resp:
+    """Poll GET /payments/:order_id until ``pred`` holds or ``timeout`` passes; return the last
+    response (the caller asserts on it)."""
+    last = [ctx.api.payment(order_id)]
+
+    def check() -> bool:
+        if pred(last[0]):
+            return True
+        last[0] = ctx.api.payment(order_id)
+        return pred(last[0])
+
+    ctx.wait_until(check, timeout, interval=0.5)
+    return last[0]
+
+
+def payment_status_is(*statuses: str) -> Callable[[Resp], bool]:
+    def pred(r: Resp) -> bool:
+        body = r.json_obj()
+        return r.status == 200 and body is not None and body.get("status") in statuses
+
+    return pred
+
+
+def payment_not_captured(r: Resp) -> bool:
+    body = r.json_obj()
+    return body is None or body.get("status") != "captured"
+
+
+def resp_desc(r: Resp) -> str:
+    return f"{r.status} {r.body!r}" + (f" ({r.error})" if r.error else "")

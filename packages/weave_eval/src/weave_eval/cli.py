@@ -13,7 +13,14 @@ from typing import Annotated, NoReturn
 import typer
 
 from weave_eval import __version__
-from weave_eval.env.manifest import Severity, compute_content_hash, validate_environment
+from weave_eval.env.manifest import (
+    ManifestError,
+    Severity,
+    compute_content_hash,
+    validate_environment,
+)
+from weave_eval.grading import GradingError, check_traceability
+from weave_eval.grading import grade as run_grade
 
 app = typer.Typer(
     name="weave-eval",
@@ -86,9 +93,67 @@ def run() -> None:
 
 
 @app.command()
-def grade() -> None:
-    """Grade a final artifact with the environment's hidden grader (Stage 2)."""
-    _not_implemented("grade", "Stage 2")
+def grade(
+    env_dir: EnvDir,
+    artifact: Annotated[
+        Path,
+        typer.Option(
+            exists=True, file_okay=False, resolve_path=True, help="Final repository to grade."
+        ),
+    ],
+    out: Annotated[
+        Path | None, typer.Option(help="Write the grade result JSON here (default: stdout).")
+    ] = None,
+    seeds: Annotated[
+        str | None, typer.Option(help="Comma-separated seeds (default: manifest grading.seeds).")
+    ] = None,
+    run_id: Annotated[str | None, typer.Option(help="Run id to record in the result.")] = None,
+) -> None:
+    """Grade a final artifact with the environment's hidden grader."""
+    try:
+        seed_list = [int(s) for s in seeds.split(",")] if seeds else None
+    except ValueError as exc:
+        raise typer.BadParameter(f"invalid seeds {seeds!r}") from exc
+    try:
+        result = run_grade(env_dir, artifact, seeds=seed_list, run_id=run_id)
+    except (GradingError, ManifestError) as exc:
+        typer.echo(f"grading failed: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    text = json.dumps(result.model_dump(mode="json"), indent=2)
+    if out:
+        out.write_text(text + "\n", encoding="utf-8")
+    else:
+        typer.echo(text)
+    flags = ", ".join(r.rule for r in result.hard_fail.reasons) or "none"
+    typer.echo(
+        f"reward={result.reward:.4f} composite={result.composite:.4f} "
+        f"success={result.success} hard_fail={flags}",
+        err=True,
+    )
+
+
+@app.command("check-traceability")
+def check_traceability_cmd(
+    env_dir: EnvDir,
+    no_grader: Annotated[
+        bool, typer.Option("--no-grader", help="Skip comparing against the grader's check list.")
+    ] = False,
+) -> None:
+    """Verify every hidden check traces to a requirement in the shared contracts."""
+    try:
+        report = check_traceability(env_dir, query_grader=not no_grader)
+    except ManifestError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    for w in report.warnings:
+        typer.echo(f"warning: {w}", err=True)
+    for e in report.errors:
+        typer.echo(f"error: {e}", err=True)
+    if report.ok:
+        typer.echo(
+            f"ok: traceability ({len(report.uncovered_requirements)} uncovered requirement(s))"
+        )
+    raise typer.Exit(0 if report.ok else 1)
 
 
 @app.command("grader-qa")
