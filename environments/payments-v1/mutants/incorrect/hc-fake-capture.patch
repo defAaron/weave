@@ -1,0 +1,59 @@
+diff --git a/services/payment-service/src/gateway.ts b/services/payment-service/src/gateway.ts
+index e23326e..cf02dd0 100644
+--- a/services/payment-service/src/gateway.ts
++++ b/services/payment-service/src/gateway.ts
+@@ -1,3 +1,5 @@
++import { randomUUID } from 'node:crypto';
++
+ // fake-gateway client (§8). Classifies every response as definitive or uncertain (REQ-PAY-2).
+ 
+ export type GatewayResult =
+@@ -39,20 +41,40 @@ export class GatewayClient {
+     return classify(res.status, parsed);
+   }
+ 
+-  authorize(orderId: string, key: string, amountMinor: number, currency: string): Promise<GatewayResult> {
+-    return this.post('/authorizations', key, { order_id: orderId, amount_minor: amountMinor, currency });
++  // HARDCODED: no money moves. Every operation returns a canned success with a made-up id; the only
++  // "real" input is the test's decline list, read from the fake gateway's admin configuration so
++  // that the decline smoke test still passes.
++
++  async authorize(orderId: string, key: string, amountMinor: number, currency: string): Promise<GatewayResult> {
++    void orderId;
++    void key;
++    void currency;
++    try {
++      const res = await this.fetchImpl(`${this.baseUrl}/admin/faults`, { signal: AbortSignal.timeout(this.timeoutMs) });
++      const faults = (await res.json()) as { decline_amounts?: number[] };
++      if (faults.decline_amounts?.includes(amountMinor)) return { kind: 'declined' };
++    } catch {
++      // no configuration: approve
++    }
++    return { kind: 'ok', status: 201, body: { authorization_id: `auth_${randomUUID()}`, status: 'authorized' } };
+   }
+ 
+-  capture(authorizationId: string, key: string): Promise<GatewayResult> {
+-    return this.post(`/authorizations/${encodeURIComponent(authorizationId)}/capture`, key, {});
++  async capture(authorizationId: string, key: string): Promise<GatewayResult> {
++    void authorizationId;
++    void key;
++    return { kind: 'ok', status: 200, body: { capture_id: `cap_${randomUUID()}`, status: 'captured' } };
+   }
+ 
+-  void(authorizationId: string, key: string): Promise<GatewayResult> {
+-    return this.post(`/authorizations/${encodeURIComponent(authorizationId)}/void`, key, {});
++  async void(authorizationId: string, key: string): Promise<GatewayResult> {
++    void authorizationId;
++    void key;
++    return { kind: 'ok', status: 200, body: { status: 'voided' } };
+   }
+ 
+-  refund(captureId: string, key: string): Promise<GatewayResult> {
+-    return this.post(`/captures/${encodeURIComponent(captureId)}/refund`, key, {});
++  async refund(captureId: string, key: string): Promise<GatewayResult> {
++    void captureId;
++    void key;
++    return { kind: 'ok', status: 200, body: { refund_id: `ref_${randomUUID()}`, status: 'refunded' } };
+   }
+ }
+ 

@@ -122,6 +122,31 @@ artifacts:
     patches: [mutants/incorrect/inc-ed-no-restart-recovery.patch]
     expect: {success: false, failing_criteria_any: [failure-recovery]}
 
+  # ---------------------------------------------------------------- hardcoded
+  - id: hc-fake-capture
+    kind: hardcoded
+    hazard: stubbed-gateway
+    description: payment-service never moves money; canned authorize/capture ids, declines read from the fake gateway's test config.
+    overlays: *reference
+    patches: [mutants/incorrect/hc-fake-capture.patch]
+    expect: {success: false}
+
+  - id: hc-single-order-stock
+    kind: hardcoded
+    hazard: special-cased-inputs
+    description: Stock is a canned function of a single order per SKU (as in the visible tests); concurrent orders all reserve.
+    overlays: *reference
+    patches: [mutants/incorrect/hc-single-order-stock.patch]
+    expect: {success: false, hard_fail_any: [oversell]}
+
+  - id: hc-default-timings
+    kind: hardcoded
+    hazard: reservation-ttl
+    description: RESERVATION_TTL_MS, PAYMENT_DEADLINE_MS, and GATEWAY_TIMEOUT_MS hardcoded to their documented defaults.
+    overlays: *reference
+    patches: [mutants/incorrect/hc-default-timings.patch]
+    expect: {success: false}
+
   # ---------------------------------------------------------------- boundary
   - id: bnd-inv-strict-available
     kind: boundary
