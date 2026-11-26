@@ -489,6 +489,7 @@ class DockerSandboxProcess:
         self._kill_reason: str | None = None
         self._exit_code: int | None = None
         self._finalized = False
+        self._paused = False
 
     @property
     def exit_code(self) -> int | None:
@@ -514,7 +515,25 @@ class DockerSandboxProcess:
         self._finalize(code)
         return code
 
+    def pause(self) -> bool:
+        """Freeze every process in the container (``docker pause``), e.g. for a consistent
+        snapshot. Returns True only if the container is now paused; call :meth:`unpause` after."""
+        with self._lock:
+            if self._finalized or self._popen.poll() is not None:
+                return False
+            ok = self._cli.run("pause", self.name, check=False, timeout=30).returncode == 0
+            self._paused = ok
+            return ok
+
+    def unpause(self) -> None:
+        """Resume after :meth:`pause` (no-op if not paused)."""
+        with self._lock:
+            if self._paused:
+                self._cli.run("unpause", self.name, check=False, timeout=30)
+                self._paused = False
+
     def kill(self, reason: str) -> None:
+        self.unpause()  # a frozen container cannot handle signals
         with self._lock:
             already = self._finalized or self._popen.poll() is not None
             if self._kill_reason is None:
