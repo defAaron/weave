@@ -5,6 +5,7 @@ Images used by `weave_core.sandbox.docker.DockerSandboxRunner`. Build them with:
 ```sh
 packages/weave_core/docker/build.sh                 # both images
 packages/weave_core/docker/build.sh agent-sandbox   # one image
+packages/weave_core/docker/build.sh agent-sandbox-claude   # base + Claude Code (only when named)
 ```
 
 Building needs network access (base images, apt). Running them does not: the runner starts agent
@@ -13,6 +14,7 @@ containers with `--pull never` and either no network or egress through the proxy
 | Image | Directory | Base | Purpose |
 |---|---|---|---|
 | `weave/agent-sandbox:0.1.0` | `agent-sandbox/` | `node:22-bookworm` | Coding agents on TypeScript/Postgres environments |
+| `weave/agent-sandbox:0.1.0-claude` | `agent-sandbox-claude/` | `weave/agent-sandbox:0.1.0` | The same, plus the Claude Code CLI `@anthropic-ai/claude-code@2.1.332` |
 | `weave/egress-proxy:0.1.0` | `egress-proxy/` | `python:3.12-alpine3.20` | Allowlisting CONNECT proxy for `provider_only` networking |
 
 ## agent-sandbox
@@ -29,7 +31,22 @@ the agent's working copy is bind-mounted at `/workspace`. Nothing else is writab
 removes Docker's `/dev/shm` (PostgreSQL's `initdb` then picks System V shared memory, verified with
 the PostgreSQL 16 binaries in this image) and an empty read-only tmpfs masks `/dev/mqueue`.
 
-No provider CLI is installed. Which one goes in is decided by the adapter spike.
+No provider CLI is installed in the base image; provider variants layer on top of it.
+
+## agent-sandbox-claude
+
+`npm install -g @anthropic-ai/claude-code@2.1.332` (the package installs a native binary through a
+per-platform optional dependency); the build fails unless `claude --version` reports the pinned
+version. Used by `weave_core.adapters.claude_code` (`CLAUDE_CODE_IMAGE`). Observed in the adapter
+spike (docs/providers/claude-code.md):
+
+- The CLI honors `HTTPS_PROXY`: every request went through the egress proxy.
+- With `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_TELEMETRY=1`,
+  `DISABLE_ERROR_REPORTING=1` and `DISABLE_AUTOUPDATER=1` (set by the adapter, not the image) the
+  only host contacted was `api.anthropic.com`. Without them the proxy also denied
+  `http-intake.logs.us5.datadoghq.com:443`; the run still succeeded.
+- It runs as the non-root `agent` user with the read-only root filesystem; it writes only under
+  `$HOME/.claude` (tmpfs), which is also its session store.
 
 ## egress-proxy
 
