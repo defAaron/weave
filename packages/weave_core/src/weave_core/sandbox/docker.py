@@ -10,7 +10,10 @@ Every launch is checked before Docker is touched:
 
 Containers run with ``--rm``, CPU/memory/pid limits, ``--cap-drop ALL``, ``no-new-privileges``, a
 non-root user, a read-only root filesystem with tmpfs ``/tmp`` and ``$HOME``, and either no network
-or ``provider_only`` egress (see :class:`EgressProxy`).
+or ``provider_only`` egress (see :class:`EgressProxy`). The only writable locations are the
+read-write mounts, ``/tmp``, and ``$HOME``: ``--ipc none`` drops Docker's writable ``/dev/shm``
+(PostgreSQL's ``initdb`` then selects System V shared memory) and an empty read-only tmpfs masks
+``/dev/mqueue``.
 """
 
 from __future__ import annotations
@@ -209,6 +212,8 @@ def build_run_argv(
         "--tmpfs",
         f"{options.home}:rw,exec,nosuid,nodev,size={options.home_size},"
         f"uid={options.uid},gid={options.gid},mode=0700",
+        "--tmpfs", "/dev/mqueue:ro,nosuid,nodev,noexec,size=4k",
+        "--ipc", "none",
     ]  # fmt: skip
     if options.init:
         argv.append("--init")

@@ -25,7 +25,9 @@ cluster). Environments such as `payments-v1` start their own Postgres for visibl
 
 User `agent` (uid/gid 1000, `HOME=/home/agent`) replaces the base image's `node` user. The runner
 starts containers with a read-only root filesystem, so `/tmp` and `/home/agent` are tmpfs mounts and
-the agent's working copy is bind-mounted at `/workspace`.
+the agent's working copy is bind-mounted at `/workspace`. Nothing else is writable: `--ipc none`
+removes Docker's `/dev/shm` (PostgreSQL's `initdb` then picks System V shared memory, verified with
+the PostgreSQL 16 binaries in this image) and an empty read-only tmpfs masks `/dev/mqueue`.
 
 No provider CLI is installed. Which one goes in is decided by the adapter spike.
 

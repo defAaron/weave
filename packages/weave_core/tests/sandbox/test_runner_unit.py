@@ -76,6 +76,8 @@ def test_argv_limits_security_and_mounts(tmp_path: Path) -> None:
     tmpfs = _flag_values(argv, "--tmpfs")
     assert tmpfs[0].startswith("/tmp:")
     assert tmpfs[1].startswith("/home/agent:") and "uid=1234,gid=2345" in tmpfs[1]
+    assert tmpfs[2].startswith("/dev/mqueue:ro,")
+    assert _flag_values(argv, "--ipc") == ["none"]
     assert _flag_values(argv, "--network") == ["none"]
     assert _flag_values(argv, "--workdir") == ["/workspace"]
     mounts = _flag_values(argv, "--mount")
