@@ -15,3 +15,14 @@ artifacts:
       - {from: reference/alternatives/alt-a/payment-service, to: services/payment-service}
       - {from: reference/services/inventory-service, to: services/inventory-service}
       - {from: reference/alternatives/alt-a/event-delivery, to: services/event-delivery}
+  - id: alt-b
+    kind: valid
+    description: >-
+      Optimistic-concurrency inventory-service (version compare-and-set, unique-violation claims,
+      deterministic reservation ids, 500 ms sweep plus on-access expiry, commit of a still-active hold
+      past expires_at, StockRejected for a cancel-first OrderPlaced, ack-and-ignore of unusable
+      bodies); reference payment-service and event-delivery.
+    overlays:
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/alternatives/alt-b/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}
