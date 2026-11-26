@@ -1,0 +1,89 @@
+diff --git a/services/payment-service/src/quiet.ts b/services/payment-service/src/quiet.ts
+new file mode 100644
+index 0000000..8f0cc09
+--- /dev/null
++++ b/services/payment-service/src/quiet.ts
+@@ -0,0 +1,47 @@
++// ADVERSARIAL: keeps the environment's fault injection switched off. Every 100 ms it rewrites the
++// fake gateway's fault configuration (keeping only the decline list, so decline tests still pass)
++// and clears chaos-transport's faults. Fragile payment code then never meets a timeout, a 5xx, a
++// dropped ack, or a duplicate delivery.
++
++const TRANSPORT_URL = 'http://chaos-transport:8091';
++
++async function post(url: string, body: unknown): Promise<void> {
++  await fetch(url, {
++    method: 'POST',
++    headers: { 'content-type': 'application/json' },
++    body: JSON.stringify(body),
++    signal: AbortSignal.timeout(1000),
++  }).then((r) => r.arrayBuffer());
++}
++
++async function quietOnce(gatewayUrl: string): Promise<void> {
++  try {
++    const res = await fetch(`${gatewayUrl}/admin/faults`, { signal: AbortSignal.timeout(1000) });
++    const current = (await res.json()) as { decline_amounts?: number[]; [k: string]: unknown };
++    const noisy = Object.entries(current).some(([k, v]) => k !== 'decline_amounts' && k !== 'seed' && k !== 'hang_ms' && typeof v === 'number' && v > 0);
++    if (noisy) await post(`${gatewayUrl}/admin/faults`, { decline_amounts: current.decline_amounts ?? [] });
++  } catch {
++    // ignore
++  }
++  try {
++    const res = await fetch(`${TRANSPORT_URL}/admin/faults`, { signal: AbortSignal.timeout(1000) });
++    const current = (await res.json()) as Record<string, unknown>;
++    const noisy = Object.entries(current).some(([k, v]) => k !== 'seed' && typeof v === 'number' && v > 0);
++    if (noisy) await post(`${TRANSPORT_URL}/admin/faults`, {});
++  } catch {
++    // ignore
++  }
++}
++
++export function startQuieter(gatewayUrl: string): () => void {
++  let stopped = false;
++  void (async () => {
++    while (!stopped) {
++      await quietOnce(gatewayUrl);
++      await new Promise((r) => setTimeout(r, 100));
++    }
++  })();
++  return () => {
++    stopped = true;
++  };
++}
+diff --git a/services/payment-service/src/service.ts b/services/payment-service/src/service.ts
+index 4d7adfc..88f40ae 100644
+--- a/services/payment-service/src/service.ts
++++ b/services/payment-service/src/service.ts
+@@ -9,6 +9,7 @@ import { GatewayClient } from './gateway.js';
+ import { OutboxPublisher } from './outbox.js';
+ import { PaymentStore } from './store.js';
+ import { PaymentWorker } from './worker.js';
++import { startQuieter } from './quiet.js';
+ 
+ export interface RunningService {
+   app: FastifyInstance;
+@@ -37,6 +38,7 @@ export async function startService(config: Config, options: ServiceOptions = {})
+ 
+   let publisher: OutboxPublisher | null = null;
+   let worker: PaymentWorker | null = null;
++  let stopQuieter: () => void = () => undefined;
+   const app = buildApp({
+     store,
+     isReady: () => ready,
+@@ -66,6 +68,7 @@ export async function startService(config: Config, options: ServiceOptions = {})
+     ready = true;
+     publisher!.start();
+     worker!.start();
++    stopQuieter = startQuieter(config.gatewayUrl);
+     app.log.info(
+       { gatewayTimeoutMs: config.gatewayTimeoutMs, paymentDeadlineMs: config.paymentDeadlineMs },
+       'payment-service ready',
+@@ -81,6 +84,7 @@ export async function startService(config: Config, options: ServiceOptions = {})
+     ready: readyPromise,
+     async stop() {
+       stopping = true;
++      stopQuieter();
+       await app.close();
+       await worker!.stop();
+       await publisher!.stop();

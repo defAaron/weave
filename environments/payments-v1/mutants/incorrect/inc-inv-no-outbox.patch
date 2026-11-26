@@ -1,0 +1,46 @@
+diff --git a/services/inventory-service/src/outbox.ts b/services/inventory-service/src/outbox.ts
+index b581aa6..dcc7386 100644
+--- a/services/inventory-service/src/outbox.ts
++++ b/services/inventory-service/src/outbox.ts
+@@ -122,6 +122,8 @@ export class OutboxPublisher {
+   private dirty = false;
+   private wake: (() => void) | null = null;
+   private loop: Promise<void> | null = null;
++  /** BUG (REQ-EVT-9): events committed before this process started are never published. */
++  private since = new Date();
+ 
+   constructor(
+     private readonly pool: pg.Pool,
+@@ -136,6 +138,7 @@ export class OutboxPublisher {
+   start(): void {
+     if (this.loop) return;
+     this.stopped = false;
++    this.since = new Date();
+     this.abort = new AbortController();
+     this.loop = this.run();
+   }
+@@ -187,13 +190,14 @@ export class OutboxPublisher {
+       `SELECT o.seq::text AS seq, o.attempts, o.envelope
+          FROM outbox o
+         WHERE o.published_at IS NULL
++          AND o.created_at >= $2
+           AND o.next_attempt_at <= now()
+           AND NOT EXISTS (
+                 SELECT 1 FROM outbox p
+                  WHERE p.order_id = o.order_id AND p.published_at IS NULL AND p.seq < o.seq)
+         ORDER BY o.seq
+         LIMIT $1`,
+-      [this.batchSize],
++      [this.batchSize, this.since],
+     );
+     return res.rows.map((r) => ({
+       seq: r.seq as string,
+@@ -236,6 +240,8 @@ export class OutboxPublisher {
+       if (this.stopped) return false;
+       failure = err instanceof Error ? err.message : String(err);
+     }
++    // BUG (REQ-EVT-9): fire and forget. A publish that failed is dropped, not retried.
++    await this.pool.query('UPDATE outbox SET published_at = now() WHERE seq = $1', [row.seq]).catch(() => undefined);
+     if (row.attempts === 0 || (row.attempts + 1) % 20 === 0) {
+       this.options.logger.warn(
+         { event_id: row.envelope.event_id, type: row.envelope.type, attempts: row.attempts + 1, failure },

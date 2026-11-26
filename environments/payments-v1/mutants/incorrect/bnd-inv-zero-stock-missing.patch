@@ -1,0 +1,17 @@
+diff --git a/services/inventory-service/src/store.ts b/services/inventory-service/src/store.ts
+index 21d8ae9..2c4440b 100644
+--- a/services/inventory-service/src/store.ts
++++ b/services/inventory-service/src/store.ts
+@@ -84,6 +84,12 @@ export class InventoryStore {
+    * (marked released without returning stock) so that they can never be returned twice.
+    */
+   async setStock(sku: string, quantity: number): Promise<StockRecord> {
++    if (quantity === 0) {
++      // BOUNDARY BUG (§5.1, REQ-INV-1): zero stock is treated as "not stocked": the SKU is removed,
++      // so GET /stock/:sku answers 404 and orders for it are rejected as unknown_sku.
++      await this.pool.query('DELETE FROM stock WHERE sku = $1', [sku]);
++      return { sku, available: 0, reserved: 0, sold: 0 };
++    }
+     return withTransaction(this.pool, async (client) => {
+       // Reservation rows first, then the stock row: the same lock order as every other transaction.
+       await client.query(

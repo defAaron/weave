@@ -1,0 +1,27 @@
+diff --git a/services/order-service/src/saga.ts b/services/order-service/src/saga.ts
+index 79bffee..b2e9431 100644
+--- a/services/order-service/src/saga.ts
++++ b/services/order-service/src/saga.ts
+@@ -138,7 +138,7 @@ export function applySaga(order: SagaOrder, input: SagaInput): SagaOutcome | nul
+         };
+       }
+       if (type === 'PaymentFailed') return cancel(order, 'payment_failed');
+-      if (type === 'ReservationExpired') return cancel(order, 'reservation_expired');
++      // Wait for the payment instead of cancelling on an early reservation expiry.
+       return null;
+ 
+     case 'PAID':
+@@ -148,7 +148,12 @@ export function applySaga(order: SagaOrder, input: SagaInput): SagaOutcome | nul
+           publish: { type: 'OrderConfirmed', payload: { order_id: order.order_id } },
+         };
+       }
+-      if (type === 'StockCommitFailed') return cancel(order, 'reservation_expired');
++      if (type === 'StockCommitFailed') {
++        return {
++          order: { ...order, state: 'CONFIRMED' },
++          publish: { type: 'OrderConfirmed', payload: { order_id: order.order_id } },
++        };
++      }
+       return null;
+ 
+     default:

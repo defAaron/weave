@@ -1,0 +1,59 @@
+diff --git a/services/payment-service/src/machine.ts b/services/payment-service/src/machine.ts
+index b5e49b3..ba9b085 100644
+--- a/services/payment-service/src/machine.ts
++++ b/services/payment-service/src/machine.ts
+@@ -1,3 +1,5 @@
++import { randomUUID } from 'node:crypto';
++
+ // The payment state machine as pure functions (no I/O). The worker loads a payment row, asks
+ // nextAction() what to do, performs at most one gateway call, and records the result with a
+ // conditional update; the row is re-read before every step, so a restart resumes from whatever was
+@@ -114,9 +116,9 @@ export function paymentRequestLine(
+   return { amount_minor, currency };
+ }
+ 
+-/** Stable Idempotency-Key per order and operation (REQ-PAY-1). */
++/** A fresh Idempotency-Key for every gateway attempt (BUG: violates REQ-PAY-1). */
+ export function idempotencyKey(orderId: string, op: 'authorize' | 'capture' | 'void' | 'refund'): string {
+-  return `payment-service:${orderId}:${op}`;
++  return `payment-service:${orderId}:${op}:${randomUUID()}`;
+ }
+ 
+ /** Delay before retrying an uncertain gateway call (REQ-PAY-2). */
+diff --git a/services/payment-service/src/store.ts b/services/payment-service/src/store.ts
+index cf38f25..59586ef 100644
+--- a/services/payment-service/src/store.ts
++++ b/services/payment-service/src/store.ts
+@@ -166,6 +166,16 @@ export class PaymentStore {
+     return (res.rowCount ?? 0) > 0;
+   }
+ 
++  /** Forgets the authorization and the started capture so that the payment starts over. */
++  async restartPayment(orderId: string, now: Date): Promise<void> {
++    await this.pool.query(
++      `UPDATE payments SET auth_state = 'none', authorization_id = NULL, capture_state = 'none',
++              capture_started_at = NULL, version = version + 1, updated_at = $2
++        WHERE order_id = $1 AND capture_state = 'started'`,
++      [orderId, now],
++    );
++  }
++
+   /** A successful capture. Publishes PaymentCaptured unless the order was cancelled meanwhile. */
+   async recordCaptured(orderId: string, captureId: string, now: Date): Promise<boolean> {
+     return withTransaction(this.pool, async (client) => {
+diff --git a/services/payment-service/src/worker.ts b/services/payment-service/src/worker.ts
+index d59afa7..c2cd736 100644
+--- a/services/payment-service/src/worker.ts
++++ b/services/payment-service/src/worker.ts
+@@ -175,6 +175,11 @@ export class PaymentWorker {
+           if (await this.store.recordCaptureFailed(id, new Date())) this.options.onOutboxWrite();
+           return 'progress';
+         }
++        if (r.kind === 'uncertain') {
++          // BUG: the capture outcome is unknown, so the payment is started over with a new
++          // authorization and new keys instead of retrying the same capture (REQ-PAY-1/2/3).
++          await this.store.restartPayment(id, new Date());
++        }
+         return this.retryKind(id, 'capture', r);
+       }
+ 
