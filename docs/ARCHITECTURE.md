@@ -1,77 +1,192 @@
 # Architecture
 
-This describes the intended MVP architecture. Nothing here is implemented yet; treat it as a design to validate.
+This describes the intended architecture. **Nothing here is implemented yet**; treat it as a design to validate.
+
+Weave has two interconnected systems on one shared execution core:
+
+- **Coordination infrastructure:** change capture, code intelligence, conflict detection, reasoning, interventions.
+- **Evaluation infrastructure:** environments, experiment orchestration, hidden grading, metrics, failure analysis.
+- **Execution core (shared):** worktrees, sandboxed agent execution, provider adapters, trace capture, budgets.
+
+The workspace UI sits on top of both. The evaluation infrastructure must run **without** the workspace, as a CLI over the execution core.
 
 ## Principles
 
 1. **Agent worktrees are authoritative for code.** Weave never auto-merges divergent source files.
 2. **CRDTs hold review state only.** Yjs synchronizes annotations, comments, approvals, and presence, not source code.
-3. **Deterministic first, LLM second.** Static analysis filters candidates; the LLM reasons only over bounded, ambiguous cases.
+3. **Deterministic first, LLM second.** Static analysis filters candidates; the LLM reasons only over bounded, ambiguous cases (behavioral assumptions, architectural intent, implicit contracts).
 4. **Reports are tied to revisions.** Every conflict report records the worktree revisions it was computed against so stale reports can be invalidated.
-5. **Humans approve interventions.** No speculative fix is applied automatically.
+5. **Humans approve interventions.** No speculative fix is applied automatically. In experiments, a scripted approval policy stands in for the human and is recorded as part of the configuration.
 6. **Start simple.** One backend process and an in-process event queue; add Redis Streams only when needed.
+7. **One execution core.** The workspace and the evaluation runner use the same worktree, sandbox, adapter, and trace code. No second harness.
+8. **Hidden evaluation data is unreachable.** Agents and the coordination engine never have hidden tests, expected outputs, reference implementations, or grader state mounted, loaded, or in a prompt.
+9. **Observable telemetry only.** Record what a provider actually exposes; mark the rest `unavailable`. Never synthesize missing data or try to extract private reasoning.
+10. **Files are the source of truth for results.** Each run writes an immutable run directory. Databases index it; they do not replace it.
 
-## Data flow
+## System overview
 
 ```mermaid
 flowchart TD
-    H1[Engineer 1] --> UI[Collaborative workspace]
-    H2[Engineer 2] --> UI
-    UI <--> O[Orchestration server]
-    O --> A[Agent A / worktree A]
-    O --> B[Agent B / worktree B]
-    A --> E[File changes and agent events]
-    B --> E
-    E --> G[Incremental AST and dependency graph]
-    G --> R[Semantic reasoning engine]
-    R --> P[Conflict reports and proposed interventions]
-    P --> UI
-    UI -->|Approved intervention| O
-    P --> V[Combined candidate validation]
-    V --> UI
+    subgraph Interface
+      UI[Workspace UI]
+      CLI[weave-eval CLI]
+    end
+    UI <--> API[Orchestration server]
+    API --> CORE
+    CLI --> EXP[Experiment runner]
+    API --> EXP
+    subgraph CORE[Execution core]
+      WT[Worktree manager]
+      SB[Sandbox runner]
+      AD[Provider adapters]
+      TR[Trace normalizer]
+      BU[Budget enforcer]
+    end
+    EXP --> ENV[Environment loader]
+    EXP --> CORE
+    EXP -->|config toggles| COORD
+    CORE --> CAP[Change capture]
+    subgraph COORD[Coordination engine]
+      CAP --> CI[Code intelligence]
+      CI --> DET[Deterministic detection]
+      DET --> RE[LLM reasoning]
+      RE --> INT[Interventions]
+      INT --> VAL[Integration validation, visible tests only]
+    end
+    INT -->|approved instructions| AD
+    EXP -->|final artifacts, after agents stop| GR[Hidden grader]
+    GR --> RS[(Run store)]
+    TR --> RS
+    COORD --> RS
+    RS --> MET[Metrics and failure analysis]
+    MET --> UI
+    MET --> CLI
 ```
 
 ## Components
 
-| Component | Responsibility | Technology |
-|---|---|---|
-| Workspace UI | Agents panel, diff viewer, graph, activity, coordination sidebar | Next.js, TypeScript, Monaco |
-| Collaboration layer | Presence, cursors, annotations, approvals | Yjs over WebSockets |
-| Orchestration server | Sessions, worktree lifecycle, agent subprocesses, event fan-out | FastAPI |
-| Agent adapters | Launch, stream output, deliver instructions per provider | Claude Code, Codex CLI, Cursor CLI (capabilities must be verified) |
-| Change capture | File watching, debounced incremental diffs per worktree | Filesystem watchers + Git |
-| Code intelligence | Symbol extraction, dependency graph, incremental updates | TypeScript Compiler API, NetworkX |
-| Detection engine | Deterministic checks, candidate filtering | Python |
-| Reasoning engine | Structured LLM analysis of ambiguous candidates | Claude or GPT |
-| Validation | Build an integration worktree, run type checks and tests | Git worktrees, Docker |
-| Persistence | Sessions, tasks, reports, decisions | PostgreSQL (pgvector optional) |
-| Observability | Traces across capture → detection → intervention | OpenTelemetry |
+| Component | System | Responsibility | Technology |
+|---|---|---|---|
+| Workspace UI | Interface | Agents panel, diff viewer, graph, activity, coordination sidebar; later experiment and results views | Next.js, TypeScript, Monaco |
+| Collaboration layer | Interface | Presence, cursors, annotations, approvals | Yjs over WebSockets |
+| Orchestration server | Interface | Sessions, event fan-out, API for UI; thin layer over the execution core | FastAPI |
+| `weave-eval` CLI | Interface | Run environments, experiments, grader QA, and reports headlessly | Python |
+| Worktree manager | Core | Materialize environment repos at pinned commits; create, snapshot, clean up worktrees | Git |
+| Sandbox runner | Core | Run each agent in a container with resource limits, restricted network, and no secrets beyond its model credential | Docker |
+| Provider adapters | Core | Launch headless agents, stream events, deliver instructions, report capabilities | One provider first (see Open decisions) |
+| Trace normalizer | Core | Map provider events into the common trace schema | Python |
+| Budget enforcer | Core | Token, cost, wall-clock, and tool-call limits; records termination reason | Python |
+| Change capture | Coordination | File watching, debounced incremental diffs and snapshots per worktree | Filesystem watchers + Git |
+| Code intelligence | Coordination | Symbol extraction, dependency graph, incremental updates | TypeScript Compiler API, NetworkX |
+| Detection engine | Coordination | Compiler checks, contract/schema validation, candidate filtering | Python + Node extractor |
+| Reasoning engine | Coordination | Structured LLM analysis of ambiguous candidates | Claude or GPT |
+| Interventions | Coordination | Corrective instructions with evidence; approval policy | Python |
+| Integration validation | Coordination | Build a combined revision; run type checks and **visible** tests | Git worktrees, Docker |
+| Environment loader | Evaluation | Parse and verify environment manifests; produce the public view and the hidden view separately | Python |
+| Experiment runner | Evaluation | Expand a configuration matrix into runs; seed, execute, collect | Python |
+| Hidden grader | Evaluation | Black-box tests, property tests, fault injection, invariant checks on final artifacts | Python (pytest, Hypothesis); environment-provided fakes |
+| Grader QA | Evaluation | Score reference, alternative, mutant, and adversarial implementations; repeat runs | Python |
+| Run store | Evaluation | Immutable run directories; optional Postgres index | Files (JSON/JSONL), PostgreSQL |
+| Metrics and failure analysis | Evaluation | Metric computation, confidence intervals, failure labeling tools | Python |
+| Observability | All | Service traces across capture → detection → intervention; optional export of run traces | OpenTelemetry |
+
+## Repository layout (working assumption)
+
+```text
+apps/web/                 Workspace UI (P3)
+services/api/             FastAPI orchestration server (thin)
+packages/contracts/       JSON Schemas: environment manifest, trace event, conflict report,
+                          grade result, run manifest (+ generated Pydantic and TS types)
+packages/weave_core/      Execution core (Python)
+packages/weave_eval/      Evaluation infrastructure + weave-eval CLI (Python)
+packages/weave_coord/     Coordination engine (Python, with a Node extractor)
+environments/<env-id>/
+  manifest.yaml           Versioned environment specification
+  repo/                   Initial repository state, materialized as its own Git repo
+  tasks/                  Per-agent and whole-task instructions, shared contracts
+  runtime/                Compose file, environment-owned fakes and fault injectors
+  hidden/                 Hidden tests, scenarios, invariant checks      (grader only)
+  reference/              Reference and alternative valid implementations (grader QA only)
+  mutants/                Known-bad, mutated, hardcoded, adversarial patches (grader QA only)
+runs/                     Run directories (git-ignored)
+```
+
+Agents work in a worktree of the **environment's** repository, never in the Weave repository, so `hidden/`, `reference/`, and `mutants/` are outside anything mounted into an agent sandbox.
+
+## Boundaries and isolation
+
+| Actor | Can read | Can write | Cannot reach |
+|---|---|---|---|
+| Agent sandbox | Its own worktree, visible tests, task instructions, shared context (Baseline C+) | Its own worktree | Other worktrees (except via shared context), `hidden/`, `reference/`, `mutants/`, grader output, host secrets, open internet |
+| Coordination engine | All agent worktrees, environment public view, visible-test results, shared context | Conflict reports, intervention proposals | Hidden view, grader output during a run |
+| Integration validation | Combined revision, visible tests | Its own validation worktree | Hidden tests |
+| Hidden grader | Final artifact snapshot (read-only copy), hidden view | Grade result | Running agents; it starts only after all agents terminate |
+| Experiment runner | Everything | Run directory | n/a (trusted) |
+
+Enforcement:
+
+- **Filesystem:** the environment loader returns separate `PublicView` and `HiddenView` objects. Only the grader process receives `HiddenView`. Hidden paths are never mounted into agent or validation containers.
+- **Network:** agent containers get egress only to the model provider endpoint through an allowlisting proxy. No other outbound network.
+- **Process:** grading runs in fresh containers built from the environment's runtime definition against a **copy** of the final artifact snapshot. Agent-modified visible tests are not trusted; the grader uses its own copy of regression tests.
+- **Tamper detection:** diffs touching protected paths (visible tests, runtime fakes, CI config) are flagged in the grade result. Whether a flag is a hard failure is set per environment.
+- **Secrets:** the only secret in an agent container is its model credential, scoped to that run where the provider allows it.
+
+Git worktrees provide source isolation, not security. All execution isolation comes from the sandbox runner.
+
+## Data flows
+
+**Workspace session:** UI → orchestration server → execution core launches agents → change capture → coordination engine → reports to UI → human approval → adapter delivers instructions → integration validation.
+
+**Experiment run:**
+
+1. Environment loader verifies the manifest and content hashes.
+2. Worktree manager materializes the initial repo at the pinned commit, one worktree per agent.
+3. Sandbox runner starts agents with the configuration's instructions, tools, and budgets. The coordination engine is enabled or disabled per the configuration's toggles.
+4. Trace normalizer streams events to the run directory. Change capture snapshots worktrees.
+5. Agents terminate (done, budget, timeout, or error). The termination reason is recorded.
+6. The final per-agent revisions are combined into an integration revision using a fixed, recorded procedure. A failed combination (textual conflict) is itself an outcome and is graded as such.
+7. The hidden grader runs on a snapshot copy and writes the grade result.
+8. Metrics and failure analysis read the run directory.
+
+## Common schemas (defined in Stage 1)
+
+| Schema | Key fields |
+|---|---|
+| Environment manifest | id, version, content hash, repo commit, tasks and dependencies, per-agent instructions, tools and permissions, runtime, budgets, visible tests, grading criteria and weights, hard-fail rules, reset procedure |
+| Trace event | run id, agent id, monotonic seq, timestamp, kind (`instruction`, `message`, `tool_call`, `tool_result`, `command`, `file_change`, `snapshot`, `error`, `retry`, `usage`, `intervention`, `termination`), payload, `source` (provider-native or derived), availability flags |
+| Conflict report | revisions, conflict type, evidence (files, symbols, excerpts), confidence, deterministic or LLM origin, proposed instructions |
+| Grade result | environment version, grader version and hash, artifact hash, per-test outcomes, per-criterion scores, composite score, hard-fail flags and reasons, tamper flags, timing; RL-ready `reward` field |
+| Run manifest | configuration, seeds, model and harness versions, container image digests, budgets, approval policy, start and end times, outcome |
 
 ## Detection pipeline
 
 1. **Capture** worktree diffs and supported agent events.
 2. **Parse** changed functions, types, imports, interfaces, signatures.
 3. **Map** symbols, files, and tasks into the dependency graph.
-4. **Detect** candidate conflicts with deterministic checks.
+4. **Detect** candidate conflicts with compiler checks and contract/schema validation.
 5. **Reason** over ambiguous candidates with bounded LLM context.
 6. **Intervene** with a structured report: evidence, affected files, proposed instructions.
-7. **Validate** a combined candidate revision with type checks and integration tests.
+7. **Validate** a combined candidate revision with type checks and **visible** integration tests.
 
-Initial taxonomy coverage: **type incompatibility, interface mismatch, schema mismatch.** Architectural divergence, duplicate implementation, constraint violation, and behavioral conflicts are later research targets.
+Initial taxonomy coverage: **type incompatibility, interface mismatch, schema mismatch.** Architectural divergence, duplicate implementation, constraint violation, and behavioral conflicts are later research targets. The first environment's hardest failures are behavioral (retry and delivery semantics), so early coordination may not help with them. That is a result to measure, not to hide.
 
-## Deployment (MVP)
+## Deployment
 
-Browser frontend + locally running backend that manages agent subprocesses and worktrees. Cross-machine collaboration requires an authenticated shared server or controlled network; localhost alone is not remote collaboration.
+MVP: browser frontend + locally running backend that manages agent subprocesses and worktrees. The `weave-eval` CLI runs on the same machine with no frontend or database required. Cross-machine collaboration requires an authenticated shared server or controlled network; localhost alone is not remote collaboration.
 
 Long term: a local daemon executes agents while a hosted workspace syncs authorized collaboration state. What code and logs leave the machine must be an explicit decision.
 
 ## Security notes
 
-- Worktrees are not sandboxes. Run agent execution in Docker with restricted secrets and network access.
-- Require approval for consequential actions (installing dependencies, network calls, pushing).
+- Worktrees are not sandboxes. Run agent execution in Docker with resource limits, restricted secrets, and egress allowlisting.
+- Require approval for consequential actions in the workspace (installing dependencies, network calls, pushing).
+- Experiments that spend API credits or provision paid infrastructure require explicit human approval of the budget.
 
 ## Open decisions
 
+- **First provider.** Candidate: Claude Code in headless mode, if its structured event stream exposes tool calls and usage. Verify in the adapter spike before building on it; record verified capabilities per provider.
+- **Mid-run intervention delivery.** Whether the provider supports injecting instructions into a running session, or only stop-and-resume. This affects intervention latency and the coordinated configuration's design.
+- **Hidden-asset privacy.** Keeping `hidden/` and `reference/` in a public repository risks contaminating future model training data. Consider moving them to a private submodule before any published results.
+- **Grader language.** Python (pytest + Hypothesis) black-box over HTTP is the working assumption, because it keeps the grader out of the agents' TypeScript code. Revisit if contract types need sharing.
 - Local-first vs hosted vs hybrid, and the auth model that follows.
-- Which agent CLIs support streaming tool events and live redirection (verify before building on it).
-- Repository layout (monorepo with `apps/web` and `services/api` is the working assumption).
+- Monorepo layout above is a working assumption, confirmed in Stage 1.
