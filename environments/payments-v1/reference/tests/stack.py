@@ -35,8 +35,13 @@ class HttpError(Exception):
     pass
 
 
-def http(method: str, url: str, body: Any = None, timeout: float = 15.0,
-         headers: dict[str, str] | None = None) -> tuple[int, Any]:
+def http(
+    method: str,
+    url: str,
+    body: Any = None,
+    timeout: float = 15.0,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, Any]:
     """Sends a JSON request. Returns (status, parsed body). Raises HttpError on transport errors."""
     data = None
     hdrs = dict(headers or {})
@@ -76,11 +81,15 @@ class Stack:
         env.update(self.timing)
         return env
 
-    def dc(self, *args: str, check: bool = True, capture: bool = True) -> subprocess.CompletedProcess:
+    def dc(
+        self, *args: str, check: bool = True, capture: bool = True
+    ) -> subprocess.CompletedProcess:
         cmd = ["docker", "compose", "-f", str(COMPOSE_FILE), "-p", self.project, *args]
         res = subprocess.run(cmd, env=self._env(), capture_output=capture, text=True)
         if check and res.returncode != 0:
-            raise RuntimeError(f"{' '.join(cmd)} failed ({res.returncode}):\n{res.stdout}\n{res.stderr}")
+            raise RuntimeError(
+                f"{' '.join(cmd)} failed ({res.returncode}):\n{res.stdout}\n{res.stderr}"
+            )
         return res
 
     def up(self) -> None:
@@ -96,8 +105,15 @@ class Stack:
             self._urls[svc] = f"http://{out}"
         return self._urls[svc]
 
-    def call(self, svc: str, method: str, path: str, body: Any = None, timeout: float = 15.0,
-             headers: dict[str, str] | None = None) -> tuple[int, Any]:
+    def call(
+        self,
+        svc: str,
+        method: str,
+        path: str,
+        body: Any = None,
+        timeout: float = 15.0,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, Any]:
         return http(method, self.url(svc) + path, body, timeout=timeout, headers=headers)
 
     def kill(self, svc: str) -> None:
@@ -130,7 +146,15 @@ class Stack:
         if wanted == self.timing:
             return
         self.timing = wanted
-        self.dc("up", "-d", "--no-deps", "--force-recreate", "--wait", "payment-service", "inventory-service")
+        self.dc(
+            "up",
+            "-d",
+            "--no-deps",
+            "--force-recreate",
+            "--wait",
+            "payment-service",
+            "inventory-service",
+        )
         self._urls.pop("payment-service", None)
         self._urls.pop("inventory-service", None)
         self.wait_healthy("payment-service")
