@@ -5,6 +5,9 @@ description = "Weave evaluation infrastructure and the weave-eval CLI."
 requires-python = ">=3.11"
 dependencies = ["weave-contracts", "weave-core", "typer>=0.29", "pyyaml>=6"]
 
+[project.scripts]
+weave-eval = "weave_eval.cli:app"
+
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"

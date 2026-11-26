@@ -1478,6 +1478,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "rfc3339-validator" },
+    { name = "typing-extensions" },
 ]
 
 [package.metadata]
@@ -1486,6 +1487,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.14" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "rfc3339-validator", specifier = ">=0.1.4" },
+    { name = "typing-extensions", specifier = ">=4.12" },
 ]
 
 [[package]]
