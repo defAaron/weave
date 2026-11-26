@@ -1,0 +1,17 @@
+# Alternative valid implementations (grader QA, docs/EVALUATION.md §6). Each differs from the
+# reference in legitimate design choices; design notes and the contract clauses that permit each
+# choice: reference/alternatives/README.md. A failing alternative signals an over-specified grader.
+schema_version: "1"
+environment: payments-v1
+repeats_valid: 3
+artifacts:
+  - id: alt-a
+    kind: valid
+    description: >-
+      Group-commit event-delivery with an in-memory per-key scheduler and delete-on-ack deliveries;
+      single-phase payment-service with UUIDv5 gateway keys, timer-based deadlines, outcome events
+      published even after cancellation, and money-state payment statuses; reference inventory.
+    overlays:
+      - {from: reference/alternatives/alt-a/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/alternatives/alt-a/event-delivery, to: services/event-delivery}
