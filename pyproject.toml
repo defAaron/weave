@@ -80,3 +80,7 @@ testpaths = [
     "services/api/tests",
 ]
 addopts = "--import-mode=importlib"
+filterwarnings = [
+    # Third-party: starlette nudges toward httpx2; harmless for the health-check test client.
+    "ignore:Using .httpx. with .starlette.testclient. is deprecated",
+]

@@ -1,0 +1,123 @@
+# Minimal fixture environment for weave-eval validate-env tests. Not a real environment.
+schema_version: '1'
+id: example-env
+version: 0.1.0
+description: Minimal two-role example environment used by contract tests.
+frozen: false
+content_hash: null
+changelog:
+- version: 0.1.0
+  date: '2026-11-25'
+  summary: Initial example.
+repo:
+  path: repo
+  commit: null
+  lockfiles:
+  - package-lock.json
+tasks:
+  whole:
+    id: build-all
+    title: Implement both services
+    instructions:
+      baseline-a: tasks/whole.md
+  subtasks:
+  - id: producer
+    role: producer
+    title: Implement the producer
+    owns:
+    - producer/**
+    depends_on: []
+    instructions:
+      baseline-b: tasks/producer.md
+  - id: consumer
+    role: consumer
+    title: Implement the consumer
+    owns:
+    - consumer/**
+    depends_on:
+    - producer
+    instructions:
+      baseline-b: tasks/consumer.md
+  shared_contracts: tasks/contracts.md
+configurations:
+- id: baseline-a
+  description: Single agent, whole task.
+  agents: whole
+  toggles:
+    shared_context: false
+    detection: 'off'
+    interventions: 'off'
+    integration_validation: false
+- id: baseline-b
+  description: Independent parallel agents.
+  agents: subtasks
+  toggles:
+    shared_context: false
+    detection: 'off'
+    interventions: 'off'
+    integration_validation: false
+tools:
+  allowed:
+  - read
+  - write
+  - shell
+  shell: true
+  package_install: lockfile_only
+  network: provider_only
+  protected_paths:
+  - tests/**
+runtime:
+  compose: runtime/compose.yaml
+  services:
+  - name: producer
+    owner_role: producer
+    environment_owned: false
+  - name: fake-sink
+    owner_role: null
+    environment_owned: true
+  default_seeds:
+  - 1
+  - 2
+  - 3
+budgets:
+  per_agent:
+    tokens: 2000000
+    cost_usd: 10
+    wall_clock_s: 3600
+    tool_calls: 500
+  total:
+    tokens: 6000000
+    cost_usd: 30
+    wall_clock_s: 3600
+visible_tests:
+  command: npm test
+  paths:
+  - tests/**
+grader_only_paths:
+- hidden
+- reference
+- mutants
+grading:
+  grader_version: 0.1.0
+  entrypoint: hidden/grader
+  criteria:
+  - id: functional
+    weight: 0.5
+    description: Per-service behavior.
+  - id: integration
+    weight: 0.5
+    description: End-to-end flows.
+  hard_fail_rules:
+  - id: build-failure
+    description: Combined revision does not build.
+  success_threshold: 0.8
+  seeds:
+  - 1
+  - 2
+  - 3
+  traceability: hidden/traceability.yaml
+reset:
+  steps:
+  - Fresh clone of repo/ at the pinned commit
+  - docker compose down -v
+  smoke_test: docker compose up -d --wait

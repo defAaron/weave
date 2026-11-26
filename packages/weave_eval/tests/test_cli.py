@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from weave_eval.cli import NOT_IMPLEMENTED_EXIT, app
+
+from .conftest import FIXTURE_ENV
+
+runner = CliRunner()
+
+
+def test_validate_env_ok() -> None:
+    result = runner.invoke(app, ["validate-env", str(FIXTURE_ENV)])
+    assert result.exit_code == 0, result.output
+    assert "ok: example-env@0.1.0" in result.stdout
+
+
+def test_validate_env_json() -> None:
+    result = runner.invoke(app, ["validate-env", str(FIXTURE_ENV), "--json"])
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["valid"] is True
+    assert payload["id"] == "example-env"
+
+
+def test_validate_env_strict_fails_on_warnings() -> None:
+    # The fixture has no reference/ or mutants/ directories, which is a warning.
+    result = runner.invoke(app, ["validate-env", str(FIXTURE_ENV), "--strict"])
+    assert result.exit_code == 1
+
+
+def test_validate_env_invalid(env_dir: Path) -> None:
+    (env_dir / "manifest.yaml").write_text("id: [not, valid]\n")
+    result = runner.invoke(app, ["validate-env", str(env_dir)])
+    assert result.exit_code == 1
+
+
+def test_hash_env_prints_sha256() -> None:
+    result = runner.invoke(app, ["hash-env", str(FIXTURE_ENV)])
+    assert result.exit_code == 0
+    assert result.stdout.strip().startswith("sha256:")
+
+
+@pytest.mark.parametrize("command", ["run", "grade", "grader-qa", "report"])
+def test_unimplemented_commands_exit_2(command: str) -> None:
+    result = runner.invoke(app, [command])
+    assert result.exit_code == NOT_IMPLEMENTED_EXIT
