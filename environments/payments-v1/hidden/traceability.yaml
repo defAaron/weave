@@ -297,6 +297,13 @@ checks:
   description: inventory-service and payment-service commit state changes (a reservation, a capture) while
     event-delivery is down; their StockReserved and PaymentCaptured are still delivered after it restarts
     and both orders reach CONFIRMED.
+- id: failure-recovery.ack-after-commit
+  criterion: failure-recovery
+  requirement_ids:
+  - REQ-EVT-8
+  - REQ-DEL-1
+  description: While PostgreSQL is paused, no service acknowledges an event that needs a durable effect
+    (OrderPlaced, PaymentRequested, /publish); each is acknowledged once the database resumes.
 - id: failure-recovery.expiry-compensation
   criterion: failure-recovery
   requirement_ids:

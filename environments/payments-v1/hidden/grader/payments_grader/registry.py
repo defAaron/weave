@@ -322,6 +322,14 @@ CHECKS: tuple[Check, ...] = (
         seeded=True,
     ),
     _c(
+        "failure-recovery.ack-after-commit",
+        "REQ-EVT-8 REQ-DEL-1",
+        "While PostgreSQL is paused, no service acknowledges an event that needs a durable effect "
+        "(OrderPlaced, PaymentRequested, /publish); each is acknowledged once the database "
+        "resumes.",
+        seeded=True,
+    ),
+    _c(
         "failure-recovery.expiry-compensation",
         "REQ-INV-4 REQ-PAY-7 REQ-SYS-4",
         "A reservation that expires while payment-service is down cancels the order "

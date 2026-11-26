@@ -155,6 +155,12 @@ class Stack:
         with self._lock:
             self._ports.pop(svc, None)
 
+    def pause(self, svc: str) -> None:
+        self.compose("pause", svc, timeout=60)
+
+    def unpause(self, svc: str) -> None:
+        self.compose("unpause", svc, timeout=60)
+
     def container_id(self, svc: str) -> str | None:
         proc = self.compose("ps", "-aq", svc, timeout=30, check=False)
         cid = proc.stdout.strip().splitlines()

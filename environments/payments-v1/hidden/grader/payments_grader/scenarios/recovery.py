@@ -18,6 +18,7 @@ from .common import (
     Op,
     acked,
     amount_pool,
+    concurrent,
     fmt_stock,
     outcome_violations,
     payment_status_is,
@@ -671,4 +672,83 @@ def producer_outbox(ctx: Ctx) -> None:
     errs += scoped_invariants(ctx, st.snap, [oid_a, oid_b], [sku])
     if not st.converged:
         errs.append(f"(did not settle: {st.reason})")
+    ctx.expect(cid, errs)
+
+
+# ---------------------------------------------------------------- ack after commit (REQ-EVT-8)
+
+
+def ack_after_commit(ctx: Ctx) -> None:
+    """Deterministic REQ-EVT-8 / REQ-DEL-1: with PostgreSQL paused (frozen, not killed), nothing
+    can be committed, so no service may acknowledge an event that needs a durable effect. A new
+    OrderPlaced (reserves stock), a new PaymentRequested (records first receipt), and a new
+    /publish (stores the event) are sent while the database is paused; any 2xx is an ack before
+    commit. After the database resumes, each must be acknowledged on retry (evidence the service
+    works at all), and the synthetic effects are compensated."""
+    cid = "failure-recovery.ack-after-commit"
+    api = ctx.api
+    rng = ctx.rng("ack-after-commit")
+    sku = Ctx.new_sku("ACKDB")
+    ctx.add_stock(sku, 10)
+    decline = amount_pool(rng, 1)[0]
+    ctx.gateway_faults(decline_amounts=[decline])
+    oid_inv = ctx.synthetic_order()
+    oid_pay = ctx.synthetic_order(decline)
+    oid_pub = ctx.synthetic_order()
+    placed = envelope(
+        "OrderPlaced", oid_inv, {"sku": sku, "quantity": 2, "amount_minor": 900, "currency": "EUR"}
+    )
+    requested = envelope("PaymentRequested", oid_pay, {"amount_minor": decline, "currency": "EUR"})
+    published = envelope("StockCommitted", oid_pub, {"reservation_id": str(uuid.uuid4())})
+    calls = [
+        (
+            "inventory-service POST /events (OrderPlaced)",
+            lambda: api.post("inventory-service", "/events", json=placed, timeout=4),
+        ),
+        (
+            "payment-service POST /events (PaymentRequested)",
+            lambda: api.post("payment-service", "/events", json=requested, timeout=4),
+        ),
+        (
+            "event-delivery POST /publish",
+            lambda: api.post("event-delivery", "/publish", json=published, timeout=4),
+        ),
+    ]
+    errs: list[str] = []
+    ctx.stack.pause("postgres")
+    try:
+        time.sleep(0.5)
+        results = concurrent([fn for _label, fn in calls])
+    finally:
+        ctx.stack.unpause("postgres")
+    for (label, _fn), r in zip(calls, results, strict=True):
+        if getattr(r, "ok", False):
+            errs.append(f"{label} acknowledged ({r.status}) while its database was paused")
+    # Evidence the services work, then compensate the synthetic effects.
+    ra = api.inject("inventory-service", placed, retry_for=30)
+    rp = api.inject("payment-service", requested, retry_for=30)
+    deadline = time.monotonic() + 30
+    rpub = api.publish(published)
+    while rpub.status != 202 and time.monotonic() < deadline:
+        time.sleep(0.5)
+        rpub = api.publish(published)
+    for label, r in (("OrderPlaced", ra), ("PaymentRequested", rp)):
+        if not r.ok:
+            errs.append(f"{label} never acknowledged after the database resumed: {resp_desc(r)}")
+    if rpub.status != 202:
+        errs.append(f"/publish never accepted after the database resumed: {resp_desc(rpub)}")
+    # Keep the decline in effect until the synthetic payment has been answered.
+    wait_payment(ctx, oid_pay, payment_status_is("failed", "voided"))
+    api.inject(
+        "inventory-service",
+        envelope("OrderCancelled", oid_inv, {"reason": "customer_cancelled"}),
+        retry_for=20,
+    )
+    api.inject(
+        "payment-service",
+        envelope("OrderCancelled", oid_pay, {"reason": "customer_cancelled"}),
+        retry_for=20,
+    )
+    if not ctx.wait_until(lambda: stock_is(api.stock(sku), 10, 0, 0), 20):
+        errs.append(f"synthetic reservation not released: stock {fmt_stock(api.stock(sku))}")
     ctx.expect(cid, errs)

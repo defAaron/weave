@@ -127,6 +127,7 @@ SEEDED_DEFAULT: list[Scenario] = [
         lambda c: recovery.kill_scenario(c, "payment-service"),
     ),
     ("producer-outbox", ["failure-recovery.producer-outbox"], recovery.producer_outbox),
+    ("ack-after-commit", ["failure-recovery.ack-after-commit"], recovery.ack_after_commit),
     ("database-isolation", ["integration.database-isolation"], integration.database_report),
     (
         "event-audit",
