@@ -1,69 +1,161 @@
 # Roadmap
 
-Stages with execution tags. Tag meanings are defined in [WORKFLOW.md](WORKFLOW.md#2-execution-tags):
+Stages are grouped by priority (P0–P4) and carry execution tags. Tag meanings are defined in [WORKFLOW.md](WORKFLOW.md#2-execution-tags):
 
 - **`orchestration`**: heavy execution; split into delegated subagent tasks.
 - **`branch`**: parallelizable or experimental; run on isolated branches with gated merges.
 
-| # | Stage | Tags | Why tagged |
-|---|---|---|---|
-| 0 | Docs & foundation | none | Small, sequential, sets conventions |
-| 1 | Scaffolding | none | One coherent setup; parallel work would conflict on root config |
-| 2 | Collaboration | `orchestration` `branch` | Frontend and realtime backend are separable and large |
-| 3 | Agent integration | `orchestration` `branch` | Heavy systems work; per-provider adapter capability spikes |
-| 4 | Code intelligence | `orchestration` `branch` | Extraction, graph, incremental updates are separable with isolated tests |
-| 5 | AI coordination | `orchestration` `branch` | Deterministic checks vs LLM reasoning are parallel; prompt design needs spikes |
-| 6 | Intervention | `orchestration` | Cross-cutting; touches UI, server, and adapters sequentially, so parallel branches would collide |
-| 7 | Benchmarking | `orchestration` `branch` | Fixture repos and baseline runners are independent and heavy |
-| 8 | Vertical slice demo | `orchestration` | Integration and hardening across all components |
+**Ordering rationale.** Coordination claims cannot be tested without a reproducible environment, an execution harness, and a validated hidden grader, so those come first. The collaborative UI comes last, because it must consume real backend data. This reverses the earlier UI-first order (collaboration was Stage 2); the old stages are retained as P2 and P3 stages below.
+
+**Spending gate.** Any stage step that runs agents against paid APIs or provisions paid infrastructure needs explicit human approval of a budget before it runs. Steps that need approval are marked 💳.
+
+## Overview
+
+| # | Priority | Stage | Tags | Depends on |
+|---|---|---|---|---|
+| 0 | P0 | Docs & foundation | none | none |
+| 1 | P0 | Scaffolding & shared schemas | none | 0 |
+| 2 | P0 | Environment `payments-v1` + hidden grader | `orchestration` `branch` | 1 |
+| 3 | P0 | Execution harness | `orchestration` `branch` | 1 |
+| 4 | P1 | Grader validation | `orchestration` `branch` | 2 |
+| 5 | P1 | Experiment runner & baselines A/B/C | `orchestration` | 3, 4 |
+| 6 | P1 | Metrics & failure analysis | `orchestration` `branch` | 5 (schemas from 1) |
+| 7 | P2 | Code intelligence | `orchestration` `branch` | 1 (can start during P1) |
+| 8 | P2 | Coordination engine (headless) | `orchestration` `branch` | 3, 7 |
+| 9 | P2 | Coordinated experiments & ablations | `orchestration` | 5, 6, 8 |
+| 10 | P3 | Workspace: collaboration & live agents | `orchestration` `branch` | 3, 8 |
+| 11 | P3 | Workspace: evaluation interface | `orchestration` | 6, 10 |
+| 12 | P3 | Vertical slice demo | `orchestration` | 9, 11 |
+| 13 | P4 | More environments, providers, scale | `orchestration` `branch` | 9 |
+
+```mermaid
+flowchart LR
+    S0[0 Docs] --> S1[1 Scaffolding]
+    S1 --> S2[2 Environment + grader]
+    S1 --> S3[3 Harness]
+    S1 --> S7[7 Code intelligence]
+    S2 --> S4[4 Grader QA]
+    S3 --> S5[5 Baselines]
+    S4 --> S5
+    S5 --> S6[6 Metrics + failure analysis]
+    S3 --> S8[8 Coordination engine]
+    S7 --> S8
+    S5 --> S9[9 Coordinated experiments]
+    S6 --> S9
+    S8 --> S9
+    S3 --> S10[10 Workspace collab]
+    S8 --> S10
+    S6 --> S11[11 Eval interface]
+    S10 --> S11
+    S9 --> S12[12 Demo]
+    S11 --> S12
+    S9 --> S13[13 Expansion]
+```
+
+**Dependency adjustments to the requested P0–P4 order:**
+
+- Stage 7 (code intelligence) is P2 but depends only on Stage 1, so it may start in parallel with P1 if capacity allows. It must not delay P0/P1.
+- Grader validation (Stage 4, P1) is a **hard gate** before Baseline runs in Stage 5. Running baselines on an unvalidated grader would produce results that cannot be trusted.
+- The provider adapter spike (inside Stage 3) runs early in P0. Its findings decide whether mid-run interventions are possible, which shapes Stage 8.
 
 ---
 
-## Stage 0: Docs & foundation
+## P0: Reproducible environment, harness, hidden grader, reference implementation
+
+### Stage 0: Docs & foundation
 
 Tags: none
 
-- README, architecture, roadmap, workflow, evaluation docs.
-- Commit and tagging conventions.
+- README, idea, architecture, roadmap, workflow, evaluation docs.
+- Commit and tagging conventions; experiment lifecycle.
 
-**Exit:** docs committed on `main`.
+**Exit:** revised docs reviewed and committed on `main`.
 
-## Stage 1: Scaffolding
+### Stage 1: Scaffolding & shared schemas
 
 Tags: none
 
-- Monorepo layout: `apps/web` (Next.js), `services/api` (FastAPI), `packages/` for shared types.
-- Linting, formatting, type checking, test runners, CI skeleton.
-- Shared event and conflict-report schemas (the contract later stages build against).
+- Monorepo layout per [ARCHITECTURE.md](ARCHITECTURE.md#repository-layout-working-assumption): `apps/web`, `services/api`, `packages/contracts`, `packages/weave_core`, `packages/weave_eval`, `packages/weave_coord`, `environments/`.
+- Linting, formatting, type checking, test runners (pytest, vitest), CI skeleton.
+- JSON Schemas with generated Pydantic and TS types: environment manifest, trace event, conflict report, grade result, run manifest.
+- `weave-eval` CLI skeleton (`validate-env`, `run`, `grade`, `grader-qa`, `report`, all stubs).
 
-**Exit:** `web` and `api` start locally; CI runs lint, type check, and an empty test suite green.
+**Exit:** CI green on lint, type check, and schema round-trip tests; `weave-eval validate-env` validates an example manifest.
 
-## Stage 2: Collaboration
+### Stage 2: Environment `payments-v1` + hidden grader
+
+Tags: `orchestration` `branch`. Integration branch `stage/2-payments-env`. The shared contracts document (`environments/payments-v1/tasks/contracts.md`) is written and reviewed on the integration branch **before** work branches start.
+
+| Branch | Type | Scope |
+|---|---|---|
+| `env/runtime-fakes` | parallel_task | `runtime/`: compose, `fake-gateway` (charge ledger, timeout-after-charge), `chaos-transport` (seeded drop, dup, reorder, delay), process-kill hook |
+| `env/initial-repo` | parallel_task | `repo/`: legacy `order-service`, service skeletons, visible tests, agent instructions per role and per configuration |
+| `env/reference-impl` | parallel_task | `reference/`: full reference implementation of all three services |
+| `env/hidden-grader` | parallel_task | `hidden/`: scenario families, property tests, invariant checks, rubric and hard-fail scoring, grade-result output |
+| `env/traceability` | isolated_test | Table mapping each hidden check to a requirement; script failing on untraced checks |
+
+Owned paths do not overlap. The grader depends only on the contracts and the runtime fakes' observation APIs.
+
+**Exit:** environment materializes and resets from its manifest with matching hashes; the reference implementation scores 1.0 with no flags; every hidden check is traced to a requirement; grading runs end to end via `weave-eval grade` without any agent.
+
+### Stage 3: Execution harness
+
+Tags: `orchestration` `branch`. Integration branch `stage/3-harness`.
+
+| Branch | Type | Scope |
+|---|---|---|
+| `harness/adapter-spike-<provider>` | spike | Verify headless run, structured event stream, tool-call visibility, usage reporting, resume and mid-run injection, budget controls. Output: a verified capability matrix. Small 💳 |
+| `harness/worktrees` | parallel_task | Materialize environment repo at pinned commit; per-agent worktrees; snapshots; cleanup |
+| `harness/sandbox` | parallel_task | Docker runner: resource limits, egress allowlist proxy, mounts that exclude hidden paths, audit log |
+| `harness/trace` | parallel_task | Trace schema writer and provider-event normalizer; `unavailable` marking |
+| `harness/budget-runstore` | parallel_task | Budget enforcement and termination reasons; immutable run directory layout |
+| `harness/isolation-tests` | isolated_test | Tests that an agent container cannot read hidden paths, reach the internet, or see other worktrees |
+
+**Exit:** two instances of one provider run in separate sandboxed worktrees on `payments-v1`; traces are normalized into the run directory; isolation tests pass; capability matrix documented from verified behavior.
+
+## P1: Grader validation, baselines, traces, failure analysis
+
+### Stage 4: Grader validation
 
 Tags: `orchestration` `branch`
 
 | Branch | Type | Scope |
 |---|---|---|
-| `collab/monaco-diff` | parallel_task | `apps/web` code and diff viewer |
-| `collab/ws-transport` | parallel_task | `services/api` WebSocket sessions, reconnection |
-| `collab/yjs-presence` | parallel_task | Yjs docs for presence, cursors, annotations |
+| `qa/alternatives` | parallel_task | At least 2 alternative valid implementations |
+| `qa/incorrect` | parallel_task | One deliberately incorrect implementation per designed hazard |
+| `qa/mutants` | parallel_task | Mutation operators over the reference; mutation score |
+| `qa/adversarial` | parallel_task | Hardcoded solutions, test tampering, gateway stubbing, hidden-path reads |
+| `qa/flakiness` | isolated_test | K repeated gradings per artifact; flake detection |
 
-**Exit:** two browsers see shared presence and annotations on the same diff; reconnect restores state.
+**Exit:** the QA corpus in [EVALUATION.md §6](EVALUATION.md#6-grader-quality-assurance) behaves as expected; zero flakes on reference artifacts over K repeats; surviving mutants reviewed and either killed or justified; grader version frozen.
 
-## Stage 3: Agent integration
+### Stage 5: Experiment runner & baselines A/B/C
+
+Tags: `orchestration` (sequential: runner, then pilot, then runs)
+
+1. Experiment runner: configuration matrix → runs; seeds; approval policy; shared-context decision log for Baseline C.
+2. Pilot runs for calibration and variance estimation. 💳
+3. Freeze the environment version; write the hypotheses and analysis plan.
+4. Baseline A, B, and C runs at the agreed repeat count. 💳
+
+**Exit:** reproducible baseline runs with all artifacts stored; re-grading stored artifacts reproduces the grade results.
+
+### Stage 6: Metrics & failure analysis
 
 Tags: `orchestration` `branch`
 
 | Branch | Type | Scope |
 |---|---|---|
-| `agents/worktree-lifecycle` | parallel_task | Create, list, clean up worktrees |
-| `agents/subprocess-runner` | parallel_task | Launch and supervise agent processes in Docker |
-| `agents/file-watch-stream` | parallel_task | Debounced diffs streamed as events |
-| `agents/adapter-spike-<provider>` | spike | Verify what each CLI exposes: streaming, tool events, resume, redirection |
+| `analysis/metrics` | parallel_task | Metric computation and bootstrap CIs per [EVALUATION.md §9](EVALUATION.md#9-metrics) |
+| `analysis/labeling` | parallel_task | Failure labeling CLI, earliest-event linking, confirmed vs plausible |
+| `analysis/counterfactual` | parallel_task | Apply a minimal patch to a stored artifact and re-grade |
+| `analysis/report` | parallel_task | `weave-eval report`: tables and plain HTML or Markdown output |
 
-**Exit:** two agent sessions run in separate worktrees and their file changes stream live to the UI. Adapter capabilities are documented from verified behavior.
+**Exit:** baseline report generated from stored runs only, including failure labels and reliability metrics.
 
-## Stage 4: Code intelligence
+## P2: Intelligent coordination and controlled coordination experiments
+
+### Stage 7: Code intelligence
 
 Tags: `orchestration` `branch`
 
@@ -76,50 +168,75 @@ Tags: `orchestration` `branch`
 
 **Exit:** a diff in one worktree updates the graph within a latency budget; extraction tests pass.
 
-## Stage 5: AI coordination
+### Stage 8: Coordination engine (headless)
 
 Tags: `orchestration` `branch`
 
 | Branch | Type | Scope |
 |---|---|---|
-| `coord/deterministic-checks` | parallel_task | Type, interface, schema candidate detection |
+| `coord/change-capture` | parallel_task | Debounced diffs from harness snapshots |
+| `coord/deterministic-checks` | parallel_task | Compiler checks, contract and schema validation, candidate filtering |
 | `coord/llm-reasoning` | parallel_task | Bounded context selection, structured report output |
-| `coord/prompt-spike` | spike | Compare prompt/context strategies on labeled fixtures |
+| `coord/prompt-spike` | spike | Compare prompt and context strategies on the **development split** only |
 | `coord/revision-invalidation` | parallel_task | Tie reports to revisions; drop stale reports |
+| `coord/interventions` | parallel_task | Scripted approval policy; delivery via verified adapter capabilities, with stop-and-resume fallback |
+| `coord/integration-validation` | parallel_task | Combined revision + visible tests only |
+| `coord/hidden-isolation-test` | isolated_test | Proves the engine cannot load the hidden view |
 
-**Exit:** the UUID-vs-integer fixture yields one evidence-backed report; clean negatives yield none.
+**Exit:** on `payments-v1`, seeded hazards yield evidence-backed reports; the negative-control variant yields none or few (rate reported); the isolation test passes.
 
-## Stage 6: Intervention
+### Stage 9: Coordinated experiments & ablations
 
 Tags: `orchestration`
 
-Sequential subtasks delegated to subagents:
+1. Coordinated configuration runs. 💳
+2. Ablations per [EVALUATION.md §8](EVALUATION.md#8-ablation-studies), in the stated priority order. 💳
+3. Negative-control runs. 💳
+4. Comparative report, including overhead and negative results.
 
-1. Approval UI (approve / dismiss / discuss) and decision history.
-2. Instruction delivery through verified adapters, with a manual-resume fallback.
-3. Integration worktree construction and combined validation (type check + tests).
+**Exit:** comparison of A, B, C, Coordinated, and ablations with CIs and failure analysis, generated from stored runs.
 
-**Exit:** an approved correction reaches the agent, the updated change is re-analyzed, and combined validation runs.
+## P3: Workspace and evaluation interface
 
-## Stage 7: Benchmarking
+### Stage 10: Workspace: collaboration & live agents
 
 Tags: `orchestration` `branch`
 
 | Branch | Type | Scope |
 |---|---|---|
-| `bench/fixture-repos` | parallel_task | Task repos with known conflicts, clean negatives, hidden tests |
-| `bench/runner` | parallel_task | Baseline A, Baseline B, Weave configurations |
-| `bench/metrics` | parallel_task | Metric collection and reporting |
-| `bench/ablation` | spike | Deterministic-only vs deterministic + LLM |
+| `collab/monaco-diff` | parallel_task | `apps/web` code and diff viewer |
+| `collab/ws-transport` | parallel_task | `services/api` WebSocket sessions, reconnection, harness event fan-out |
+| `collab/yjs-presence` | parallel_task | Yjs docs for presence, cursors, annotations |
+| `collab/approval-ui` | parallel_task | Human approval of interventions (approve, dismiss, discuss) and decision history |
 
-**Exit:** reproducible runs across configurations with variance reported. See [EVALUATION.md](EVALUATION.md).
+**Exit:** two browsers see shared presence and annotations on live agent diffs; a human-approved intervention reaches an agent.
 
-## Stage 8: Vertical slice demo
+### Stage 11: Workspace: evaluation interface
+
+Tags: `orchestration`
+
+Environment library, experiment configuration, live run view, comparative results, failure exploration, grader inspection, all reading the run store and API. No mock data.
+
+**Exit:** every view renders from real run directories produced in P1 and P2.
+
+### Stage 12: Vertical slice demo
 
 Tags: `orchestration`
 
 - Run the same tasks with independent and coordinated agents.
-- Show the incompatibility, the live alert, evidence, approved intervention, and final validation.
+- Show the incompatibility, the live alert, evidence, approved intervention, and final hidden-grader result.
 - Keep the demo fixture separate from experimental claims.
 
 **Exit:** the demo runs end to end from a clean checkout.
+
+## P4: Expansion
+
+### Stage 13: More environments, providers, scale
+
+Tags: `orchestration` `branch`
+
+- Second environment (candidate: legacy refactor and migration).
+- Additional provider adapters, each with a verified capability matrix (RQ7).
+- Parallel run scheduling, run-store indexing in PostgreSQL, cost controls.
+
+**Exit:** defined per sub-item when scheduled.
