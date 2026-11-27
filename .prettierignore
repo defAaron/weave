@@ -11,3 +11,5 @@ packages/contracts/src/
 packages/contracts/examples/
 **/*.py
 **/tests/fixtures/
+# Raw measured reports are kept verbatim.
+docs/qa/*.json
