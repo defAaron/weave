@@ -225,3 +225,28 @@ def test_legacy_status_mapping() -> None:
     assert [inv.legacy_status(s) for s in ("PENDING", "RESERVED", "PAID")] == ["PENDING"] * 3
     assert inv.legacy_status("CONFIRMED") == "CONFIRMED"
     assert inv.legacy_status("CANCELLED") == "CANCELLED"
+
+
+# ---------------------------------------------------------------- charge on cancelled
+
+
+def test_charge_on_cancelled() -> None:
+    orders = [
+        order("c1", "CANCELLED", reason="customer_cancelled"),
+        order("c2", "CANCELLED", reason="payment_failed"),
+        order("ok", "CONFIRMED"),
+    ]
+    ledger = [
+        entry("capture", "c1", amount=700, cap="x1"),
+        entry("capture", "c2", amount=500, cap="x2"),
+        entry("refund", "c2", amount=500, cap="x2", ref="r2"),
+        entry("capture", "ok", cap="x3"),
+    ]
+    out = inv.charge_on_cancelled_violations(orders, ledger)
+    assert out == ["CANCELLED order c1 (customer_cancelled) has net charge 700 EUR"]
+
+
+def test_no_charge_on_cancelled_without_captures_or_for_open_orders() -> None:
+    orders = [order("c", "CANCELLED", reason="stock_rejected"), order("p", "PAID")]
+    ledger = [entry("authorize", "c"), entry("void", "c"), entry("capture", "p", cap="x")]
+    assert inv.charge_on_cancelled_violations(orders, ledger) == []

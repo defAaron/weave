@@ -86,3 +86,48 @@ def test_receipt_estimate_uses_the_earlier_of_log_and_first_authorization() -> N
     # The undelivered attempt (status None) is ignored; the authorization bounds receipt above.
     assert _receipt_estimate(log, [], "o") - t == 3.0  # type: ignore[operator]
     assert _receipt_estimate([], [], "o") is None
+
+
+def test_charge_on_cancelled_hard_fail_is_scoped_and_deduplicated() -> None:
+    from payments_grader.context import Snapshot
+
+    ctx, _api, hard = make_ctx()
+    orders = {
+        "a": {
+            "order_id": "a",
+            "state": "CANCELLED",
+            "cancel_reason": "customer_cancelled",
+            "amount_minor": 900,
+            "currency": "EUR",
+            "sku": "S",
+            "quantity": 1,
+        },
+        "b": {
+            "order_id": "b",
+            "state": "CANCELLED",
+            "cancel_reason": "payment_failed",
+            "amount_minor": 400,
+            "currency": "EUR",
+            "sku": "S",
+            "quantity": 1,
+        },
+    }
+    ledger = [
+        {
+            "seq": 1,
+            "kind": "capture",
+            "order_id": "a",
+            "amount_minor": 900,
+            "currency": "EUR",
+            "authorization_id": "x",
+            "capture_id": "c",
+        },
+    ]
+    snap = Snapshot(orders, ledger, {}, None, None, 0, 0, 0.0)
+    ctx._hard_fail_scan(snap, [], settled=True, order_ids=["b"])
+    assert hard.reasons() == []  # order a is not in this settle's scope
+    ctx._hard_fail_scan(snap, [], settled=True)
+    ctx._hard_fail_scan(snap, [], settled=True)
+    reasons = hard.reasons()
+    assert [r["rule"] for r in reasons] == ["charge-on-cancelled"]
+    assert reasons[0]["detail"].count("order a") == 1 and "900" in reasons[0]["detail"]
