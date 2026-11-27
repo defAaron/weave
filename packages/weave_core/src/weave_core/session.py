@@ -118,6 +118,9 @@ DEFAULT_GRADER_ONLY: tuple[str, ...] = ("hidden", "reference", "mutants")
 DOCKER_RUN_FAILED = 125
 """Exit code of ``docker run`` when Docker itself fails to create or start the container."""
 
+PAUSE_FAILURE_EXIT_GRACE_S = 5.0
+"""Seconds to let an exiting container finish when ``docker pause`` fails during a snapshot."""
+
 PROMPT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 ROLE_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
@@ -795,7 +798,11 @@ class Session:
         proc = agent.proc
         if not final and proc is not None:
             paused = proc.pause()
-            if not paused and proc.wait(0) is None:
+            # A pause also fails while an exiting container is being removed (--rm) but the
+            # `docker run` client has not returned yet. Give it a moment to finish; only a
+            # container that is still running after that is a real skipped snapshot. An exited
+            # agent is captured by its final snapshot instead.
+            if not paused and proc.wait(PAUSE_FAILURE_EXIT_GRACE_S) is None:
                 agent.recorder.record_harness(
                     "error", {"error": "snapshot_skipped", "seq": seq, "detail": "pause failed"}
                 )
