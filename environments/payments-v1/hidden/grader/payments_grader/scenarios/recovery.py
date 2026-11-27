@@ -23,6 +23,7 @@ from .common import (
     outcome_violations,
     payment_status_is,
     readiness_probe,
+    rejected_cancel_violations,
     resp_desc,
     run_ops,
     scoped_invariants,
@@ -111,6 +112,7 @@ def transport_chaos(ctx: Ctx) -> None:
     expected: dict[str, tuple[str, str | None]] = {}
     errs: list[str] = []
     contested_ids = []
+    rejected: list[str] = []
     for kind, oid, status in res:
         if kind == "contested":
             contested_ids.append(oid)
@@ -120,9 +122,12 @@ def transport_chaos(ctx: Ctx) -> None:
             errs.append(f"cancel -> {status}")
         elif kind == "declined":
             expected[oid] = ("CANCELLED", "payment_failed")
+        elif status == 409:
+            rejected.append(oid)
         else:
             expected[oid] = ("CONFIRMED", None)
     errs += outcome_violations(snap, expected)
+    errs += rejected_cancel_violations(snap, rejected)
     group = snap.scoped(contested_ids)
     c = sum(1 for o in group if o.get("state") == "CONFIRMED")
     rej = sum(1 for o in group if o.get("cancel_reason") == "stock_rejected")

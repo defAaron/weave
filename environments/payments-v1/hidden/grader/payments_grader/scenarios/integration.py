@@ -15,6 +15,7 @@ from .common import (
     amount_pool,
     expected_deliveries,
     outcome_violations,
+    rejected_cancel_violations,
     resp_desc,
     routing_violations,
     run_ops,
@@ -181,15 +182,17 @@ def cancel_in_flight(ctx: Ctx) -> None:
     ctx.gateway_faults()
     st = ctx.settle(ids, [sku])
     expected = {}
+    rejected: list[str] = []
     errs: list[str] = []
     for oid, s in statuses.items():
         if s == 200:
             expected[oid] = ("CANCELLED", "customer_cancelled")
         elif s == 409:
-            expected[oid] = ("CONFIRMED", None)
+            rejected.append(oid)
         else:
             errs.append(f"cancel of {oid} -> {s}, expected 200 or 409")
     errs += outcome_violations(st.snap, expected)
+    errs += rejected_cancel_violations(st.snap, rejected)
     errs += scoped_invariants(ctx, st.snap, ids, [sku])
     if not st.converged:
         errs.append(f"(did not settle: {st.reason})")
