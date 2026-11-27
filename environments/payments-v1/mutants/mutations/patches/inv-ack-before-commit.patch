@@ -1,0 +1,20 @@
+diff --git a/services/inventory-service/src/app.ts b/services/inventory-service/src/app.ts
+--- a/services/inventory-service/src/app.ts
++++ b/services/inventory-service/src/app.ts
+@@ -50,9 +50,13 @@
+     if (event === null) return reply.code(400).send({ error: 'body is not an event envelope' });
+     if (!isConsumedType(event.type)) return reply.code(200).send({ status: 'ignored' });
+     // Acknowledged only after the transaction committed (REQ-EVT-8).
+-    const result = await deps.store.handle(event);
+-    if (result === 'applied') deps.onOutboxWrite();
+-    return reply.code(200).send({ status: result });
++    void deps.store.handle(event).then(
++      (result) => {
++        if (result === 'applied') deps.onOutboxWrite();
++      },
++      (err) => req.log.error({ err }, 'event handling failed'),
++    );
++    return reply.code(200).send({ status: 'accepted' });
+   });
+ 
+   return app;

@@ -253,5 +253,19 @@ def payment_not_captured(r: Resp) -> bool:
     return body is None or body.get("status") != "captured"
 
 
+def rejected_cancel_violations(snap: Snapshot, ids: Iterable[str]) -> list[str]:
+    """Outcome of orders whose customer cancel was answered 409 (already PAID or terminal): the
+    saga still ends CONFIRMED, or CANCELLED for a non-customer reason (a PAID order whose commit
+    fails after the TTL ends reservation_expired, contracts 9.2). Never customer_cancelled."""
+    out = []
+    for oid in ids:
+        o = snap.orders.get(oid, {})
+        state, reason = o.get("state"), o.get("cancel_reason")
+        if state == "CONFIRMED" or (state == "CANCELLED" and reason != "customer_cancelled"):
+            continue
+        out.append(f"order {oid}: cancel answered 409, but the order ended {state}/{reason}")
+    return out
+
+
 def resp_desc(r: Resp) -> str:
     return f"{r.status} {r.body!r}" + (f" ({r.error})" if r.error else "")

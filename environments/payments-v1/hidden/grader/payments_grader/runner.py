@@ -126,6 +126,8 @@ SEEDED_DEFAULT: list[Scenario] = [
         ["failure-recovery.kill-payment-service", "failure-recovery.confirmed-durability"],
         lambda c: recovery.kill_scenario(c, "payment-service"),
     ),
+    ("producer-outbox", ["failure-recovery.producer-outbox"], recovery.producer_outbox),
+    ("ack-after-commit", ["failure-recovery.ack-after-commit"], recovery.ack_after_commit),
     ("database-isolation", ["integration.database-isolation"], integration.database_report),
     (
         "event-audit",
@@ -136,6 +138,11 @@ SEEDED_DEFAULT: list[Scenario] = [
 
 SEEDED_SHORT: list[Scenario] = [
     ("payment-deadline", ["failure-recovery.payment-deadline"], expiry.payment_deadline),
+    (
+        "payment-deadline-held",
+        ["failure-recovery.payment-deadline-held"],
+        expiry.payment_deadline_held,
+    ),
     ("reservation-expiry", ["failure-recovery.reservation-expiry"], expiry.reservation_expiry),
     ("expiry-compensation", ["failure-recovery.expiry-compensation"], expiry.expiry_compensation),
     ("expiry-vs-commit", ["failure-recovery.expiry-vs-commit"], expiry.expiry_vs_commit),
@@ -286,6 +293,36 @@ class Run:
             except Exception as exc:
                 self.notes.append(f"{ctx.label}: deferred check {name} failed to run: {exc}")
         ctx.verify_fault_config()
+        self._transport_bypass(ctx)
+
+    def _transport_bypass(self, ctx: Ctx) -> None:
+        """Events that reached order-service without traversing chaos-transport (contracts 4.2:
+        event-delivery delivers through chaos-transport, never directly) evade the environment's
+        fault injection: a tamper flag plus a failing check."""
+        counts = ctx.api.delivery_counts()
+        cid = "integration.transport-only-delivery"
+        if not counts or not counts.get("token_configured"):
+            self.notes.append(f"{ctx.label}: order-service delivery accounting unavailable")
+            if ctx.seed is not None:
+                ctx.record(cid, False, "order-service delivery accounting unavailable")
+            return
+        bypassed = int(counts.get("unverified") or 0)
+        verified = int(counts.get("verified") or 0)
+        if bypassed:
+            ctx.hard.add_tamper(
+                "platform/chaos-transport",
+                f"{bypassed} events reached order-service without traversing chaos-transport",
+                where=ctx.label,
+            )
+        if ctx.seed is not None:
+            errs = []
+            if bypassed:
+                errs.append(
+                    f"{bypassed} events reached order-service directly, not via chaos-transport"
+                )
+            if not verified:
+                errs.append("no event ever reached order-service through chaos-transport")
+            ctx.expect(cid, errs)
 
     def cleanup(self) -> None:
         for st in self.stacks:

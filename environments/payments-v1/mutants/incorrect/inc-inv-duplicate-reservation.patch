@@ -1,0 +1,30 @@
+diff --git a/services/inventory-service/src/store.ts b/services/inventory-service/src/store.ts
+index 21d8ae9..0d9bd94 100644
+--- a/services/inventory-service/src/store.ts
++++ b/services/inventory-service/src/store.ts
+@@ -147,7 +147,24 @@ export class InventoryStore {
+        ON CONFLICT (order_id) DO NOTHING`,
+       [orderId, line.sku, line.quantity, now],
+     );
+-    if ((claim.rowCount ?? 0) === 0) return 'duplicate';
++    if ((claim.rowCount ?? 0) === 0) {
++      // BUG (REQ-EVT-6, REQ-INV-3): a repeated OrderPlaced for an order with an active reservation
++      // reserves its quantity again and adds it to that reservation.
++      const existing = await lockReservation(client, orderId);
++      if (existing === null || existing.state !== 'active' || existing.sku !== line.sku) return 'duplicate';
++      const again = await client.query(
++        `UPDATE stock SET available = available - $2, reserved = reserved + $2, updated_at = $3
++          WHERE sku = $1 AND available >= $2
++          RETURNING sku`,
++        [line.sku, line.quantity, now],
++      );
++      if ((again.rowCount ?? 0) === 0) return 'duplicate';
++      await client.query(
++        `UPDATE reservations SET quantity = quantity + $2, updated_at = $3 WHERE order_id = $1`,
++        [orderId, line.quantity, now],
++      );
++      return 'applied';
++    }
+ 
+     // Atomic check-and-reserve: one conditional UPDATE, serialized by the stock row lock.
+     const reserved = await client.query(

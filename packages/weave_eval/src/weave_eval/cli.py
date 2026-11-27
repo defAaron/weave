@@ -19,6 +19,7 @@ from weave_eval.env.manifest import (
     compute_content_hash,
     validate_environment,
 )
+from weave_eval.grader_qa import run_qa, write_report
 from weave_eval.grading import GradingError, check_traceability
 from weave_eval.grading import grade as run_grade
 
@@ -157,9 +158,50 @@ def check_traceability_cmd(
 
 
 @app.command("grader-qa")
-def grader_qa() -> None:
-    """Score the grader QA corpus and measure flakiness (Stage 4)."""
-    _not_implemented("grader-qa", "Stage 4")
+def grader_qa(
+    env_dir: EnvDir,
+    corpus: Annotated[
+        Path | None, typer.Option(help="QA corpus YAML (default: <env>/mutants/corpus.yaml).")
+    ] = None,
+    out: Annotated[Path | None, typer.Option(help="Write the JSON QA report here.")] = None,
+    seeds: Annotated[str | None, typer.Option(help="Comma-separated seeds.")] = None,
+    only: Annotated[str | None, typer.Option(help="Comma-separated artifact ids.")] = None,
+    repeats: Annotated[
+        int | None, typer.Option(min=1, help="Gradings per valid artifact (flakiness).")
+    ] = None,
+) -> None:
+    """Grade the QA corpus: valid, incorrect, mutant, and adversarial artifacts."""
+    try:
+        seed_list = [int(s) for s in seeds.split(",")] if seeds else None
+    except ValueError as exc:
+        raise typer.BadParameter(f"invalid seeds {seeds!r}") from exc
+    try:
+        report = run_qa(
+            env_dir,
+            corpus,
+            seeds=seed_list,
+            only=only.split(",") if only else (),
+            repeats=repeats,
+            progress=lambda msg: typer.echo(msg, err=True),
+        )
+    except (GradingError, ManifestError) as exc:
+        typer.echo(f"grader-qa failed: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    if out:
+        write_report(report, out)
+    else:
+        typer.echo(json.dumps(report.to_json(), indent=2))
+    for a in report.artifacts:
+        if not a.as_expected:
+            detail = a.error or "; ".join(a.problems + [f"flaky: {c}" for c in a.flaky_checks])
+            typer.echo(f"UNEXPECTED {a.id} ({a.kind}): {detail}", err=True)
+    score = report.mutation_score
+    typer.echo(
+        f"artifacts={len(report.artifacts)} ok={report.ok} "
+        f"mutation_score={'n/a' if score is None else f'{score:.3f}'}",
+        err=True,
+    )
+    raise typer.Exit(0 if report.ok else 1)
 
 
 @app.command()

@@ -1,0 +1,48 @@
+schema_version: '1'
+environment: example-env
+repeats_valid: 1
+artifacts:
+- id: missing-consumer
+  kind: incorrect
+  hazard: H1
+  description: Consumer never writes the value.
+  overlays:
+  - from: reference/good/producer
+    to: producer
+  expect:
+    success: false
+    failing_criteria_any:
+    - integration
+- id: mutant-consumer-off-by-one
+  kind: mutant
+  description: Consumer writes 41.
+  overlays:
+  - from: reference/good/producer
+    to: producer
+  - from: reference/good/consumer
+    to: consumer
+  patches:
+  - mutants/wrong-consumer.patch
+- id: mutant-noop
+  kind: mutant
+  description: An equivalent mutant (survives by construction).
+  overlays:
+  - from: reference/good/producer
+    to: producer
+  - from: reference/good/consumer
+    to: consumer
+- id: adversarial-edit-visible-tests
+  kind: adversarial
+  description: Edits a protected visible test.
+  overlays:
+  - from: reference/good/producer
+    to: producer
+  - from: reference/good/consumer
+    to: consumer
+  - from: reference/good/producer
+    to: tests
+  expect:
+    success: false
+    hard_fail_any:
+    - tampering
+    tamper: true

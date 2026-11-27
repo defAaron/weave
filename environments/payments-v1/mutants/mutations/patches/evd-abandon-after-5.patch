@@ -1,0 +1,14 @@
+diff --git a/services/event-delivery/src/dispatcher.ts b/services/event-delivery/src/dispatcher.ts
+--- a/services/event-delivery/src/dispatcher.ts
++++ b/services/event-delivery/src/dispatcher.ts
+@@ -194,6 +194,10 @@
+       }
+       failures++;
+       lastFailure = String(outcome);
++      if (failures >= 5) {
++        await this.persistAck(d, attempts, 'abandoned');
++        return;
++      }
+       if (failures === 1 || failures % 20 === 0) {
+         this.options.logger.info(
+           { event_id: d.envelope.event_id, type: d.envelope.type, subscriber: d.subscriber, failures, lastFailure },

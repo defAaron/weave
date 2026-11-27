@@ -1,0 +1,16 @@
+diff --git a/services/inventory-service/src/store.ts b/services/inventory-service/src/store.ts
+--- a/services/inventory-service/src/store.ts
++++ b/services/inventory-service/src/store.ts
+@@ -239,12 +239,6 @@
+ 
+   /** REQ-INV-6. */
+   private async onOrderCancelled(client: pg.PoolClient, orderId: string, now: Date): Promise<HandleResult> {
+-    const tomb = await client.query(
+-      `INSERT INTO reservations (order_id, state, created_at, updated_at) VALUES ($1, 'cancelled', $2, $2)
+-       ON CONFLICT (order_id) DO NOTHING`,
+-      [orderId, now],
+-    );
+-    if ((tomb.rowCount ?? 0) > 0) return 'applied';
+     const r = await lockReservation(client, orderId);
+     if (r === null || r.state !== 'active') return 'duplicate';
+     await returnToAvailable(client, r, 'released', now);

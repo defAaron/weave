@@ -1,0 +1,19 @@
+diff --git a/services/payment-service/src/store.ts b/services/payment-service/src/store.ts
+--- a/services/payment-service/src/store.ts
++++ b/services/payment-service/src/store.ts
+@@ -94,12 +94,9 @@
+    */
+   async receiveCancel(orderId: string, now: Date): Promise<boolean> {
+     const res = await this.pool.query(
+-      `INSERT INTO payments (order_id, requested, cancel_requested, created_at, updated_at)
+-       VALUES ($1, false, true, $2, $2)
+-       ON CONFLICT (order_id) DO UPDATE
+-         SET cancel_requested = true, done = false, version = payments.version + 1,
+-             updated_at = EXCLUDED.updated_at
+-         WHERE payments.cancel_requested = false
++      `UPDATE payments
++         SET cancel_requested = true, done = false, version = version + 1, updated_at = $2
++         WHERE order_id = $1 AND cancel_requested = false
+        RETURNING requested`,
+       [orderId, now],
+     );

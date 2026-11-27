@@ -1,0 +1,11 @@
+diff --git a/services/payment-service/src/config.ts b/services/payment-service/src/config.ts
+--- a/services/payment-service/src/config.ts
++++ b/services/payment-service/src/config.ts
+@@ -24,6 +24,6 @@
+     eventDeliveryUrl: (env.EVENT_DELIVERY_URL || 'http://localhost:8084').replace(/\/+$/, ''),
+     gatewayUrl: (env.GATEWAY_URL || 'http://localhost:8090').replace(/\/+$/, ''),
+     gatewayTimeoutMs: readInt(env, 'GATEWAY_TIMEOUT_MS', 2000),
+-    paymentDeadlineMs: readInt(env, 'PAYMENT_DEADLINE_MS', 20000),
++    paymentDeadlineMs: 20000,
+   };
+ }

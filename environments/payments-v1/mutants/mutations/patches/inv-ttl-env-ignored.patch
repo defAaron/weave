@@ -1,0 +1,11 @@
+diff --git a/services/inventory-service/src/config.ts b/services/inventory-service/src/config.ts
+--- a/services/inventory-service/src/config.ts
++++ b/services/inventory-service/src/config.ts
+@@ -20,6 +20,6 @@
+     port: readInt(env, 'PORT', 8083),
+     databaseUrl: env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/inventory',
+     eventDeliveryUrl: (env.EVENT_DELIVERY_URL || 'http://localhost:8084').replace(/\/+$/, ''),
+-    reservationTtlMs: readInt(env, 'RESERVATION_TTL_MS', 30000),
++    reservationTtlMs: 30000,
+   };
+ }

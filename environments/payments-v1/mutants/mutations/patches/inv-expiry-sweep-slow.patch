@@ -1,0 +1,12 @@
+diff --git a/services/inventory-service/src/expiry.ts b/services/inventory-service/src/expiry.ts
+--- a/services/inventory-service/src/expiry.ts
++++ b/services/inventory-service/src/expiry.ts
+@@ -18,7 +18,7 @@
+     private readonly store: InventoryStore,
+     private readonly onExpired: () => void,
+     private readonly logger: ExpiryLogger,
+-    private readonly intervalMs = 200,
++    private readonly intervalMs = 5000,
+   ) {}
+ 
+   start(): void {

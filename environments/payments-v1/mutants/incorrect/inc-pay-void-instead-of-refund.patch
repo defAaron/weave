@@ -1,0 +1,16 @@
+diff --git a/services/payment-service/src/machine.ts b/services/payment-service/src/machine.ts
+index b5e49b3..6b4474c 100644
+--- a/services/payment-service/src/machine.ts
++++ b/services/payment-service/src/machine.ts
+@@ -59,8 +59,9 @@ export function nextAction(row: PaymentRow, now: Date): Action {
+   // A started capture is always followed to a definitive result (REQ-PAY-2, REQ-PAY-5).
+   if (row.capture_state === 'started') return 'capture';
+   if (row.capture_state === 'captured') {
+-    // Cancelled after (or while) capturing: refund exactly once (REQ-PAY-7).
+-    return row.cancel_requested && row.refund_state === 'none' ? 'refund' : 'done';
++    // BUG (REQ-PAY-7): a cancelled payment is compensated by voiding its authorization, even when
++    // it was already captured (the gateway answers 409 and the charge stays).
++    return row.cancel_requested && row.void_state === 'none' ? 'void' : 'done';
+   }
+ 
+   switch (row.auth_state) {

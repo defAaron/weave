@@ -1,0 +1,12 @@
+diff --git a/services/event-delivery/src/envelope.ts b/services/event-delivery/src/envelope.ts
+--- a/services/event-delivery/src/envelope.ts
++++ b/services/event-delivery/src/envelope.ts
+@@ -15,7 +15,7 @@
+   StockCommitRequested: ['inventory-service'],
+   StockCommitted: ['order-service'],
+   StockCommitFailed: ['order-service'],
+-  OrderConfirmed: [],
++  OrderConfirmed: ['inventory-service'],
+   OrderCancelled: ['inventory-service', 'payment-service'],
+ });
+ 

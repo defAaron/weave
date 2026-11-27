@@ -1,0 +1,12 @@
+diff --git a/services/payment-service/src/worker.ts b/services/payment-service/src/worker.ts
+--- a/services/payment-service/src/worker.ts
++++ b/services/payment-service/src/worker.ts
+@@ -145,7 +145,7 @@
+           await this.store.markAuthAttempted(id, now);
+           return 'progress';
+         }
+-        const r = await this.gateway.authorize(id, idempotencyKey(id, 'authorize'), row.amount_minor!, row.currency!);
++        const r = await this.gateway.authorize(id, `${idempotencyKey(id, 'authorize')}:${Date.now()}`, row.amount_minor!, row.currency!);
+         if (r.kind === 'ok' && typeof r.body.authorization_id === 'string') {
+           await this.store.recordAuthorized(id, r.body.authorization_id, new Date());
+           return 'progress';

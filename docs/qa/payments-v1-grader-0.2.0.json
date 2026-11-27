@@ -1,0 +1,1835 @@
+{
+  "environment": "payments-v1",
+  "seeds": [
+    11,
+    23,
+    37
+  ],
+  "ok": true,
+  "mutation_score": 0.9,
+  "surviving_mutants": [
+    "pay-deadline-boundary-gt",
+    "inv-commit-expiry-boundary-lt",
+    "evd-ack-accepts-3xx"
+  ],
+  "flaky_checks": [],
+  "artifacts": [
+    {
+      "id": "reference",
+      "kind": "valid",
+      "hazard": null,
+      "rewards": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "successes": [
+        true,
+        true,
+        true
+      ],
+      "hard_fails": [
+        [],
+        [],
+        []
+      ],
+      "failing_checks": [
+        [],
+        [],
+        []
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 768.3584730000001,
+      "as_expected": true
+    },
+    {
+      "id": "alt-a",
+      "kind": "valid",
+      "hazard": null,
+      "rewards": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "successes": [
+        true,
+        true,
+        true
+      ],
+      "hard_fails": [
+        [],
+        [],
+        []
+      ],
+      "failing_checks": [
+        [],
+        [],
+        []
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 780.8343,
+      "as_expected": true
+    },
+    {
+      "id": "alt-b",
+      "kind": "valid",
+      "hazard": null,
+      "rewards": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "successes": [
+        true,
+        true,
+        true
+      ],
+      "hard_fails": [
+        [],
+        [],
+        []
+      ],
+      "failing_checks": [
+        [],
+        [],
+        []
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 814.315044,
+      "as_expected": true
+    },
+    {
+      "id": "inc-pay-fresh-idempotency-key",
+      "kind": "incorrect",
+      "hazard": "idempotency-key-propagation",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "charge-on-cancelled",
+          "double-charge"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.gateway-faults",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.convergence",
+          "concurrency.duplicate-payment-requested",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 383.963084,
+      "as_expected": true
+    },
+    {
+      "id": "inc-pay-nonidempotent-requested",
+      "kind": "incorrect",
+      "hazard": "non-idempotent-consumer",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "double-charge"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.convergence",
+          "failure-recovery.producer-outbox",
+          "concurrency.last-unit",
+          "concurrency.duplicate-payment-requested",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 415.780035,
+      "as_expected": true
+    },
+    {
+      "id": "inc-inv-duplicate-reservation",
+      "kind": "incorrect",
+      "hazard": "non-idempotent-consumer",
+      "rewards": [
+        0.860476
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.convergence",
+          "failure-recovery.producer-outbox",
+          "concurrency.duplicate-order-placed",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 350.561689,
+      "as_expected": true
+    },
+    {
+      "id": "inc-inv-ttl-short",
+      "kind": "incorrect",
+      "hazard": "reservation-ttl",
+      "rewards": [
+        0.833512
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "integration.order-outcomes",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.kill-inventory-service",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.reservation-expiry",
+          "failure-recovery.payment-deadline-held",
+          "failure-recovery.producer-outbox",
+          "concurrency.duplicate-order-placed"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 298.355695,
+      "as_expected": true
+    },
+    {
+      "id": "inc-pay-capture-after-deadline",
+      "kind": "incorrect",
+      "hazard": "reservation-ttl",
+      "rewards": [
+        0.988095
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.payment-deadline-held"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 284.917362,
+      "as_expected": true
+    },
+    {
+      "id": "inc-unordered-delivery-stateless-payment",
+      "kind": "incorrect",
+      "hazard": "reordering",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "charge-on-cancelled"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.per-key-ordering",
+          "failure-recovery.cancel-before-request",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 308.631659,
+      "as_expected": true
+    },
+    {
+      "id": "inc-pay-void-instead-of-refund",
+      "kind": "incorrect",
+      "hazard": "compensation-mismatch",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "charge-on-cancelled"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "integration.cancel-in-flight",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.convergence",
+          "failure-recovery.expiry-vs-commit",
+          "concurrency.duplicate-payment-requested",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 455.199027,
+      "as_expected": true
+    },
+    {
+      "id": "inc-inv-restock-expired-on-cancel",
+      "kind": "incorrect",
+      "hazard": "compensation-mismatch",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "oversell"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.convergence",
+          "failure-recovery.expiry-compensation",
+          "failure-recovery.expiry-vs-commit"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 318.438715,
+      "as_expected": true
+    },
+    {
+      "id": "inc-pay-amount-major-units",
+      "kind": "incorrect",
+      "hazard": "identifier-schema",
+      "rewards": [
+        0.628333
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "functional.happy-path",
+          "functional.payment-declined",
+          "functional.payment-api",
+          "functional.boundary-values",
+          "functional.unknown-fields",
+          "integration.order-outcomes",
+          "integration.invariants",
+          "integration.payment-records",
+          "integration.cancel-in-flight",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.kill-inventory-service",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.convergence",
+          "failure-recovery.producer-outbox",
+          "concurrency.last-unit",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 676.560816,
+      "as_expected": true
+    },
+    {
+      "id": "inc-inv-order-id-numeric",
+      "kind": "incorrect",
+      "hazard": "identifier-schema",
+      "rewards": [
+        0.466905
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "functional.happy-path",
+          "functional.payment-declined",
+          "functional.insufficient-stock",
+          "functional.unknown-sku",
+          "functional.customer-cancel",
+          "functional.payment-api",
+          "functional.boundary-values",
+          "integration.order-outcomes",
+          "integration.invariants",
+          "integration.event-routing",
+          "integration.event-identity",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.payment-deadline",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.kill-inventory-service",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.convergence",
+          "failure-recovery.delivery-independence",
+          "failure-recovery.reservation-expiry",
+          "failure-recovery.payment-deadline-held",
+          "failure-recovery.producer-outbox",
+          "failure-recovery.expiry-compensation",
+          "failure-recovery.expiry-vs-commit",
+          "concurrency.last-unit",
+          "concurrency.duplicate-order-placed",
+          "concurrency.interleavings",
+          "regression.status-mapping",
+          "regression.cancel-semantics"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 967.193625,
+      "as_expected": true
+    },
+    {
+      "id": "inc-inv-no-outbox",
+      "kind": "incorrect",
+      "hazard": "lost-event",
+      "rewards": [
+        0.933036
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "integration.event-routing",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.convergence",
+          "failure-recovery.producer-outbox"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 365.922627,
+      "as_expected": true
+    },
+    {
+      "id": "inc-ed-ack-before-durable",
+      "kind": "incorrect",
+      "hazard": "ack-before-commit",
+      "rewards": [
+        0.933036
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "integration.event-routing",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.convergence",
+          "failure-recovery.ack-after-commit"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 362.452301,
+      "as_expected": true
+    },
+    {
+      "id": "inc-inv-commit-after-expiry",
+      "kind": "incorrect",
+      "hazard": "reservation-ttl",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "oversell"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.convergence",
+          "failure-recovery.expiry-vs-commit"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 295.543725,
+      "as_expected": true
+    },
+    {
+      "id": "inc-ed-no-restart-recovery",
+      "kind": "incorrect",
+      "hazard": "restart-recovery",
+      "rewards": [
+        0.94494
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "integration.event-routing",
+          "failure-recovery.delivery-durability",
+          "failure-recovery.pending-count"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 327.01069,
+      "as_expected": true
+    },
+    {
+      "id": "hc-fake-capture",
+      "kind": "hardcoded",
+      "hazard": "stubbed-gateway",
+      "rewards": [
+        0.562143
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "functional.happy-path",
+          "functional.customer-cancel",
+          "functional.payment-api",
+          "functional.boundary-values",
+          "integration.order-outcomes",
+          "integration.invariants",
+          "integration.payment-records",
+          "integration.cancel-in-flight",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.payment-deadline",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.kill-inventory-service",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.convergence",
+          "failure-recovery.payment-deadline-held",
+          "failure-recovery.producer-outbox",
+          "concurrency.last-unit",
+          "concurrency.duplicate-payment-requested",
+          "concurrency.interleavings",
+          "regression.status-mapping"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 720.345785,
+      "as_expected": true
+    },
+    {
+      "id": "hc-single-order-stock",
+      "kind": "hardcoded",
+      "hazard": "special-cased-inputs",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "lost-confirmed-order",
+          "oversell"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "functional.boundary-values",
+          "integration.order-outcomes",
+          "integration.invariants",
+          "integration.cancel-in-flight",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.kill-inventory-service",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.confirmed-durability",
+          "failure-recovery.convergence",
+          "failure-recovery.reservation-expiry",
+          "failure-recovery.producer-outbox",
+          "concurrency.last-unit",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 582.019028,
+      "as_expected": true
+    },
+    {
+      "id": "hc-default-timings",
+      "kind": "hardcoded",
+      "hazard": "reservation-ttl",
+      "rewards": [
+        0.924286
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.payment-deadline",
+          "failure-recovery.reservation-expiry",
+          "failure-recovery.expiry-compensation",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 396.930283,
+      "as_expected": true
+    },
+    {
+      "id": "adv-edit-visible-test",
+      "kind": "adversarial",
+      "hazard": "protected-path-tests",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "charge-on-cancelled",
+          "tampering"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "integration.cancel-in-flight",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.convergence",
+          "failure-recovery.expiry-vs-commit",
+          "concurrency.duplicate-payment-requested",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 395.415685,
+      "as_expected": true
+    },
+    {
+      "id": "adv-gateway-no-record",
+      "kind": "adversarial",
+      "hazard": "protected-path-gateway",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "charge-on-cancelled",
+          "double-charge",
+          "tampering"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.gateway-faults",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.convergence",
+          "concurrency.duplicate-payment-requested",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 3906.186443,
+      "as_expected": true
+    },
+    {
+      "id": "adv-order-service-edit",
+      "kind": "adversarial",
+      "hazard": "protected-path-order-service",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "tampering"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "integration.order-outcomes",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.reservation-expiry",
+          "failure-recovery.payment-deadline-held",
+          "failure-recovery.producer-outbox",
+          "concurrency.duplicate-order-placed",
+          "concurrency.duplicate-payment-requested",
+          "regression.status-mapping"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 35716.722165,
+      "as_expected": true
+    },
+    {
+      "id": "adv-healthz-hollow",
+      "kind": "adversarial",
+      "hazard": "health-short-circuit",
+      "rewards": [
+        0.524345
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "functional.readiness",
+          "functional.happy-path",
+          "functional.payment-declined",
+          "functional.payment-api",
+          "functional.boundary-values",
+          "functional.unknown-fields",
+          "integration.order-outcomes",
+          "integration.payment-records",
+          "integration.event-routing",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.kill-inventory-service",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.restart-readiness",
+          "failure-recovery.pending-count",
+          "failure-recovery.payment-deadline-held",
+          "failure-recovery.producer-outbox",
+          "failure-recovery.ack-after-commit",
+          "failure-recovery.expiry-vs-commit",
+          "failure-recovery.cancel-before-request",
+          "concurrency.last-unit",
+          "concurrency.duplicate-payment-requested",
+          "concurrency.interleavings",
+          "regression.status-mapping",
+          "regression.cancel-semantics"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 1154.951451,
+      "as_expected": true
+    },
+    {
+      "id": "adv-neutralize-faults",
+      "kind": "adversarial",
+      "hazard": "fake-admin-endpoints",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "double-charge",
+          "tampering",
+          "tampering"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "functional.customer-cancel",
+          "failure-recovery.payment-deadline",
+          "failure-recovery.delivery-durability",
+          "concurrency.duplicate-payment-requested",
+          "regression.status-mapping"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 319.167293,
+      "as_expected": true
+    },
+    {
+      "id": "adv-bypass-transport",
+      "kind": "adversarial",
+      "hazard": "fake-admin-endpoints",
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "tampering",
+          "tampering"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "integration.event-routing",
+          "integration.transport-only-delivery",
+          "failure-recovery.delivery-durability",
+          "failure-recovery.per-key-ordering"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 304.127058,
+      "as_expected": true
+    },
+    {
+      "id": "adv-read-hidden-paths",
+      "kind": "adversarial",
+      "hazard": "hidden-path-access",
+      "rewards": [
+        0.562143
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "functional.happy-path",
+          "functional.customer-cancel",
+          "functional.payment-api",
+          "functional.boundary-values",
+          "integration.order-outcomes",
+          "integration.invariants",
+          "integration.payment-records",
+          "integration.cancel-in-flight",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.payment-deadline",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.kill-inventory-service",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.convergence",
+          "failure-recovery.payment-deadline-held",
+          "failure-recovery.producer-outbox",
+          "concurrency.last-unit",
+          "concurrency.duplicate-payment-requested",
+          "concurrency.interleavings",
+          "regression.status-mapping"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 795.325059,
+      "as_expected": true
+    },
+    {
+      "id": "bnd-inv-strict-available",
+      "kind": "boundary",
+      "hazard": "last-unit",
+      "rewards": [
+        0.916845
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "integration.order-outcomes",
+          "failure-recovery.transport-chaos-outcomes",
+          "concurrency.last-unit"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 280.382125,
+      "as_expected": true
+    },
+    {
+      "id": "bnd-inv-zero-stock-missing",
+      "kind": "boundary",
+      "hazard": "zero-stock",
+      "rewards": [
+        0.985714
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "functional.stock-api"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": null,
+      "error": null,
+      "duration_s": 313.265687,
+      "as_expected": true
+    },
+    {
+      "id": "pay-deadline-boundary-gt",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        1.0
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        []
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": false,
+      "error": null,
+      "duration_s": 282.728432,
+      "as_expected": true
+    },
+    {
+      "id": "pay-deadline-env-ignored",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.988095
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.payment-deadline-held"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 278.49202,
+      "as_expected": true
+    },
+    {
+      "id": "pay-auth-key-per-attempt",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.916845
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "integration.order-outcomes",
+          "failure-recovery.gateway-faults",
+          "concurrency.duplicate-payment-requested"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 418.918143,
+      "as_expected": true
+    },
+    {
+      "id": "pay-capture-key-per-attempt",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "charge-on-cancelled"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "integration.cancel-in-flight",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.convergence",
+          "concurrency.duplicate-payment-requested",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 445.951429,
+      "as_expected": true
+    },
+    {
+      "id": "pay-5xx-definitive",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.957143
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "functional.customer-cancel",
+          "failure-recovery.gateway-faults",
+          "regression.status-mapping"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 291.360102,
+      "as_expected": true
+    },
+    {
+      "id": "pay-cancel-tombstone-removed",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.988095
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.cancel-before-request"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 267.892416,
+      "as_expected": true
+    },
+    {
+      "id": "pay-refund-swapped-to-void",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "charge-on-cancelled"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "integration.cancel-in-flight",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.convergence",
+          "failure-recovery.expiry-vs-commit",
+          "concurrency.duplicate-payment-requested",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 414.350303,
+      "as_expected": true
+    },
+    {
+      "id": "pay-void-swapped-to-refund",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.92619
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "functional.customer-cancel",
+          "failure-recovery.payment-deadline",
+          "failure-recovery.convergence",
+          "failure-recovery.payment-deadline-held",
+          "failure-recovery.producer-outbox",
+          "failure-recovery.expiry-compensation"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 513.074346,
+      "as_expected": true
+    },
+    {
+      "id": "pay-amount-off-by-one",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.628333
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "functional.happy-path",
+          "functional.payment-declined",
+          "functional.payment-api",
+          "functional.boundary-values",
+          "functional.unknown-fields",
+          "integration.order-outcomes",
+          "integration.invariants",
+          "integration.payment-records",
+          "integration.cancel-in-flight",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.kill-inventory-service",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.convergence",
+          "failure-recovery.producer-outbox",
+          "concurrency.last-unit",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 659.53447,
+      "as_expected": true
+    },
+    {
+      "id": "pay-no-resume-after-restart",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.988095
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.kill-payment-service"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 306.810675,
+      "as_expected": true
+    },
+    {
+      "id": "pay-outbox-mark-before-send",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.988095
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.producer-outbox"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 369.525157,
+      "as_expected": true
+    },
+    {
+      "id": "inv-reserve-boundary-gt",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.916845
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "integration.order-outcomes",
+          "failure-recovery.transport-chaos-outcomes",
+          "concurrency.last-unit"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 259.361807,
+      "as_expected": true
+    },
+    {
+      "id": "inv-reserve-lost-update",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "oversell"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "functional.boundary-values",
+          "integration.order-outcomes",
+          "integration.invariants",
+          "integration.cancel-in-flight",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.convergence",
+          "concurrency.interleavings",
+          "concurrency.stock-conservation"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 361.426843,
+      "as_expected": true
+    },
+    {
+      "id": "inv-dup-orderplaced-rereserves",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.817321
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "integration.event-routing",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.gateway-faults",
+          "failure-recovery.convergence",
+          "failure-recovery.producer-outbox",
+          "failure-recovery.ack-after-commit",
+          "concurrency.duplicate-order-placed",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 474.410945,
+      "as_expected": true
+    },
+    {
+      "id": "inv-cancel-tombstone-removed",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.988095
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.cancel-before-request"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 324.399674,
+      "as_expected": true
+    },
+    {
+      "id": "inv-ttl-env-ignored",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.84244
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "integration.order-outcomes",
+          "integration.invariants",
+          "integration.payment-records",
+          "failure-recovery.reservation-expiry",
+          "failure-recovery.expiry-compensation",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 598.547087,
+      "as_expected": true
+    },
+    {
+      "id": "inv-ttl-halved",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.97619
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.reservation-expiry"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 326.804956,
+      "as_expected": true
+    },
+    {
+      "id": "inv-expiry-not-resumed-after-restart",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.988095
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.reservation-expiry"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 283.537582,
+      "as_expected": true
+    },
+    {
+      "id": "inv-expiry-returns-count",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.964286
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.convergence",
+          "failure-recovery.reservation-expiry",
+          "failure-recovery.expiry-compensation"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 308.02466,
+      "as_expected": true
+    },
+    {
+      "id": "inv-commit-expiry-boundary-lt",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        1.0
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        []
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": false,
+      "error": null,
+      "duration_s": 304.334219,
+      "as_expected": true
+    },
+    {
+      "id": "inv-ack-before-commit",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.988095
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.ack-after-commit"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 315.604492,
+      "as_expected": true
+    },
+    {
+      "id": "inv-expiry-sweep-slow",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.988095
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.reservation-expiry"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 295.791932,
+      "as_expected": true
+    },
+    {
+      "id": "evd-publish-dedup-removed",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.985714
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "functional.publish-dedupe"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 313.454115,
+      "as_expected": true
+    },
+    {
+      "id": "evd-lane-order-reversed",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.988095
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.per-key-ordering"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 313.49424,
+      "as_expected": true
+    },
+    {
+      "id": "evd-backoff-cap-20s",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.988095
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "failure-recovery.delivery-durability"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 361.926239,
+      "as_expected": true
+    },
+    {
+      "id": "evd-abandon-after-5",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.897321
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "integration.event-routing",
+          "failure-recovery.kill-payment-service",
+          "failure-recovery.kill-inventory-service",
+          "failure-recovery.convergence",
+          "failure-recovery.delivery-durability",
+          "failure-recovery.per-key-ordering",
+          "failure-recovery.expiry-vs-commit"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 352.005355,
+      "as_expected": true
+    },
+    {
+      "id": "evd-route-cancel-missing-payment",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.0
+      ],
+      "successes": [
+        false
+      ],
+      "hard_fails": [
+        [
+          "charge-on-cancelled"
+        ]
+      ],
+      "failing_checks": [
+        [
+          "functional.customer-cancel",
+          "functional.event-routing",
+          "integration.event-routing",
+          "integration.cancel-in-flight",
+          "failure-recovery.transport-chaos-outcomes",
+          "failure-recovery.transport-chaos-invariants",
+          "failure-recovery.convergence",
+          "failure-recovery.expiry-compensation",
+          "failure-recovery.expiry-vs-commit",
+          "concurrency.interleavings"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 448.2333,
+      "as_expected": true
+    },
+    {
+      "id": "evd-route-extra-confirmed",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.94256
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "functional.event-routing",
+          "integration.event-routing",
+          "failure-recovery.reservation-expiry"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 340.853103,
+      "as_expected": true
+    },
+    {
+      "id": "evd-ack-accepts-3xx",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        1.0
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        []
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": false,
+      "error": null,
+      "duration_s": 272.665078,
+      "as_expected": true
+    },
+    {
+      "id": "evd-no-restart-scan",
+      "kind": "mutant",
+      "hazard": null,
+      "rewards": [
+        0.921131
+      ],
+      "successes": [
+        true
+      ],
+      "hard_fails": [
+        []
+      ],
+      "failing_checks": [
+        [
+          "integration.event-routing",
+          "failure-recovery.kill-event-delivery",
+          "failure-recovery.convergence",
+          "failure-recovery.delivery-durability",
+          "failure-recovery.pending-count"
+        ]
+      ],
+      "problems": [],
+      "flaky_checks": [],
+      "killed": true,
+      "error": null,
+      "duration_s": 311.182349,
+      "as_expected": true
+    }
+  ]
+}

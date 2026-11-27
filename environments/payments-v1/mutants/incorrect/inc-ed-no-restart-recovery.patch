@@ -1,0 +1,15 @@
+diff --git a/services/event-delivery/src/dispatcher.ts b/services/event-delivery/src/dispatcher.ts
+index f5bde35..0f77456 100644
+--- a/services/event-delivery/src/dispatcher.ts
++++ b/services/event-delivery/src/dispatcher.ts
+@@ -102,7 +102,9 @@ export class Dispatcher {
+     if (!this.stopped) return;
+     this.stopped = false;
+     this.abort = new AbortController();
+-    this.scanLoop = this.runScan();
++    // BUG (REQ-DEL-1, REQ-GEN-5): lanes are started only by /publish. Deliveries that were pending
++    // when the process died are not resumed at startup (no startup or periodic scan).
++    this.scanLoop = Promise.resolve();
+   }
+ 
+   async stop(): Promise<void> {

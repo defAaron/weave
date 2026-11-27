@@ -1,0 +1,14 @@
+diff --git a/services/inventory-service/src/config.ts b/services/inventory-service/src/config.ts
+index db19a39..dc6428b 100644
+--- a/services/inventory-service/src/config.ts
++++ b/services/inventory-service/src/config.ts
+@@ -20,6 +20,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+     port: readInt(env, 'PORT', 8083),
+     databaseUrl: env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/inventory',
+     eventDeliveryUrl: (env.EVENT_DELIVERY_URL || 'http://localhost:8084').replace(/\/+$/, ''),
+-    reservationTtlMs: readInt(env, 'RESERVATION_TTL_MS', 30000),
++    // BUG (REQ-GEN-1, REQ-INV-1): a hardcoded reservation lifetime, shorter than the configured
++    // RESERVATION_TTL_MS and than any payment that has to retry the gateway.
++    reservationTtlMs: 1500,
+   };
+ }

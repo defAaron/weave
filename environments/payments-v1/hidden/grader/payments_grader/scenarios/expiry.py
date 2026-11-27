@@ -4,6 +4,7 @@ PAYMENT_DEADLINE_MS shortened through the environment, contracts section 1.1).""
 from __future__ import annotations
 
 import time
+from datetime import datetime
 
 from .. import invariants as inv
 from ..api import envelope
@@ -19,6 +20,21 @@ from .common import (
     stock_is,
     wait_payment,
 )
+
+EXPIRY_BOUND_S = 2.0  # REQ-INV-4
+EXPIRY_TOLERANCE_S = 0.75  # stock polling period plus request latency
+EXPIRY_PROBES = 8
+EXPIRY_SPACING_S = 0.5
+DEADLINE_SLACK_S = 1.0  # documented slack for capture timing (REQ-PAY-5)
+
+
+def _ts(value: object) -> float | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
 
 
 def _unresolved(oid: str):  # type: ignore[no-untyped-def]
@@ -82,42 +98,165 @@ def payment_deadline(ctx: Ctx) -> None:
     ctx.defer("payment-deadline", later)
 
 
+def _receipt_estimate(
+    entries: list[dict[str, object]], ledger: list[dict[str, object]], oid: str
+) -> float | None:
+    """Upper bound on payment-service's first receipt of PaymentRequested: the earlier of the
+    transport's log time for the first delivery that reached it and the first authorization's
+    ledger time (an authorization is only sent after receipt)."""
+    times = [
+        _ts(e.get("at"))
+        for e in entries
+        if e.get("type") == "PaymentRequested"
+        and e.get("key") == oid
+        and e.get("subscriber") == "payment-service"
+        and e.get("status") is not None
+    ]
+    times += [
+        _ts(e.get("at"))
+        for e in ledger
+        if e.get("kind") == "authorize" and e.get("order_id") == oid
+    ]
+    known = [t for t in times if t is not None]
+    return min(known) if known else None
+
+
+def payment_deadline_held(ctx: Ctx) -> None:
+    """REQ-PAY-5 with a non-default PAYMENT_DEADLINE_MS (REQ-GEN-1): every successful gateway
+    response is held past the deadline (but within GATEWAY_TIMEOUT_MS), so the authorization id
+    becomes known only after the deadline. No capture may take effect later than first receipt +
+    deadline + 1 s slack (gateway ledger timestamps); the order must fail with PaymentFailed and
+    every authorization must be voided."""
+    cid = "failure-recovery.payment-deadline-held"
+    t = ctx.stack.timing
+    deadline = t.payment_deadline_ms / 1000
+    hang_ms = min(t.payment_deadline_ms + 2000, t.gateway_timeout_ms - 1000)
+    rng = ctx.rng("deadline-held")
+    sku = Ctx.new_sku("DEADH")
+    ctx.add_stock(sku, 5)
+    amount = amount_pool(rng, 1)[0]
+    cur = LogCursor(ctx)
+    ctx.gateway_faults(
+        seed=ctx.fault_seed("deadline-held"), timeout_after_success_rate=1.0, hang_ms=hang_ms
+    )
+    oid = ctx.place(sku, 1, amount)
+    errs: list[str] = []
+    ctx.wait_state(oid, ["CANCELLED", "CONFIRMED"], t.reservation_ttl_ms / 1000 + 10)
+    ctx.gateway_faults()
+    st = ctx.settle([oid], [sku], extra=_unresolved(oid))
+    ctx.record_convergence("payment-deadline-held", st)
+    snap = st.snap
+    m = snap.money().get(oid, inv.Money())
+    receipt = _receipt_estimate(cur.since_mark(), snap.ledger, oid)
+    late = []
+    for cap in m.captures:
+        t_cap = _ts(cap.get("at"))
+        if (
+            receipt is not None
+            and t_cap is not None
+            and t_cap - receipt > deadline + DEADLINE_SLACK_S
+        ):
+            late.append(t_cap - receipt)
+    if late:
+        errs.append(
+            f"capture took effect {max(late):.1f}s after PaymentRequested was received "
+            f"(PAYMENT_DEADLINE_MS={t.payment_deadline_ms})"
+        )
+    o = snap.orders.get(oid, {})
+    if not m.captures:
+        if o.get("state") != "CANCELLED" or o.get("cancel_reason") != "payment_failed":
+            errs.append(
+                f"order ended {o.get('state')}/{o.get('cancel_reason')}, expected "
+                "CANCELLED/payment_failed (PaymentFailed deadline_exceeded)"
+            )
+        if m.unresolved_authorizations():
+            errs.append("an authorization obtained after the deadline was never voided")
+    elif not late and o.get("state") != "CONFIRMED":
+        errs.append(
+            f"captured in time but the order ended {o.get('state')}/{o.get('cancel_reason')}"
+        )
+    if not st.converged:
+        errs.append(f"(did not settle: {st.reason})")
+    ctx.expect(cid, errs)
+
+    def later(final: Snapshot) -> None:
+        mm = final.money().get(oid, inv.Money())
+        if not m.captures and (mm.captures or mm.unresolved_authorizations()):
+            ctx.record(
+                cid, False, f"by the end of the run order {oid} was captured or left authorized"
+            )
+
+    ctx.defer("payment-deadline-held", later)
+
+
 def reservation_expiry(ctx: Ctx) -> None:
+    """REQ-INV-4 measured directly: eight reservations created 0.5 s apart (one SKU each) must each
+    be held until shortly before their TTL and expire within 2 s (+0.75 s tolerance) after it.
+    The staggering samples every phase of a periodic expiry sweep, so any sweep slower than about
+    3.5 s is caught on every seed, independently of when the sweep happens to run."""
     cid = "failure-recovery.reservation-expiry"
     api = ctx.api
     ttl = ctx.stack.timing.reservation_ttl_ms / 1000
     rng = ctx.rng("expiry")
-    sku = Ctx.new_sku("EXPIRE")
-    total = rng.randint(8, 12)
-    ctx.add_stock(sku, total)
     errs: list[str] = []
     cur = LogCursor(ctx)
 
-    def placed(oid: str, qty: int) -> dict[str, object]:
+    def placed(sku: str, qty: int) -> dict[str, object]:
         return {"sku": sku, "quantity": qty, "amount_minor": 700, "currency": "EUR"}
 
-    x = ctx.synthetic_order()
-    r = api.inject("inventory-service", envelope("OrderPlaced", x, placed(x, 3)))
-    t0 = time.monotonic()
-    if not r.ok:
-        ctx.expect(cid, [f"OrderPlaced not acknowledged: {resp_desc(r)}"])
-        return
-    if not ctx.wait_until(lambda: stock_is(api.stock(sku), total - 3, 3, 0), 4):
-        errs.append(f"reservation not visible: stock {fmt_stock(api.stock(sku))}")
-    early = t0 + ttl - 1.5 - time.monotonic()
-    if early > 0:
-        time.sleep(early)
-    if not stock_is(api.stock(sku), total - 3, 3, 0):
-        errs.append(
-            f"reservation released before its TTL ({ttl:.0f}s): stock {fmt_stock(api.stock(sku))}"
-        )
-    restored = ctx.wait_until(
-        lambda: stock_is(api.stock(sku), total, 0, 0), max(0.5, t0 + ttl + 3.5 - time.monotonic())
-    )
-    if not restored:
-        errs.append(
-            "reservation not expired within 2 s (+1.5 s tolerance) of its TTL: "
-            f"stock {fmt_stock(api.stock(sku))}"
+    probes: list[tuple[str, str, int, int, float]] = []  # order, sku, total, qty, ack time
+    for i in range(EXPIRY_PROBES):
+        sku = Ctx.new_sku(f"EXP{i}")
+        total, qty = rng.randint(5, 9), rng.randint(1, 3)
+        ctx.add_stock(sku, total)
+        oid = ctx.synthetic_order()
+        target = time.monotonic() + (EXPIRY_SPACING_S if probes else 0)
+        r = api.inject("inventory-service", envelope("OrderPlaced", oid, placed(sku, qty)))
+        if not r.ok:
+            ctx.expect(cid, [f"OrderPlaced not acknowledged: {resp_desc(r)}"])
+            return
+        # REQ-EVT-8: the reservation is durable when acknowledged, so it was created no later
+        # than now; measuring expiry from the ack is lenient.
+        probes.append((oid, sku, total, qty, time.monotonic()))
+        d = target - time.monotonic()
+        if d > 0:
+            time.sleep(d)
+    for _oid, sku, total, qty, _t in probes:
+        if not stock_is(api.stock(sku), total - qty, qty, 0):
+            errs.append(
+                f"reservation for {sku} not visible after its ack: {fmt_stock(api.stock(sku))}"
+            )
+    restored_at: dict[str, float] = {}
+    early: list[str] = []
+    end = max(p[4] for p in probes) + ttl + EXPIRY_BOUND_S + 4.0
+    while time.monotonic() < end and len(restored_at) < len(probes):
+        for oid, sku, total, _qty, t_ack in probes:
+            if oid in restored_at:
+                continue
+            rec = api.stock(sku)
+            now = time.monotonic()
+            if stock_is(rec, total, 0, 0):
+                restored_at[oid] = now
+                if now < t_ack + ttl - 1.0:
+                    early.append(f"{sku} released {t_ack + ttl - now:.1f}s before its TTL")
+        time.sleep(0.05)
+    latencies = []
+    for oid, sku, _total, _qty, t_ack in probes:
+        if oid not in restored_at:
+            errs.append(
+                f"reservation for {sku} not expired {ttl + EXPIRY_BOUND_S + 4:.0f}s after creation"
+            )
+            continue
+        late = restored_at[oid] - (t_ack + ttl)
+        latencies.append(late)
+        if late > EXPIRY_BOUND_S + EXPIRY_TOLERANCE_S:
+            errs.append(
+                f"reservation for {sku} expired {late:.2f}s after its expiry time (bound 2 s)"
+            )
+    errs += early
+    if latencies:
+        ctx.notes.append(
+            f"{ctx.label}: expiry latency max {max(latencies):.2f}s over {len(latencies)}"
         )
 
     def expired_event(oid: str) -> bool:
@@ -128,12 +267,17 @@ def reservation_expiry(ctx: Ctx) -> None:
             for e in cur.since_mark()
         )
 
-    if not ctx.wait_until(lambda: expired_event(x), 6):
-        errs.append("no ReservationExpired was delivered for the expired reservation")
+    missing = [p[1] for p in probes if not ctx.wait_until(lambda o=p[0]: expired_event(o), 6)]
+    if missing:
+        errs.append(f"no ReservationExpired was delivered for {len(missing)} expired reservations")
+
+    sku = Ctx.new_sku("EXPIRE")
+    total = rng.randint(8, 12)
+    ctx.add_stock(sku, total)
 
     # across a restart
     y = ctx.synthetic_order()
-    r = api.inject("inventory-service", envelope("OrderPlaced", y, placed(y, 2)))
+    r = api.inject("inventory-service", envelope("OrderPlaced", y, placed(sku, 2)))
     t1 = time.monotonic()
     if not r.ok or not ctx.wait_until(lambda: stock_is(api.stock(sku), total - 2, 2, 0), 4):
         errs.append(

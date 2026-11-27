@@ -1,0 +1,11 @@
+diff --git a/services/payment-service/src/outbox.ts b/services/payment-service/src/outbox.ts
+--- a/services/payment-service/src/outbox.ts
++++ b/services/payment-service/src/outbox.ts
+@@ -220,6 +220,7 @@
+   private async publishOne(row: OutboxRow): Promise<boolean> {
+     let failure: string;
+     try {
++      await this.pool.query('UPDATE outbox SET published_at = now() WHERE seq = $1', [row.seq]);
+       const res = await fetch(`${this.options.eventDeliveryUrl}/publish`, {
+         method: 'POST',
+         headers: { 'content-type': 'application/json' },

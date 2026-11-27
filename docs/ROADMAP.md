@@ -17,7 +17,7 @@ Stages are grouped by priority (P0–P4) and carry execution tags. Tag meanings 
 | 1 | P0 | Scaffolding & shared schemas | none | 0 | done |
 | 2 | P0 | Environment `payments-v1` + hidden grader | `orchestration` `branch` | 1 | done |
 | 3 | P0 | Execution harness | `orchestration` `branch` | 1 | done |
-| 4 | P1 | Grader validation | `orchestration` `branch` | 2 | in progress |
+| 4 | P1 | Grader validation | `orchestration` `branch` | 2 | done |
 | 5 | P1 | Experiment runner & baselines A/B/C | `orchestration` | 3, 4 | not started |
 | 6 | P1 | Metrics & failure analysis | `orchestration` `branch` | 5 (schemas from 1) | not started |
 | 7 | P2 | Code intelligence | `orchestration` `branch` | 1 (can start during P1) | not started |
@@ -134,6 +134,8 @@ Tags: `orchestration` `branch`
 | `qa/flakiness` | isolated_test | K repeated gradings per artifact; flake detection |
 
 **Exit:** the QA corpus in [EVALUATION.md §6](EVALUATION.md#6-grader-quality-assurance) behaves as expected; zero flakes on reference artifacts over K repeats; surviving mutants reviewed and either killed or justified; grader version frozen.
+
+**Status:** done. Grader 0.2.0 frozen; all 59 QA artifacts as expected, zero flakes over K=3, mutation score 0.90 with all survivors justified. See [qa/payments-v1-grader-0.2.0.md](qa/payments-v1-grader-0.2.0.md).
 
 ### Stage 5: Experiment runner & baselines A/B/C
 

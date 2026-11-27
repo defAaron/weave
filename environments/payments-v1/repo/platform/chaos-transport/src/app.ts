@@ -59,6 +59,28 @@ export interface BuildAppOptions {
   forwardTimeoutMs?: number;
   /** Passed to Fastify. Defaults to `false` (silent) for tests. */
   logger?: boolean | FastifyServerOptions['logger'];
+  /**
+   * Observation only: subscriber name to a secret token sent as `x-chaos-transport-token` on every
+   * request forwarded to that subscriber, so an environment-owned subscriber can count events that
+   * did not traverse the transport. Subscribers without a token get no extra header.
+   */
+  subscriberTokens?: Record<string, string>;
+}
+
+export const TOKEN_HEADER = 'x-chaos-transport-token';
+
+/** Parses `name=token,name=token` (SUBSCRIBER_TOKENS). Empty input or an empty token gives none. */
+export function parseSubscriberTokens(spec: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of spec.split(',')) {
+    const item = part.trim();
+    if (item === '') continue;
+    const eq = item.indexOf('=');
+    if (eq <= 0) throw new Error('invalid SUBSCRIBER_TOKENS entry (expected name=token)');
+    const token = item.slice(eq + 1).trim();
+    if (token !== '') out[item.slice(0, eq).trim()] = token;
+  }
+  return out;
 }
 
 const DROP_BEFORE_MAX_DELAY_MS = 50;
@@ -145,6 +167,7 @@ function envelopeMeta(raw: string): { event_id: string | null; type: string | nu
 
 export function buildApp(options: BuildAppOptions): FastifyInstance {
   const subscribers = { ...options.subscribers };
+  const tokens = { ...(options.subscriberTokens ?? {}) };
   const forwardTimeoutMs = options.forwardTimeoutMs ?? 5000;
   const app = Fastify({
     logger: options.logger ?? false,
@@ -200,11 +223,13 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     entries.push({ seq: entries.length + 1, ...entry, at: new Date().toISOString() });
   }
 
-  async function forward(baseUrl: string, raw: string): Promise<ForwardResult> {
+  async function forward(subscriber: string, baseUrl: string, raw: string): Promise<ForwardResult> {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (Object.hasOwn(tokens, subscriber)) headers[TOKEN_HEADER] = tokens[subscriber];
     try {
       const res = await fetch(`${baseUrl}/events`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers,
         body: raw,
         signal: AbortSignal.timeout(forwardTimeoutMs),
       });
@@ -224,7 +249,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
       replayTimers.delete(timer);
       inFlight++;
       try {
-        const r = await forward(baseUrl, raw);
+        const r = await forward(subscriber, baseUrl, raw);
         if (myEpoch !== epoch) return;
         if (r.kind === 'ok') stats.replays_delivered++;
         else stats.errors++;
@@ -291,7 +316,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
       }
 
       if (d.delayMs > 0) await sleep(d.delayMs);
-      const r = await forward(baseUrl, raw);
+      const r = await forward(subscriber, baseUrl, raw);
       const current = myEpoch === epoch;
       if (current) stats.forwarded++;
       if (d.fault === 'duplicate' && current) {

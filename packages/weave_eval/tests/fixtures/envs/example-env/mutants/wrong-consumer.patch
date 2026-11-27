@@ -1,0 +1,5 @@
+--- a/consumer/value.txt
++++ b/consumer/value.txt
+@@ -1 +1 @@
+-42
++41

@@ -68,6 +68,8 @@ services:
       PORT: "8081"
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/orders
       EVENT_DELIVERY_URL: http://event-delivery:8084
+      # Observation only (grader): counts events that did not traverse chaos-transport.
+      TRANSPORT_TOKEN: ${TRANSPORT_TOKEN:-}
     ports:
       - "127.0.0.1::8081"
 
@@ -119,6 +121,9 @@ services:
     environment:
       PORT: "8091"
       SUBSCRIBERS: order-service=http://order-service:8081,payment-service=http://payment-service:8082,inventory-service=http://inventory-service:8083
+      # Observation only (grader): token attached to deliveries to order-service. Never given to
+      # agent-owned services.
+      SUBSCRIBER_TOKENS: order-service=${TRANSPORT_TOKEN:-}
     ports:
       - "127.0.0.1::8091"
 

@@ -1,0 +1,12 @@
+diff --git a/services/inventory-service/src/store.ts b/services/inventory-service/src/store.ts
+--- a/services/inventory-service/src/store.ts
++++ b/services/inventory-service/src/store.ts
+@@ -152,7 +152,7 @@
+     // Atomic check-and-reserve: one conditional UPDATE, serialized by the stock row lock.
+     const reserved = await client.query(
+       `UPDATE stock SET available = available - $2, reserved = reserved + $2, updated_at = $3
+-        WHERE sku = $1 AND available >= $2
++        WHERE sku = $1 AND available > $2
+         RETURNING sku`,
+       [line.sku, line.quantity, now],
+     );

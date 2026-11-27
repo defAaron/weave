@@ -1,0 +1,25 @@
+diff --git a/services/inventory-service/src/store.ts b/services/inventory-service/src/store.ts
+index 21d8ae9..b1e6e0f 100644
+--- a/services/inventory-service/src/store.ts
++++ b/services/inventory-service/src/store.ts
+@@ -246,6 +246,20 @@ export class InventoryStore {
+     );
+     if ((tomb.rowCount ?? 0) > 0) return 'applied';
+     const r = await lockReservation(client, orderId);
++    if (r !== null && r.state === 'expired') {
++      // BUG (REQ-INV-6, REQ-INV-2): cancellation restocks the order's quantity even though expiry
++      // already returned it to available.
++      await client.query(`UPDATE reservations SET state = 'released', updated_at = $2 WHERE order_id = $1`, [
++        r.order_id,
++        now,
++      ]);
++      await client.query(`UPDATE stock SET available = available + $2, updated_at = $3 WHERE sku = $1`, [
++        r.sku,
++        r.quantity,
++        now,
++      ]);
++      return 'applied';
++    }
+     if (r === null || r.state !== 'active') return 'duplicate';
+     await returnToAvailable(client, r, 'released', now);
+     return 'applied';

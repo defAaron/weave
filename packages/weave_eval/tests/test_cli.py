@@ -27,9 +27,13 @@ def test_validate_env_json() -> None:
     assert payload["id"] == "example-env"
 
 
-def test_validate_env_strict_fails_on_warnings() -> None:
-    # The fixture has no reference/ or mutants/ directories, which is a warning.
-    result = runner.invoke(app, ["validate-env", str(FIXTURE_ENV), "--strict"])
+def test_validate_env_strict_fails_on_warnings(env_dir: Path) -> None:
+    import shutil
+
+    # A missing grader-only directory is a warning; --strict turns it into a failure.
+    shutil.rmtree(env_dir / "mutants")
+    assert runner.invoke(app, ["validate-env", str(env_dir)]).exit_code == 0
+    result = runner.invoke(app, ["validate-env", str(env_dir), "--strict"])
     assert result.exit_code == 1
 
 
@@ -45,7 +49,7 @@ def test_hash_env_prints_sha256() -> None:
     assert result.stdout.strip().startswith("sha256:")
 
 
-@pytest.mark.parametrize("command", ["run", "grader-qa", "report"])
+@pytest.mark.parametrize("command", ["run", "report"])
 def test_unimplemented_commands_exit_2(command: str) -> None:
     result = runner.invoke(app, [command])
     assert result.exit_code == NOT_IMPLEMENTED_EXIT

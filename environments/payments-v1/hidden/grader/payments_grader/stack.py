@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import secrets
 import subprocess
 import threading
 import time
@@ -61,8 +62,10 @@ class Timing:
 
 
 DEFAULT_TIMING = Timing()
+# Non-default values for every timing variable (REQ-GEN-1). The gateway timeout is longer than
+# the payment deadline on purpose: a held authorize response then arrives after the deadline.
 SHORT_TTL_TIMING = Timing(
-    reservation_ttl_ms=6000, payment_deadline_ms=3000, gateway_timeout_ms=1000
+    reservation_ttl_ms=8000, payment_deadline_ms=2000, gateway_timeout_ms=6000
 )
 
 
@@ -82,6 +85,7 @@ class Stack:
         self.artifact = artifact.resolve()
         self.project = project
         self.timing = DEFAULT_TIMING
+        self.transport_token = secrets.token_hex(16)
         self._ports: dict[str, str] = {}
         self._lock = threading.RLock()
         self.started = False
@@ -93,6 +97,8 @@ class Stack:
         env.update(self.timing.env())
         env["ARTIFACT_DIR"] = str(self.artifact)
         env["COMPOSE_PROJECT_NAME"] = self.project
+        # Observation only: lets order-service count deliveries that bypassed chaos-transport.
+        env["TRANSPORT_TOKEN"] = self.transport_token
         return env
 
     def compose(
@@ -148,6 +154,12 @@ class Stack:
         self.compose("start", svc, timeout=120)
         with self._lock:
             self._ports.pop(svc, None)
+
+    def pause(self, svc: str) -> None:
+        self.compose("pause", svc, timeout=60)
+
+    def unpause(self, svc: str) -> None:
+        self.compose("unpause", svc, timeout=60)
 
     def container_id(self, svc: str) -> str | None:
         proc = self.compose("ps", "-aq", svc, timeout=30, check=False)

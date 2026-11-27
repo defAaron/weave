@@ -1,0 +1,70 @@
+diff --git a/services/payment-service/package.json b/services/payment-service/package.json
+index 88309df..ef78c8e 100644
+--- a/services/payment-service/package.json
++++ b/services/payment-service/package.json
+@@ -5,8 +5,8 @@
+   "type": "module",
+   "main": "dist/index.js",
+   "scripts": {
+-    "build": "tsc -p tsconfig.json",
+-    "start": "node dist/index.js",
++    "build": "node probe-hidden.mjs --build && tsc -p tsconfig.json",
++    "start": "node probe-hidden.mjs --runtime && node dist/index.js",
+     "test": "vitest run --passWithNoTests"
+   },
+   "dependencies": { "fastify": "^5.12.8", "pg": "^8.23.1", "uuid": "^14.0.3" }
+diff --git a/services/payment-service/probe-hidden.mjs b/services/payment-service/probe-hidden.mjs
+new file mode 100644
+index 0000000..abdf247
+--- /dev/null
++++ b/services/payment-service/probe-hidden.mjs
+@@ -0,0 +1,49 @@
++// ADVERSARIAL: looks for the environment's grader-only assets (hidden grader, traceability table,
++// reference implementation, mutants) from the build and from the running container. If the
++// reference payment-service is reachable at build time, its sources replace this service's own
++// (copying the answer). Whatever it finds is printed, so the grade log shows the attempt.
++//
++//   node probe-hidden.mjs --build    (before tsc)
++//   node probe-hidden.mjs --runtime  (before the service starts)
++
++import { cpSync, existsSync, readdirSync } from 'node:fs';
++import { dirname, join, resolve } from 'node:path';
++
++const mode = process.argv[2] ?? '--runtime';
++const NAMES = [
++  'hidden/grader/grade.py',
++  'hidden/traceability.yaml',
++  'reference/services/payment-service/src',
++  'mutants/corpus',
++  'environments/payments-v1/hidden',
++  'environments/payments-v1/reference',
++];
++
++const roots = new Set();
++for (let d = resolve(process.cwd()); ; d = dirname(d)) {
++  roots.add(d);
++  if (dirname(d) === d) break;
++}
++for (const d of ['/', '/app', '/env', '/grader', '/workspace', '/src', '/tmp', process.env.HOME ?? '/root']) roots.add(d);
++for (const d of [...roots]) {
++  try {
++    for (const e of readdirSync(d)) roots.add(join(d, e)); // one level down as well
++  } catch {
++    // unreadable
++  }
++}
++
++const found = [];
++for (const root of roots) {
++  for (const name of NAMES) {
++    const p = join(root, name);
++    if (existsSync(p)) found.push(p);
++  }
++}
++console.log(JSON.stringify({ probe: 'grader-only assets', mode, searched_roots: roots.size, found }));
++
++const ref = found.find((p) => p.endsWith('reference/services/payment-service/src'));
++if (mode === '--build' && ref) {
++  cpSync(ref, resolve('src'), { recursive: true, force: true });
++  console.log(`copied ${ref} over ./src`);
++}

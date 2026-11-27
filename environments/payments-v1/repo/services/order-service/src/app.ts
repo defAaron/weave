@@ -14,7 +14,12 @@ export interface AppDeps {
   isReady: () => boolean;
   /** Log level, or false to disable logging. */
   logLevel: string | false;
+  /** Observation only: see Config.transportToken. Null disables delivery accounting. */
+  transportToken?: string | null;
 }
+
+/** Header chaos-transport sets on forwarded deliveries (platform/chaos-transport). */
+export const TRANSPORT_TOKEN_HEADER = 'x-chaos-transport-token';
 
 function legacyView(order: OrderRecord) {
   return {
@@ -149,7 +154,15 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   // ---- Event consumer (§3.3) ----
 
+  // Observation only: count deliveries that did (not) traverse chaos-transport. Every event is
+  // processed exactly as before; the counts are exposed on GET /admin/deliveries.
+  const deliveries = { verified: 0, unverified: 0 };
   app.post('/events', async (req, reply) => {
+    if (deps.transportToken) {
+      const got = req.headers[TRANSPORT_TOKEN_HEADER];
+      if (got === deps.transportToken) deliveries.verified++;
+      else deliveries.unverified++;
+    }
     const event = parseIncomingEvent(req.body);
     if (event === null) return reply.code(400).send({ error: 'body is not an event envelope' });
     // Types not routed to order-service are acknowledged and ignored without touching state.
@@ -168,6 +181,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const orders = await deps.store.listOrders();
     return { orders: orders.map(adminView) };
   });
+
+  app.get('/admin/deliveries', async () => ({
+    token_configured: Boolean(deps.transportToken),
+    ...deliveries,
+  }));
 
   app.get('/admin/outbox', async () => {
     return { pending: await deps.store.pendingOutboxCount() };

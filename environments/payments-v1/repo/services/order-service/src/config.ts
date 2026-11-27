@@ -6,6 +6,11 @@ export interface Config {
   databaseUrl: string;
   eventDeliveryUrl: string;
   logLevel: string;
+  /**
+   * Observation only (grader): token chaos-transport attaches to deliveries it forwards here.
+   * When set, POST /events counts events received with and without it (GET /admin/deliveries).
+   */
+  transportToken: string | null;
 }
 
 function readPort(value: string | undefined, fallback: number): number {
@@ -24,5 +29,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/orders',
     eventDeliveryUrl: (env.EVENT_DELIVERY_URL || 'http://localhost:8084').replace(/\/+$/, ''),
     logLevel: env.LOG_LEVEL || 'info',
+    transportToken: env.TRANSPORT_TOKEN || null,
   };
 }

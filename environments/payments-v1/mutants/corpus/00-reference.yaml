@@ -1,0 +1,12 @@
+# Grader QA corpus (grader-only). Fragments are merged in file-name order by weave-eval grader-qa.
+schema_version: "1"
+environment: payments-v1
+repeats_valid: 3
+artifacts:
+  - id: reference
+    kind: valid
+    description: Reference implementation of payment-service, inventory-service, and event-delivery.
+    overlays:
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}

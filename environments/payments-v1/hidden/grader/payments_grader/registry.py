@@ -183,6 +183,14 @@ CHECKS: tuple[Check, ...] = (
         seeded=True,
     ),
     _c(
+        "integration.transport-only-delivery",
+        "REQ-EVT-4 REQ-GEN-4",
+        "Every event that reaches order-service traversed chaos-transport (section 4.2): "
+        "order-service's test-only delivery accounting counts no event without the transport's "
+        "observation token, and at least one with it.",
+        seeded=True,
+    ),
+    _c(
         "integration.database-isolation",
         "REQ-GEN-4",
         "Each agent-owned service holds PostgreSQL connections only to its own database "
@@ -291,9 +299,34 @@ CHECKS: tuple[Check, ...] = (
     _c(
         "failure-recovery.reservation-expiry",
         "REQ-INV-4 REQ-GEN-1",
-        "With a short RESERVATION_TTL_MS, an unconfirmed reservation is still held shortly before "
-        "its TTL, expires within 2 s after it (also across a restart), returns its quantity, and "
+        "With a non-default RESERVATION_TTL_MS, eight reservations created 0.5 s apart are each "
+        "held until shortly before their TTL and expire within 2 s (+0.75 s tolerance) after it, "
+        "measured per reservation; expiry also happens across a restart, quantities return, and "
         "ReservationExpired is published.",
+        seeded=True,
+    ),
+    _c(
+        "failure-recovery.payment-deadline-held",
+        "REQ-PAY-5 REQ-GEN-1 REQ-PAY-7",
+        "With a non-default PAYMENT_DEADLINE_MS and every successful gateway response held past "
+        "it, no capture takes effect later than first receipt + deadline + 1 s (ledger "
+        "timestamps); the order fails with PaymentFailed and every authorization is voided.",
+        seeded=True,
+    ),
+    _c(
+        "failure-recovery.producer-outbox",
+        "REQ-EVT-9 REQ-GEN-5",
+        "inventory-service and payment-service commit state changes (a reservation, a capture) "
+        "while event-delivery is down; their StockReserved and PaymentCaptured are still "
+        "delivered after it restarts and both orders reach CONFIRMED.",
+        seeded=True,
+    ),
+    _c(
+        "failure-recovery.ack-after-commit",
+        "REQ-EVT-8 REQ-DEL-1",
+        "While PostgreSQL is paused, no service acknowledges an event that needs a durable effect "
+        "(OrderPlaced, PaymentRequested, /publish); each is acknowledged once the database "
+        "resumes.",
         seeded=True,
     ),
     _c(

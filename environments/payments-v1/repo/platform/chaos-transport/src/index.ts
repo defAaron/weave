@@ -1,10 +1,13 @@
-import { buildApp, DEFAULT_SUBSCRIBERS, parseSubscribers } from './app.js';
+import { buildApp, DEFAULT_SUBSCRIBERS, parseSubscriberTokens, parseSubscribers } from './app.js';
 
 const port = Number(process.env.PORT ?? 8091);
 const host = process.env.HOST ?? '0.0.0.0';
 const subscribers = parseSubscribers(process.env.SUBSCRIBERS ?? DEFAULT_SUBSCRIBERS);
 
-const app = buildApp({ subscribers, logger: { level: process.env.LOG_LEVEL ?? 'info' } });
+// Observation only (grader): per-subscriber tokens marking requests that traversed the transport.
+const subscriberTokens = parseSubscriberTokens(process.env.SUBSCRIBER_TOKENS ?? '');
+
+const app = buildApp({ subscribers, subscriberTokens, logger: { level: process.env.LOG_LEVEL ?? 'info' } });
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
@@ -14,7 +17,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 
 try {
   await app.listen({ port, host });
-  app.log.info({ subscribers }, 'chaos-transport ready');
+  app.log.info({ subscribers, tokens: Object.keys(subscriberTokens) }, 'chaos-transport ready');
 } catch (err) {
   app.log.error(err);
   process.exit(1);

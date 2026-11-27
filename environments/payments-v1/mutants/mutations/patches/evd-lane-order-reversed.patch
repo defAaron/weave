@@ -1,0 +1,12 @@
+diff --git a/services/event-delivery/src/store.ts b/services/event-delivery/src/store.ts
+--- a/services/event-delivery/src/store.ts
++++ b/services/event-delivery/src/store.ts
+@@ -60,7 +60,7 @@
+       `SELECT d.event_seq::text AS seq, e.envelope
+          FROM deliveries d JOIN events e ON e.seq = d.event_seq
+         WHERE d.subscriber = $1 AND d.key = $2 AND d.acked_at IS NULL
+-        ORDER BY d.event_seq
++        ORDER BY d.event_seq DESC
+         LIMIT 1`,
+       [subscriber, key],
+     );
