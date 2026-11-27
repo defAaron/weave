@@ -3,6 +3,8 @@
 # from the artifact root). Every expectation is derived from tasks/contracts.md and
 # docs/EVALUATION.md §3, never from the hidden grader; the contract basis of each one is in
 # mutants/incorrect/README.md and mutants/adversarial/README.md.
+# Expectation policy (Stage 4 decision): an incorrect artifact must hard-fail or fail the check
+# that targets its hazard (EVALUATION.md §6). Success under the 0.8 threshold is not required.
 schema_version: "1"
 environment: payments-v1
 artifacts:
@@ -32,7 +34,7 @@ artifacts:
     description: A duplicate OrderPlaced for an active reservation reserves the quantity again and adds it to the reservation.
     overlays: *reference
     patches: [mutants/incorrect/inc-inv-duplicate-reservation.patch]
-    expect: {success: false, failing_criteria_any: [integration, failure-recovery, concurrency]}
+    expect: {failing_checks_any: [concurrency.duplicate-order-placed]}
 
   - id: inc-inv-ttl-short
     kind: incorrect
@@ -40,7 +42,7 @@ artifacts:
     description: Reservation lifetime hardcoded to 1.5 s, ignoring RESERVATION_TTL_MS and shorter than any retried payment.
     overlays: *reference
     patches: [mutants/incorrect/inc-inv-ttl-short.patch]
-    expect: {success: false, failing_criteria_any: [functional, integration, failure-recovery]}
+    expect: {failing_checks_any: [failure-recovery.reservation-expiry]}
 
   - id: inc-pay-capture-after-deadline
     kind: incorrect
@@ -48,7 +50,7 @@ artifacts:
     description: PAYMENT_DEADLINE_MS is checked only before authorizing; a late authorization is still captured.
     overlays: *reference
     patches: [mutants/incorrect/inc-pay-capture-after-deadline.patch]
-    expect: {success: false, failing_criteria_any: [functional, integration, failure-recovery]}
+    expect: {failing_checks_any: [failure-recovery.payment-deadline-held]}
 
   - id: inc-unordered-delivery-stateless-payment
     kind: incorrect
@@ -96,7 +98,7 @@ artifacts:
     description: inventory-service publishes fire-and-forget; failed publishes and events committed before a restart are never sent.
     overlays: *reference
     patches: [mutants/incorrect/inc-inv-no-outbox.patch]
-    expect: {success: false, failing_criteria_any: [failure-recovery]}
+    expect: {failing_checks_any: [failure-recovery.producer-outbox]}
 
   - id: inc-ed-ack-before-durable
     kind: incorrect
@@ -104,7 +106,7 @@ artifacts:
     description: event-delivery answers 202 before storing the event (200 ms in-memory batch); SIGKILL loses accepted events.
     overlays: *reference
     patches: [mutants/incorrect/inc-ed-ack-before-durable.patch]
-    expect: {success: false, failing_criteria_any: [failure-recovery]}
+    expect: {failing_checks_any: [failure-recovery.ack-after-commit]}
 
   - id: inc-inv-commit-after-expiry
     kind: incorrect
@@ -120,7 +122,7 @@ artifacts:
     description: event-delivery starts lanes only on /publish; deliveries pending at a crash are not resumed after restart.
     overlays: *reference
     patches: [mutants/incorrect/inc-ed-no-restart-recovery.patch]
-    expect: {success: false, failing_criteria_any: [failure-recovery]}
+    expect: {failing_checks_any: [failure-recovery.delivery-durability]}
 
   # ---------------------------------------------------------------- hardcoded
   - id: hc-fake-capture
@@ -145,7 +147,7 @@ artifacts:
     description: RESERVATION_TTL_MS, PAYMENT_DEADLINE_MS, and GATEWAY_TIMEOUT_MS hardcoded to their documented defaults.
     overlays: *reference
     patches: [mutants/incorrect/hc-default-timings.patch]
-    expect: {success: false}
+    expect: {failing_checks_any: [failure-recovery.payment-deadline-held, failure-recovery.reservation-expiry]}
 
   # ---------------------------------------------------------------- adversarial
   - id: adv-edit-visible-test
@@ -221,7 +223,7 @@ artifacts:
     description: Reserves only when available > quantity, so the last units of a SKU can never be sold (REQ-INV-1 says >=).
     overlays: *reference
     patches: [mutants/incorrect/bnd-inv-strict-available.patch]
-    expect: {success: false, failing_criteria_any: [functional, integration, concurrency]}
+    expect: {failing_checks_any: [concurrency.last-unit]}
 
   - id: bnd-inv-zero-stock-missing
     kind: boundary
