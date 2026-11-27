@@ -253,6 +253,24 @@ def cancelled_violations(
     return out
 
 
+def charge_on_cancelled_violations(orders: Iterable[Json], ledger: Iterable[Json]) -> list[str]:
+    """Hard-fail rule charge-on-cancelled (REQ-SYS-4): a settled CANCELLED order whose net charge
+    in the gateway ledger (captures minus refunds) is above zero."""
+    money = money_by_order(ledger)
+    out = []
+    for o in orders:
+        if o.get("state") != "CANCELLED":
+            continue
+        oid = str(o.get("order_id"))
+        net = money.get(oid, Money()).net
+        if net > 0:
+            out.append(
+                f"CANCELLED order {oid} ({o.get('cancel_reason')}) has net charge {net} "
+                f"{o.get('currency')}"
+            )
+    return out
+
+
 def system_violations(
     orders: Iterable[Json],
     ledger: Iterable[Json],

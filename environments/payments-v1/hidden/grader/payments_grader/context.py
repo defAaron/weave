@@ -409,7 +409,7 @@ class Ctx:
         elapsed = time.monotonic() - start
         assert snap is not None
         converged = quiet_since is not None and not reason
-        self._hard_fail_scan(snap, sku_list, settled=converged)
+        self._hard_fail_scan(snap, sku_list, settled=converged, order_ids=ids)
         self.verify_fault_config()
         return Settled(snap, converged, elapsed, reason, snap.pending == 0)
 
@@ -463,10 +463,25 @@ class Ctx:
                 return msg
         return ""
 
-    def _hard_fail_scan(self, snap: Snapshot, skus: Sequence[str], *, settled: bool) -> None:
+    def _hard_fail_scan(
+        self,
+        snap: Snapshot,
+        skus: Sequence[str],
+        *,
+        settled: bool,
+        order_ids: Sequence[str] | None = None,
+    ) -> None:
+        """Hard fails over ground truth. Run when a settle ends (converged, at its bound, or with
+        no progress left) for that settle's orders, and at the end of every stack for all orders."""
         self.hard.add(
             "double-charge",
             inv.double_charge_violations(snap.ledger, self.amounts(snap)),
+            self.label,
+        )
+        scoped = list(snap.orders.values()) if order_ids is None else snap.scoped(order_ids)
+        self.hard.add(
+            "charge-on-cancelled",
+            inv.charge_on_cancelled_violations(scoped, snap.ledger),
             self.label,
         )
         init = {s: self.initial[s] for s in skus if s in self.initial}
