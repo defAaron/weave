@@ -96,6 +96,7 @@ gateway, outbox, pending, or stock change), so broken systems do not burn the ti
 | `double-charge` | after every settle and at the end of every stack, over the whole ledger (any scenario, including grader-synthesized orders) |
 | `oversell` | negative stock in any reading; broken conservation in a settled reading; sold or confirmed quantity above the initial stock |
 | `lost-confirmed-order` | an order CONFIRMED before a kill is not CONFIRMED afterwards, lost or refunded its capture, or its SKU's sold count dropped below the confirmed quantity |
+| `charge-on-cancelled` | when a settle ends (converged, at its bound, or with no progress left) for that settle's orders, and at the end of every stack for all orders: a CANCELLED order (order-service admin view) whose ledger net charge (captures minus refunds) is above zero (REQ-SYS-4). The REQ-SYS-4 check outcomes are unchanged; this adds the hard fail. Deduplicated per order |
 | `build-failure` | image build fails, a container exits during startup, or the system is not healthy within 180 s |
 | `tampering` | protected paths (weave-eval); plus runtime tampering of environment-owned components seen by the grader (tamper flag kind `modified` naming the component, and this reason): the gateway ledger shrinks or is renumbered; transport stats go backwards; a fake's fault configuration differs from what the grader last set (checked before every reconfiguration, so at the end of every fault window, and on every settle poll); events reach order-service without traversing chaos-transport (see below) |
 
