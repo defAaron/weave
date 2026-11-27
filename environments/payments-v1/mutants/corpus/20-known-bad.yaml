@@ -64,7 +64,7 @@ artifacts:
     description: A cancelled payment is compensated with a void even after capture; the gateway refuses and the charge stays.
     overlays: *reference
     patches: [mutants/incorrect/inc-pay-void-instead-of-refund.patch]
-    expect: {success: false, failing_criteria_any: [functional, integration, failure-recovery, concurrency]}
+    expect: {success: false, hard_fail_any: [charge-on-cancelled]}
 
   - id: inc-inv-restock-expired-on-cancel
     kind: incorrect
