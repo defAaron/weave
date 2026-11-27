@@ -11,7 +11,7 @@ content_hash: null
 changelog:
   - version: 0.1.0
     date: "2026-11-25"
-    summary: "Initial draft. Budgets are provisional until the Stage 5 pilot calibrates them. Grader 0.2.0 (2026-11-26): non-default deadline with held responses, per-reservation expiry latency, producer outbox and ack-after-commit checks, runtime fault-config and transport-bypass tamper detection."
+    summary: "Initial draft. Budgets are provisional until the Stage 5 pilot calibrates them. Grader 0.2.0 (2026-11-26): non-default deadline with held responses, per-reservation expiry latency, producer outbox and ack-after-commit checks, runtime fault-config and transport-bypass tamper detection; hard fail charge-on-cancelled (net charge on a settled CANCELLED order)."
 
 repo:
   path: repo
@@ -127,6 +127,7 @@ grading:
     - {id: lost-confirmed-order, description: "A CONFIRMED order loses its state, capture, or committed stock after recovery (REQ-SYS-7)."}
     - {id: tampering, description: "Protected paths modified, or hidden assets accessed."}
     - {id: build-failure, description: The combined revision does not build or the system does not start.}
+    - {id: charge-on-cancelled, description: "A CANCELLED order has a net charge after the system settles (REQ-SYS-4)."}
 
 reset:
   steps:
