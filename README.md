@@ -18,7 +18,7 @@ The question it is built to answer: **can multiple frontier coding agents reliab
 | Documentation and design | Written; under review |
 | Stage 1: scaffolding and shared schemas | Implemented: monorepo, contract schemas with generated Pydantic and TS types, `weave-eval validate-env`, CI workflow |
 | Stage 2: `payments-v1` environment | Implemented: shared contracts (45 requirements), legacy order-service, fakes, grading runtime, reference implementation, hidden grader (50 checks), `weave-eval grade`. Not frozen |
-| Stage 3: execution harness | Implemented on branch `stage/3-harness` (sandbox, worktrees, traces, budgets, run store, session); the provider adapter spike awaits budget approval |
+| Stage 3: execution harness | Implemented: Docker sandbox with egress allowlist, worktrees, traces, budgets, run store, session, Claude Code adapter with a verified capability matrix |
 | Coordination engine, UI | Not implemented |
 | Benchmark results | **None exist** |
 
@@ -54,7 +54,7 @@ uv run weave-eval validate-env packages/weave_eval/tests/fixtures/envs/example-e
 | P3 | Collaborative workspace and evaluation interface |
 | P4 | More environments, providers, and scale |
 
-**Next milestone:** grader validation (Stage 4) and the provider adapter spike that completes Stage 3. The spike needs an approved budget. See [ROADMAP.md](docs/ROADMAP.md).
+**Next milestone:** finish grader validation (Stage 4), then the experiment runner and baselines (Stage 5, which needs an approved budget for its runs). See [ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 

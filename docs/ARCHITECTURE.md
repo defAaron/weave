@@ -186,8 +186,8 @@ Long term: a local daemon executes agents while a hosted workspace syncs authori
 
 ## Open decisions
 
-- **First provider.** Candidate: Claude Code in headless mode, if its structured event stream exposes tool calls and usage. Verify in the adapter spike before building on it; record verified capabilities per provider.
-- **Mid-run intervention delivery.** Whether the provider supports injecting instructions into a running session, or only stop-and-resume. This affects intervention latency and the coordinated configuration's design.
+- **First provider.** Candidate: Claude Code in headless mode, if its structured event stream exposes tool calls and usage. Verify in the adapter spike before building on it; record verified capabilities per provider. *Spike result (Claude Code 2.1.332):* tool calls, per-result usage, and cost are exposed; all eight capabilities verified. See [providers/claude-code.md](providers/claude-code.md).
+- **Mid-run intervention delivery.** Whether the provider supports injecting instructions into a running session, or only stop-and-resume. This affects intervention latency and the coordinated configuration's design. *Spike result:* Claude Code accepts messages mid-run over `--input-format stream-json` (consumed at the next turn boundary) and an interrupt control request (cancels the running tool); stop-and-resume also works with a persisted session store. The sandbox runner needs an attached stdin before the harness can use it. See [providers/claude-code.md](providers/claude-code.md).
 - **Hidden-asset privacy.** Keeping `hidden/` and `reference/` in a public repository risks contaminating future model training data. Consider moving them to a private submodule before any published results.
 - **Grader language.** Python (pytest + Hypothesis) black-box over HTTP is the working assumption, because it keeps the grader out of the agents' TypeScript code. Revisit if contract types need sharing.
 - Local-first vs hosted vs hybrid, and the auth model that follows.
