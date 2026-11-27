@@ -16,8 +16,8 @@ Stages are grouped by priority (P0–P4) and carry execution tags. Tag meanings 
 | 0 | P0 | Docs & foundation | none | none | done |
 | 1 | P0 | Scaffolding & shared schemas | none | 0 | done |
 | 2 | P0 | Environment `payments-v1` + hidden grader | `orchestration` `branch` | 1 | done |
-| 3 | P0 | Execution harness | `orchestration` `branch` | 1 | not started |
-| 4 | P1 | Grader validation | `orchestration` `branch` | 2 | not started |
+| 3 | P0 | Execution harness | `orchestration` `branch` | 1 | done |
+| 4 | P1 | Grader validation | `orchestration` `branch` | 2 | in progress |
 | 5 | P1 | Experiment runner & baselines A/B/C | `orchestration` | 3, 4 | not started |
 | 6 | P1 | Metrics & failure analysis | `orchestration` `branch` | 5 (schemas from 1) | not started |
 | 7 | P2 | Code intelligence | `orchestration` `branch` | 1 (can start during P1) | not started |
@@ -116,6 +116,8 @@ Tags: `orchestration` `branch`. Integration branch `stage/3-harness`.
 | `harness/isolation-tests` | isolated_test | Tests that an agent container cannot read hidden paths, reach the internet, or see other worktrees |
 
 **Exit:** two instances of one provider run in separate sandboxed worktrees on `payments-v1`; traces are normalized into the run directory; isolation tests pass; capability matrix documented from verified behavior.
+
+**Status:** done. Isolation tests pass against real Docker (they found and fixed two sandbox holes). The Claude Code adapter spike verified all eight capabilities from real runs, including mid-run injection via stream-json input, for USD 0.0024 of an approved USD 5 budget; see [providers/claude-code.md](providers/claude-code.md). Two sandboxed Claude Code agents ran concurrently with normalized traces, snapshots, and a finalized run directory. Follow-ups: attach stdin in the sandbox runner for mid-run delivery (needed by Stage 8), and map provider-side limit exits to `budget_exhausted`.
 
 ## P1: Grader validation, baselines, traces, failure analysis
 
