@@ -20,6 +20,7 @@ from weave_core.adapters.claude_code import (
     PROMPT_ENV,
     QUIET_ENV,
     SETTING_FLAGS,
+    TOKEN_KEYS,
     ClaudeCodeAdapter,
 )
 from weave_core.budget.enforcer import AgentBudget, BudgetLimits
@@ -341,7 +342,83 @@ def test_result_without_cost_marks_it_unavailable() -> None:
     (usage,) = ClaudeCodeAdapter().parse_line(line)
     assert usage.cost_usd is None
     assert "cost_usd" in usage.unavailable and "output_tokens" in usage.unavailable
-    assert usage.usage_tokens == 3
+    # result.usage alone is not a total: it leaves out compaction and other auxiliary calls.
+    assert usage.usage_tokens is None and "input_tokens" in usage.unavailable
+    assert usage.payload["usage_source"] is None
+    assert usage.payload["main_loop_usage"] == {"input_tokens": 3}
+
+
+def model_counts(*counts: int, cost: float = 0.5) -> dict[str, Any]:
+    names = ("inputTokens", "outputTokens", "cacheCreationInputTokens", "cacheReadInputTokens")
+    return {**dict(zip(names, counts, strict=True)), "costUSD": cost}
+
+
+def result_usage(**fields: Any) -> ParsedEvent:
+    main_loop = dict(zip(TOKEN_KEYS, (1, 2, 3, 4), strict=True))
+    line = json.dumps({"type": "result", "usage": main_loop, **fields})
+    (usage,) = ClaudeCodeAdapter().parse_line(line)
+    assert usage.payload["main_loop_usage"] == main_loop
+    return usage
+
+
+def test_tokens_cover_every_model_and_call() -> None:
+    since = {"main": model_counts(10, 20, 30, 40), "aux": model_counts(1, 2, 3, 4, cost=0.25)}
+    cumulative = {"main": model_counts(90, 90, 90, 90)}
+    usage = result_usage(result_index=1, model_usage_since_last_result=since, modelUsage=cumulative)
+    assert [usage.payload[k] for k in TOKEN_KEYS] == [11, 22, 33, 44]
+    assert usage.usage_tokens == 110 and usage.cost_usd == 0.75 and usage.unavailable == ()
+    assert usage.payload["usage_source"] == "model_usage_since_last_result"
+    assert usage.payload["model_usage"]["aux"] == {
+        **dict(zip(TOKEN_KEYS, (1, 2, 3, 4), strict=True)),
+        "cost_usd": 0.25,
+    }
+
+
+def test_cumulative_usage_stands_in_only_for_the_first_result() -> None:
+    cumulative = {"main": model_counts(10, 20, 30, 40)}
+    first = result_usage(result_index=0, modelUsage=cumulative)
+    assert first.payload["usage_source"] == "modelUsage" and first.usage_tokens == 100
+    later = result_usage(result_index=1, modelUsage=cumulative)
+    assert later.payload["usage_source"] is None and later.usage_tokens is None
+    assert set(TOKEN_KEYS) <= set(later.unavailable) and not set(TOKEN_KEYS) & set(later.payload)
+
+
+def test_incomplete_token_counts_are_unavailable() -> None:
+    partial = model_counts(1, 2, 3, 4)
+    del partial["outputTokens"]
+    since = {"main": model_counts(10, 20, 30, 40), "aux": partial}
+    usage = result_usage(result_index=0, model_usage_since_last_result=since, modelUsage=since)
+    assert usage.unavailable == ("output_tokens",) and "output_tokens" not in usage.payload
+    assert usage.usage_tokens == 11 + 33 + 44
+    # Less than the main loop alone used: not a complete figure either.
+    usage = result_usage(
+        result_index=0, model_usage_since_last_result={"main": model_counts(0, 2, 3, 4)}
+    )
+    assert usage.unavailable == ("input_tokens",)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "totals", "main_loops"),
+    [
+        ("injection", [(10, 279, 531, 4996)], None),
+        ("interrupt", [(4, 96, 113, 1514), (6, 208, 553, 3596)], None),
+        ("max_budget", [(6, 166, 253, 3181)], [(4, 83, 153, 1514)]),
+        ("max_turns", [(4, 242, 118, 1514)], None),
+        ("not_logged_in", [(0, 0, 0, 0)], None),
+        ("resume", [(4, 10, 28, 1611)], None),
+        ("resume_missing", [(0, 0, 0, 0)], None),
+        ("tool_call", [(6, 118, 122, 3238)], None),
+    ],
+)
+def test_recorded_token_totals(
+    fixture: str, totals: list[tuple[int, ...]], main_loops: list[tuple[int, ...]] | None
+) -> None:
+    """Real recordings. Only in ``max_budget`` did the CLI make calls outside ``result.usage``."""
+    usages = [e for e in parse_fixture(fixture) if e.kind == "usage"]
+    assert [tuple(u.payload[k] for k in TOKEN_KEYS) for u in usages] == totals
+    loops = [tuple(u.payload["main_loop_usage"][k] for k in TOKEN_KEYS) for u in usages]
+    assert loops == (main_loops or totals)
+    assert [u.usage_tokens for u in usages] == [sum(t) for t in totals]
 
 
 def test_long_tool_output_is_clipped() -> None:

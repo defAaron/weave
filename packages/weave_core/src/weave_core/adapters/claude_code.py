@@ -20,12 +20,14 @@ Verified against Claude Code 2.1.332 in ``weave/agent-sandbox:0.1.0-claude`` (se
 - ``user`` -> ``tool_result`` per ``tool_result`` block, ``message`` per text block or plain-string
   content (injected or replayed user messages). Messages the CLI wrote itself (``isSynthetic``, such
   as the summary after a compaction) are marked ``synthetic``.
-- ``result`` -> ``usage`` with the provider's per-result token counts (``usage``) and the cost delta
-  since the previous result (``model_usage_since_last_result[*].costUSD``). ``total_cost_usd`` is
-  cumulative for the process, so it is recorded as ``total_cost_usd_cumulative`` and used as the
-  delta only for the first result. ``usage_tokens`` is input + output + cache creation + cache read
-  tokens. An error result (``is_error``) also yields an ``error`` event (``error_max_turns``,
-  ``error_max_budget_usd``, ``error_during_execution``, ...).
+- ``result`` -> ``usage`` with the token counts and cost since the previous result, summed over the
+  models in ``model_usage_since_last_result``. That covers every call the CLI made, including
+  compactions. ``result.usage`` leaves those out, so it is recorded apart as ``main_loop_usage`` and
+  never used as the total. ``modelUsage`` and ``total_cost_usd`` are cumulative, so they stand in
+  only for the first result. ``usage_source`` names the field the counts came from. A count with no
+  complete figure is listed unavailable. ``usage_tokens`` is input + output + cache creation +
+  cache read tokens. An error result (``is_error``) also yields an ``error`` event
+  (``error_max_turns``, ``error_max_budget_usd``, ``error_during_execution``, ...).
 - ``control_response`` -> ``message``. Anything else -> a derived ``message`` naming the type.
 
 Cost is what the CLI reports (``costBasis: "list"``: computed by the client at list price), not an
@@ -99,6 +101,13 @@ TOKEN_KEYS: Final = (
     "cache_creation_input_tokens",
     "cache_read_input_tokens",
 )
+MODEL_USAGE_KEYS: Final[Mapping[str, str]] = {
+    "input_tokens": "inputTokens",
+    "output_tokens": "outputTokens",
+    "cache_creation_input_tokens": "cacheCreationInputTokens",
+    "cache_read_input_tokens": "cacheReadInputTokens",
+}
+"""Names of :data:`TOKEN_KEYS` in the CLI's per-model usage."""
 
 
 def _clip(value: Any) -> Any:
@@ -391,16 +400,26 @@ class ClaudeCodeAdapter:
     @staticmethod
     def _result(obj: Mapping[str, Any]) -> list[ParsedEvent]:
         usage = _dict(obj.get("usage"))
-        payload: dict[str, Any] = {}
+        main_loop = {
+            key: value
+            for key in TOKEN_KEYS
+            if (value := _non_negative_int(usage.get(key))) is not None
+        }
+        source, by_model = ClaudeCodeAdapter._model_usage(obj)
+        payload: dict[str, Any] = {"usage_source": source}
         unavailable: list[str] = []
         tokens: int | None = None
         for key in TOKEN_KEYS:
-            value = _non_negative_int(usage.get(key))
-            if value is None:
+            value = ClaudeCodeAdapter._total(by_model, key)
+            # A total below the main loop's own count cannot cover every call.
+            if value is None or value < main_loop.get(key, 0):
                 unavailable.append(key)
                 continue
             payload[key] = value
             tokens = (tokens or 0) + value
+        payload["main_loop_usage"] = main_loop
+        if by_model is not None:
+            payload["model_usage"] = by_model
         cost = ClaudeCodeAdapter._cost_delta(obj)
         if cost is None:
             unavailable.append("cost_usd")
@@ -443,6 +462,41 @@ class ClaudeCodeAdapter:
                 detail["result"] = _clip(obj["result"])
             events.append(ParsedEvent(kind="error", payload=detail))
         return events
+
+    @staticmethod
+    def _model_usage(
+        obj: Mapping[str, Any],
+    ) -> tuple[str | None, dict[str, dict[str, int | float]] | None]:
+        """Usage of this result alone by model, and the field it came from (None if there is none).
+
+        ``modelUsage`` is cumulative, so it stands in only for the first result. For a *resumed*
+        session it also counts the earlier processes; nothing in the result shows that, so
+        ``usage_source`` is what tells the two apart."""
+        source = "model_usage_since_last_result"
+        if source not in obj and obj.get("result_index", 0) == 0:
+            source = "modelUsage"
+        raw = obj.get(source)
+        if not isinstance(raw, dict):
+            return None, None
+        by_model: dict[str, dict[str, int | float]] = {}
+        for model, reported in raw.items():
+            counts: dict[str, int | float] = {}
+            for key, name in MODEL_USAGE_KEYS.items():
+                value = _non_negative_int(_dict(reported).get(name))
+                if value is not None:
+                    counts[key] = value
+            cost = _non_negative_float(_dict(reported).get("costUSD"))
+            if cost is not None:
+                counts["cost_usd"] = cost
+            by_model[model] = counts
+        return source, by_model
+
+    @staticmethod
+    def _total(by_model: Mapping[str, Mapping[str, int | float]] | None, key: str) -> int | None:
+        """Sum over models, or None unless every model reports ``key``. No models means no calls."""
+        if by_model is None or any(key not in counts for counts in by_model.values()):
+            return None
+        return sum(int(counts[key]) for counts in by_model.values())
 
     @staticmethod
     def _cost_delta(obj: Mapping[str, Any]) -> float | None:
