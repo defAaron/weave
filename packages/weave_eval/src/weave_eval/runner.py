@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import fcntl
 import os
+import subprocess
 import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -28,6 +29,7 @@ from weave_core.adapters.claude_code import ClaudeCodeAdapter
 from weave_core.integration import ExportError, export_revision
 from weave_core.runstore import RunNotFoundError, RunStore, StoredRun
 from weave_core.sandbox.base import NetworkPolicy
+from weave_core.sandbox.docker import DockerCli, ImageInfo
 from weave_core.service_check import ServiceProbe
 from weave_core.session import (
     AgentSpec,
@@ -63,6 +65,9 @@ class Collaborators:
     session: Callable[[SessionConfig], SessionResult] = run_session
     grader: Grader = grade
     remove_containers: Callable[[str], None] = remove_run_containers
+    image_info: Callable[[str], ImageInfo | None] = field(
+        default_factory=lambda: DockerCli().image_info
+    )
 
 
 def session_config(
@@ -266,6 +271,7 @@ class ExperimentRunner:
                 f"not starting {run_id}: {len(invalid)} invalid run(s) ({', '.join(invalid)}), "
                 f"the limit is {e.definition.max_invalid_runs}"
             )
+        self._check_image(run_id)
         ceiling = e.definition.budget.ceiling_usd
         if ceiling is not None:
             cap = e.run_cap_usd(config_id)
@@ -283,6 +289,31 @@ class ExperimentRunner:
             missing = [n for n in launch_command(agent).credential_env if not os.environ.get(n)]
             if missing:
                 raise ExperimentError(f"not starting {run_id}: {', '.join(missing)} is not set")
+
+    def _check_image(self, next_run: str) -> None:
+        """All runs of an experiment use the same image. A tag can be rebuilt between two runs."""
+        name = self.experiment.definition.agent.image
+        used = {
+            image.digest: run_id
+            for run_id, _ in self.experiment.run_ids()
+            if (run := self._stored(run_id)) is not None
+            for image in run.manifest.container_images
+            if image.name == name
+        }
+        if not used:
+            return
+        try:
+            info = self._do.image_info(name)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ExperimentError(f"cannot inspect image {name}: {exc}") from exc
+        if info is None:
+            raise ExperimentError(f"not starting {next_run}: image {name} not found locally")
+        for digest, run_id in used.items():
+            if digest != info.id:
+                raise ExperimentError(
+                    f"not starting {next_run}: the image {name} is now {info.id}, but {run_id} "
+                    f"used {digest}. Restore that image, or use a new experiment id"
+                )
 
     def _execute(self, run_id: str, config_id: str) -> None:
         self._log(f"{run_id}: starting {config_id}")

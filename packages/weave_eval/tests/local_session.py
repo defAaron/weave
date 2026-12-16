@@ -85,15 +85,18 @@ class LocalSessions:
     """Agents whose sandbox cannot start."""
     inside: Callable[[Sequence[str]], str | None] = lambda _argv: None
     """Answers commands run next to an agent."""
-    images: bool = True
-    """Whether the sandbox image exists."""
+    image_id: str | None = IMAGE_ID
+    """Id of the sandbox image, whatever its name. None: it does not exist."""
+
+    def image_info(self, _image: str) -> ImageInfo | None:
+        return None if self.image_id is None else ImageInfo(id=self.image_id)
 
     def __call__(self, config: SessionConfig) -> SessionResult:
         self.configs.append(config)
         return Session(
             config,
             runner_factory=lambda _forbidden: _Runner(self),
-            image_info=lambda _image: ImageInfo(id=IMAGE_ID) if self.images else None,
+            image_info=self.image_info,
         ).run()
 
 

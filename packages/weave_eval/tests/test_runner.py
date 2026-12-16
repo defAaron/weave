@@ -164,7 +164,9 @@ class Lab:
         return ExperimentRunner(
             load_experiment(self.file()),
             self.runs_dir,
-            collaborators=Collaborators(self.sessions, count, self.removed.append),
+            collaborators=Collaborators(
+                self.sessions, count, self.removed.append, self.sessions.image_info
+            ),
             log=self.logs.append,
         )
 
@@ -311,7 +313,7 @@ def test_missing_credential_stops_before_a_run_is_created(
 
 
 def test_image_that_does_not_exist_stops_before_a_run_is_created(lab: Lab) -> None:
-    lab.sessions.images = False
+    lab.sessions.image_id = None
     with pytest.raises(ExperimentError, match="image unused not found locally"):
         lab.run()
     assert lab.sessions.specs == []
@@ -324,6 +326,37 @@ def test_the_files_image_is_used_and_its_id_recorded_for_every_run(lab: Lab) -> 
     for run_id in RunStore(lab.runs_dir).list_runs():
         (image,) = RunStore(lab.runs_dir).load(run_id).manifest.container_images
         assert (image.name, image.digest) == ("unused", IMAGE_ID)
+
+
+def test_rebuilt_image_is_not_mixed_into_the_experiment(lab: Lab) -> None:
+    def crash(*_: Any, **__: Any) -> GradeResult:
+        raise GradingError("down")
+
+    lab.grader = crash
+    with pytest.raises(ExperimentError, match="could not be graded"):
+        lab.run()
+    launched = len(lab.sessions.configs)
+
+    lab.grader = grade
+    lab.sessions.image_id = rebuilt = "sha256:" + "ef" * 32
+    with pytest.raises(ExperimentError) as refusal:
+        lab.run()
+    assert "not starting exp-02-baseline-b: the image unused" in str(refusal.value)
+    assert IMAGE_ID in str(refusal.value) and rebuilt in str(refusal.value)
+    assert len(lab.sessions.configs) == launched
+    assert RunStore(lab.runs_dir).list_runs() == ["exp-01-baseline-a"]
+    # The stored run stays valid, and its missing grade was made up for.
+    (summary,) = lab.runner().summaries()
+    assert (summary.valid, summary.outcome) == (True, "graded")
+
+    lab.sessions.image_id = IMAGE_ID
+    assert len(lab.run()) == 3
+
+
+def test_finished_experiment_does_not_need_its_image(lab: Lab) -> None:
+    lab.run()
+    lab.sessions.image_id = "sha256:" + "ef" * 32
+    assert len(lab.run()) == 3
 
 
 # -- watched service ----------------------------------------------------------------------------
