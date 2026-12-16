@@ -291,6 +291,51 @@ def test_unparseable_and_unknown_lines() -> None:
     assert adapter.parse_line('{"type": "system", "subtype": "thinking_tokens"}') == []
 
 
+def test_compaction_is_recorded() -> None:
+    """Field names and values as CLI 2.1.332 emitted them against the local fake server."""
+    adapter = ClaudeCodeAdapter()
+
+    def parse(**obj: Any) -> ParsedEvent:
+        (event,) = adapter.parse_line(json.dumps(obj))
+        return event
+
+    metadata = {
+        "trigger": "auto",
+        "pre_tokens": 66672,
+        "post_tokens": 7279,
+        "cumulative_dropped_tokens": 59393,
+        "duration_ms": 17,
+    }
+    boundary = parse(type="system", subtype="compact_boundary", compact_metadata=metadata)
+    assert boundary.kind == "message" and boundary.unavailable == ()
+    assert boundary.usage_tokens is None  # the CLI's own count, never charged as usage
+    assert boundary.payload == {
+        "event": "system",
+        "subtype": "compact_boundary",
+        "trigger": "auto",
+        "pre_tokens": 66672,
+        "post_tokens": 7279,
+        "duration_ms": 17,
+    }
+    bare = parse(type="system", subtype="compact_boundary")
+    assert bare.unavailable == ("trigger", "pre_tokens", "post_tokens", "duration_ms")
+
+    failed = parse(
+        type="system", subtype="status", status=None, compact_result="failed", compact_error="x"
+    )
+    assert failed.payload == {
+        "event": "system",
+        "subtype": "status",
+        "status": None,
+        "compact_result": "failed",
+        "compact_error": "x",
+    }
+
+    content = [{"type": "text", "text": "This session is being continued"}]
+    summary = parse(type="user", isSynthetic=True, message={"role": "user", "content": content})
+    assert summary.payload["synthetic"] is True
+
+
 def test_result_without_cost_marks_it_unavailable() -> None:
     line = json.dumps({"type": "result", "result_index": 1, "usage": {"input_tokens": 3}})
     (usage,) = ClaudeCodeAdapter().parse_line(line)
