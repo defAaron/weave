@@ -17,7 +17,7 @@ from weave_core.sandbox.docker import SandboxOptions
 
 from .conftest import EgressTarget, World
 
-pytestmark = pytest.mark.docker
+pytestmark = [pytest.mark.docker, pytest.mark.usefixtures("docker_images")]
 
 
 def _tcp(host: str, port: int) -> str:
