@@ -114,9 +114,25 @@ Ids match between call and result. Rejected or interrupted tools come back as `t
 
 ### usage_reporting: verified (once per result)
 
-`result.usage` reports `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, and
-`cache_read_input_tokens` *for that result*. In r05 the second result showed `output_tokens: 208`,
-which equals its `model_usage_since_last_result`.
+`model_usage_since_last_result` reports input, output, cache creation, and cache read tokens per
+model *for that result*. The adapter records their sums over models. `result.usage` has the same four
+counts for the main loop only: it leaves out compactions and some other auxiliary calls (see
+"Auto-compaction"). It equals the per-model figures in every recording except `max_budget.jsonl`.
+
+| `max_budget.jsonl` | Input | Output | Cache creation | Cache read | Sum |
+|---|---:|---:|---:|---:|---:|
+| `result.usage` (recorded as `main_loop_usage`) | 4 | 83 | 153 | 1,514 | 1,754 |
+| `model_usage_since_last_result` (recorded as the total) | 6 | 166 | 253 | 3,181 | 3,606 |
+
+If `model_usage_since_last_result` is missing, the cumulative `modelUsage` stands in, for the first
+result of a process only. `usage_source` records which one was used. A count that some model does not
+report, or that is smaller than the main loop's own, is listed as unavailable; `result.usage` is
+never used in its place.
+
+**Caveat:** in a *resumed* session, `modelUsage` and `total_cost_usd` also count the earlier
+processes (`resume.jsonl`, first result: cache creation 125 against 28 since the last result). The
+stand-in would overcount there. The pinned CLI sent `model_usage_since_last_result` in every recording
+except `resume_missing.jsonl`, which made no calls, and Weave does not resume sessions today.
 
 **Caveat:** the `usage` on `assistant` events is not usable. It is the stream-start snapshot: in
 r01 the assistant events showed `output_tokens` 16 and 5, while the result showed 119. It is
@@ -280,10 +296,11 @@ event is named `success`; read its `terminal_reason`.
 
 **`result.usage` leaves out compaction calls.** With 3 compactions, `usage` reported 198,942 cache
 creation tokens and `model_usage_since_last_result` reported 383,278. The difference is exactly the
-three compaction requests. `total_cost_usd` includes them. The adapter takes token counts from
-`usage`, so **token counts of a run that compacted are too low, while its cost is complete**. The
-real recording `max_budget.jsonl` shows the same kind of gap without compaction (253 against 153
-cache creation tokens). The full figures are in `stdout.log`.
+three compaction requests. `total_cost_usd` includes them. The adapter therefore takes token counts
+from `model_usage_since_last_result`, so **recorded tokens and cost cover the same calls**. In a fake
+run with compactions the recorded counts equal the sum of everything the server served, for each of
+the four types. The `result.usage` figures are kept as `main_loop_usage`; the difference is what
+compactions and other auxiliary calls used.
 
 **Checking a real run for the price step.** The CLI's list-price cost applies the step per request.
 In the no-crossing 8-call run, `total_cost_usd` equalled the low rates applied to `modelUsage`
@@ -328,7 +345,7 @@ when the telemetry host was denied. With the telemetry variables set, init repor
 | assistant `error` field | `error` |
 | user string content / text block | `message` (`role: user`; injected or replayed messages; `synthetic: true` when the CLI wrote it, such as a compaction summary) |
 | user `tool_result` | `tool_result` (content clipped at 8000 chars) |
-| `result` | `usage` (tokens, `cost_usd` delta, `total_cost_usd_cumulative`, subtype, turns, terminal reason), plus `error` when `is_error` |
+| `result` | `usage` (tokens of all calls, `usage_source`, `main_loop_usage` from `result.usage`, `model_usage` with tokens and `cost_usd` per model, `cost_usd` delta, `total_cost_usd_cumulative`, subtype, turns, terminal reason), plus `error` when `is_error` |
 | `control_response` | `message` with `event: control_response` |
 
 ## Run manifest
@@ -360,6 +377,9 @@ One run (`run-claude-code-demo`, 2026-11-26):
   | alpha | 8 | 475 | 2128 | 3395 | USD 0.000538 |
   | beta | 8 | 420 | 2069 | 3383 | USD 0.000503 |
 
+  The token counts in this table came from `result.usage`, which the adapter used at the time. At
+  Haiku 5.5's low rates they reproduce the costs shown, so no auxiliary call was missing here.
+
 - **Results:** final patches added `NOTES.md` / `TODO.md` with the requested line.
 - **Egress:** no denials.
 - **Key and cleanup:** an in-process check found the key in no file of the run directory, and no
@@ -373,8 +393,10 @@ One run (`run-claude-code-demo`, 2026-11-26):
 - **Usage granularity.** Tokens and cost arrive only on `result`, so harness budgets act after
   the fact in `-p` mode. The provider's `--max-budget-usd` / `--max-turns` are the real-time
   limits, and they can overshoot by one API call.
-- **Token counts with compaction.** `result.usage` omits compaction calls (see "Auto-compaction"), so
-  token comparisons and harness token budgets undercount runs that compact.
+- **Token totals depend on one CLI field.** `model_usage_since_last_result` is the only per-result
+  figure that covers compaction calls. That it covers all of them was checked against the fake server
+  only. Counts recorded before this change came from `result.usage` and can be too low. If one type is
+  unavailable, the harness token budget is charged with the remaining types only.
 - **Compaction window.** 100,000 is the lowest value the CLI accepts, and a single very large turn
   can pass it. The flag limits the price step; it does not rule it out.
 - **Cost basis.** Cost is client-computed at list price (`costBasis: "list"`), not billed amounts.
@@ -382,7 +404,7 @@ One run (`run-claude-code-demo`, 2026-11-26):
   environment-provided agent instructions is an experiment-design choice.
 - **Extra output tokens.** `result.usage.output_tokens` (119 in r01) exceeded the sum of
   per-message snapshots, and more API connections were made than model turns. The CLI appears to
-  make auxiliary model calls; they are included in the reported totals.
+  make auxiliary model calls; the recorded totals include those the CLI reports per model.
 - **Version drift.** Stream fields beyond those mapped here (`stop_details`, `iterations`, many
   init fields) are not relied on. Re-verify the matrix when the CLI version changes; the matrix
   file is versioned.
