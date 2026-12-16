@@ -23,7 +23,7 @@ pilot number is published as a result.
 |---|---|---|---|---|
 | 1 | Agents cannot install dependencies | `npm ci` fails in `weave/agent-sandbox:0.1.0` with no network. Agents get `provider_only` egress, whose allowlist is `api.anthropic.com`, so the npm registry is blocked too. Every prompt tells them to run `npm ci` | Put an offline npm cache for the lockfile in an environment-specific image. Do not allowlist the registry: that opens a path out | Blocker 3's check passes |
 | 2 | No PostgreSQL is running in the sandbox | `pg_isready` reports no response. The image has the binaries, and the prompts only say a server must be reachable | Start a server before the agent, or say in the prompt how to start one | Blocker 3's check passes |
-| 3 | Nothing proves an agent can finish the task's own checklist | Gaps 1 and 2 were not caught by a test | Add a scripted-agent test running `npm ci`, `npm run build`, `npm test`, `scripts/dev-up.sh`, and `npm run test:e2e` under the real sandbox settings | The steps that should pass on the starting repository pass in CI. They pass locally on macOS for blockers 1 to 3. Linux CI has not confirmed them yet: Docker Hub refuses the base image pulls with HTTP 429 |
+| 3 | Nothing proves an agent can finish the task's own checklist | Gaps 1 and 2 were not caught by a test | Add a scripted-agent test running `npm ci`, `npm run build`, `npm test`, `scripts/dev-up.sh`, and `npm run test:e2e` under the real sandbox settings | The steps that should pass on the starting repository pass in CI. For blockers 1 to 3 they do, on Linux CI too (PR #5, merged on 2026-12-16). The base images come from Amazon's public mirror |
 | 4 | No experiment runner. **Cleared** | `weave-eval run` did not exist | Stage 5, step 1 | A scripted run goes from launch to stored grade: `experiments/scripted-pipeline/` |
 | 5 | No step combines three agents' revisions | Specified in ARCHITECTURE.md; no code in `packages/` | Apply each agent's owned paths to the base commit in a fixed order. Record edits outside owned paths as a combination failure | Unit tests cover clean, overlapping, and out-of-bounds changes |
 | 6 | Reasoning effort is not pinned | `ClaudeCodeAdapter` has no effort option, so runs use the CLI's default | Pass `--effort` (listed in CLI 2.1.332's help), verify it takes effect, record it in the run manifest | The manifest shows the effort used |
@@ -47,7 +47,7 @@ until their approval block is filled in and `effort` is chosen. Their two spends
 | Model | `claude-haiku-5-5` for every agent |
 | Context | Same auto-compaction window for every agent, set to keep prompts under 100K tokens |
 | Effort | One fixed level for all runs, chosen when blocker 6 is cleared |
-| CLI and image | Claude Code 2.1.332 in `weave/payments-v1-agent:0.2.0-claude`, named in the experiment file; image id recorded per run |
+| CLI and image | Claude Code 2.1.332 in `weave/payments-v1-agent:0.2.0-claude`, named in the experiment file; image id recorded per run and the same for all of them |
 | Grader | 0.2.0, seeds 11, 23, 37 |
 | Success | No hard failure and composite of at least 0.8 |
 | Budget rule | Equal **total** spend per run: A gets USD 0.75; B gets USD 0.25 per agent |
