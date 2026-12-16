@@ -50,6 +50,9 @@ class AgentLaunchSpec:
     extra: Mapping[str, Any] = field(default_factory=dict)
 
 
+SettingValue = str | int | float | bool | None
+
+
 @dataclass(frozen=True)
 class LaunchCommand:
     argv: Sequence[str]
@@ -59,6 +62,9 @@ class LaunchCommand:
     """Names of credential variables the provider needs (e.g. an API key variable)."""
     allowed_hosts: Sequence[str] = ()
     """Egress allowlist for the provider endpoint when network policy is provider_only."""
+    settings: Mapping[str, SettingValue] = field(default_factory=dict)
+    """Provider options exactly as ``argv`` carries them, for the run manifest. ``None`` means the
+    adapter supports the option but it was not set. Never put a secret here."""
 
 
 @dataclass(frozen=True)

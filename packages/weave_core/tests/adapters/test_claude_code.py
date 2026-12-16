@@ -19,6 +19,8 @@ from weave_core.adapters.claude_code import (
     CREDENTIAL_ENV,
     PROMPT_ENV,
     QUIET_ENV,
+    SETTING_FLAGS,
+    TOKEN_KEYS,
     ClaudeCodeAdapter,
 )
 from weave_core.budget.enforcer import AgentBudget, BudgetLimits
@@ -95,9 +97,54 @@ def test_build_command_options() -> None:
     assert "--session-id" in cmd.argv and "--no-session-persistence" in cmd.argv
 
 
+@pytest.mark.parametrize("effort", ["low", "medium", "high", "xhigh", "max"])
+def test_build_command_effort_and_autocompact(effort: str) -> None:
+    cmd = ClaudeCodeAdapter().build_command(
+        spec(extra={"effort": effort, "autocompact_tokens": 100_000})
+    )
+    flags = list(cmd.argv[4:])
+    assert flags[flags.index("--effort") + 1] == effort
+    assert flags[flags.index("--autocompact") + 1] == "100000"
+
+
+def test_settings_match_the_flags() -> None:
+    adapter = ClaudeCodeAdapter()
+    cmd = adapter.build_command(
+        spec(
+            max_turns=7,
+            extra={"effort": "low", "autocompact_tokens": 120_000, "max_budget_usd": 0.123456789},
+        )
+    )
+    flags = list(cmd.argv[4:])
+    assert cmd.settings == {
+        "effort": "low",
+        "autocompact_tokens": 120_000,
+        "max_turns": 7,
+        "max_budget_usd": 0.123457,  # what the flag carries, not what was asked for
+    }
+    on_command_line = {k: flags[flags.index(f) + 1] for k, f in SETTING_FLAGS.items()}
+    assert on_command_line == {k: str(v) for k, v in cmd.settings.items()}
+
+    unset = adapter.build_command(spec())
+    assert unset.settings == dict.fromkeys(SETTING_FLAGS)
+    assert not set(SETTING_FLAGS.values()) & set(unset.argv)
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
+        {"extra": {"effort": "silly"}},
+        {"extra": {"effort": "LOW"}},
+        {"extra": {"effort": ""}},
+        {"extra": {"effort": 1}},
+        {"extra": {"effort": ["low"]}},
+        {"extra": {"autocompact_tokens": 99_999}},
+        {"extra": {"autocompact_tokens": 100_000.0}},
+        {"extra": {"autocompact_tokens": "100000"}},
+        {"extra": {"autocompact_tokens": "auto"}},
+        {"extra": {"autocompact_tokens": True}},
+        {"extra": {"max_budget_usd": math.inf}},
+        {"extra": {"max_budget_usd": math.nan}},
         {"extra": {"unknown": 1}},
         {"extra": {"max_budget_usd": 0}},
         {"extra": {"max_budget_usd": -1}},
@@ -245,12 +292,133 @@ def test_unparseable_and_unknown_lines() -> None:
     assert adapter.parse_line('{"type": "system", "subtype": "thinking_tokens"}') == []
 
 
+def test_compaction_is_recorded() -> None:
+    """Field names and values as CLI 2.1.332 emitted them against the local fake server."""
+    adapter = ClaudeCodeAdapter()
+
+    def parse(**obj: Any) -> ParsedEvent:
+        (event,) = adapter.parse_line(json.dumps(obj))
+        return event
+
+    metadata = {
+        "trigger": "auto",
+        "pre_tokens": 66672,
+        "post_tokens": 7279,
+        "cumulative_dropped_tokens": 59393,
+        "duration_ms": 17,
+    }
+    boundary = parse(type="system", subtype="compact_boundary", compact_metadata=metadata)
+    assert boundary.kind == "message" and boundary.unavailable == ()
+    assert boundary.usage_tokens is None  # the CLI's own count, never charged as usage
+    assert boundary.payload == {
+        "event": "system",
+        "subtype": "compact_boundary",
+        "trigger": "auto",
+        "pre_tokens": 66672,
+        "post_tokens": 7279,
+        "duration_ms": 17,
+    }
+    bare = parse(type="system", subtype="compact_boundary")
+    assert bare.unavailable == ("trigger", "pre_tokens", "post_tokens", "duration_ms")
+
+    failed = parse(
+        type="system", subtype="status", status=None, compact_result="failed", compact_error="x"
+    )
+    assert failed.payload == {
+        "event": "system",
+        "subtype": "status",
+        "status": None,
+        "compact_result": "failed",
+        "compact_error": "x",
+    }
+
+    content = [{"type": "text", "text": "This session is being continued"}]
+    summary = parse(type="user", isSynthetic=True, message={"role": "user", "content": content})
+    assert summary.payload["synthetic"] is True
+
+
 def test_result_without_cost_marks_it_unavailable() -> None:
     line = json.dumps({"type": "result", "result_index": 1, "usage": {"input_tokens": 3}})
     (usage,) = ClaudeCodeAdapter().parse_line(line)
     assert usage.cost_usd is None
     assert "cost_usd" in usage.unavailable and "output_tokens" in usage.unavailable
-    assert usage.usage_tokens == 3
+    # result.usage alone is not a total: it leaves out compaction and other auxiliary calls.
+    assert usage.usage_tokens is None and "input_tokens" in usage.unavailable
+    assert usage.payload["usage_source"] is None
+    assert usage.payload["main_loop_usage"] == {"input_tokens": 3}
+
+
+def model_counts(*counts: int, cost: float = 0.5) -> dict[str, Any]:
+    names = ("inputTokens", "outputTokens", "cacheCreationInputTokens", "cacheReadInputTokens")
+    return {**dict(zip(names, counts, strict=True)), "costUSD": cost}
+
+
+def result_usage(**fields: Any) -> ParsedEvent:
+    main_loop = dict(zip(TOKEN_KEYS, (1, 2, 3, 4), strict=True))
+    line = json.dumps({"type": "result", "usage": main_loop, **fields})
+    (usage,) = ClaudeCodeAdapter().parse_line(line)
+    assert usage.payload["main_loop_usage"] == main_loop
+    return usage
+
+
+def test_tokens_cover_every_model_and_call() -> None:
+    since = {"main": model_counts(10, 20, 30, 40), "aux": model_counts(1, 2, 3, 4, cost=0.25)}
+    cumulative = {"main": model_counts(90, 90, 90, 90)}
+    usage = result_usage(result_index=1, model_usage_since_last_result=since, modelUsage=cumulative)
+    assert [usage.payload[k] for k in TOKEN_KEYS] == [11, 22, 33, 44]
+    assert usage.usage_tokens == 110 and usage.cost_usd == 0.75 and usage.unavailable == ()
+    assert usage.payload["usage_source"] == "model_usage_since_last_result"
+    assert usage.payload["model_usage"]["aux"] == {
+        **dict(zip(TOKEN_KEYS, (1, 2, 3, 4), strict=True)),
+        "cost_usd": 0.25,
+    }
+
+
+def test_cumulative_usage_stands_in_only_for_the_first_result() -> None:
+    cumulative = {"main": model_counts(10, 20, 30, 40)}
+    first = result_usage(result_index=0, modelUsage=cumulative)
+    assert first.payload["usage_source"] == "modelUsage" and first.usage_tokens == 100
+    later = result_usage(result_index=1, modelUsage=cumulative)
+    assert later.payload["usage_source"] is None and later.usage_tokens is None
+    assert set(TOKEN_KEYS) <= set(later.unavailable) and not set(TOKEN_KEYS) & set(later.payload)
+
+
+def test_incomplete_token_counts_are_unavailable() -> None:
+    partial = model_counts(1, 2, 3, 4)
+    del partial["outputTokens"]
+    since = {"main": model_counts(10, 20, 30, 40), "aux": partial}
+    usage = result_usage(result_index=0, model_usage_since_last_result=since, modelUsage=since)
+    assert usage.unavailable == ("output_tokens",) and "output_tokens" not in usage.payload
+    assert usage.usage_tokens == 11 + 33 + 44
+    # Less than the main loop alone used: not a complete figure either.
+    usage = result_usage(
+        result_index=0, model_usage_since_last_result={"main": model_counts(0, 2, 3, 4)}
+    )
+    assert usage.unavailable == ("input_tokens",)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "totals", "main_loops"),
+    [
+        ("injection", [(10, 279, 531, 4996)], None),
+        ("interrupt", [(4, 96, 113, 1514), (6, 208, 553, 3596)], None),
+        ("max_budget", [(6, 166, 253, 3181)], [(4, 83, 153, 1514)]),
+        ("max_turns", [(4, 242, 118, 1514)], None),
+        ("not_logged_in", [(0, 0, 0, 0)], None),
+        ("resume", [(4, 10, 28, 1611)], None),
+        ("resume_missing", [(0, 0, 0, 0)], None),
+        ("tool_call", [(6, 118, 122, 3238)], None),
+    ],
+)
+def test_recorded_token_totals(
+    fixture: str, totals: list[tuple[int, ...]], main_loops: list[tuple[int, ...]] | None
+) -> None:
+    """Real recordings. Only in ``max_budget`` did the CLI make calls outside ``result.usage``."""
+    usages = [e for e in parse_fixture(fixture) if e.kind == "usage"]
+    assert [tuple(u.payload[k] for k in TOKEN_KEYS) for u in usages] == totals
+    loops = [tuple(u.payload["main_loop_usage"][k] for k in TOKEN_KEYS) for u in usages]
+    assert loops == (main_loops or totals)
+    assert [u.usage_tokens for u in usages] == [sum(t) for t in totals]
 
 
 def test_long_tool_output_is_clipped() -> None:

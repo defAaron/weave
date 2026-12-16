@@ -139,6 +139,27 @@
           "type": "string",
           "minLength": 1
         },
+        "provider_settings": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "anyOf": [
+                  { "type": "string" },
+                  { "type": "integer" },
+                  { "type": "number" },
+                  { "type": "boolean" },
+                  { "type": "null" }
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": {},
+          "description": "Provider options as they were put on the agent's command line, reported by the adapter. A null value means the adapter supports the option but it was not set, so the provider's default applied. Empty when the adapter reports no settings or the record predates this field."
+        },
         "budget": {
           "$ref": "common.schema.json#/definitions/Budget"
         },

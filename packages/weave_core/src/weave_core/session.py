@@ -88,7 +88,13 @@ from weave_contracts.models import (
     RunManifest,
 )
 from weave_core import __version__
-from weave_core.adapters.base import INPUT_DIR, WORKSPACE, AgentLaunchSpec, ProviderAdapter
+from weave_core.adapters.base import (
+    INPUT_DIR,
+    WORKSPACE,
+    AgentLaunchSpec,
+    LaunchCommand,
+    ProviderAdapter,
+)
 from weave_core.budget.base import TerminationReason
 from weave_core.budget.enforcer import AgentBudget, BudgetLimits, SharedBudget, Violation
 from weave_core.capabilities import CapabilityMatrix
@@ -284,6 +290,21 @@ def forbidden_roots(
     return list(dict.fromkeys([*environment.forbidden(), *others, run_root]))
 
 
+def launch_command(agent: AgentSpec) -> LaunchCommand:
+    """The agent's command. The sandbox runs it and the run manifest records its ``settings``."""
+    return agent.adapter.build_command(
+        AgentLaunchSpec(
+            agent_id=agent.agent_id,
+            role=agent.role,
+            model=agent.model,
+            prompt_file=INPUT_DIR / agent.prompt_file.name,
+            workdir=WORKSPACE,
+            max_turns=agent.max_turns,
+            extra=agent.extra,
+        )
+    )
+
+
 def build_sandbox_spec(
     agent: AgentSpec,
     *,
@@ -296,17 +317,7 @@ def build_sandbox_spec(
 ) -> SandboxSpec:
     """The agent's sandbox: own clone rw at /workspace, staged prompt ro at /weave/input, adapter
     support files ro. Credentials and the egress allowlist come from the adapter's command."""
-    command = agent.adapter.build_command(
-        AgentLaunchSpec(
-            agent_id=agent.agent_id,
-            role=agent.role,
-            model=agent.model,
-            prompt_file=INPUT_DIR / agent.prompt_file.name,
-            workdir=WORKSPACE,
-            max_turns=agent.max_turns,
-            extra=agent.extra,
-        )
-    )
+    command = launch_command(agent)
     mounts = [
         Mount(clone, WORKSPACE, read_only=False),
         Mount(input_dir, INPUT_DIR, read_only=True),
@@ -532,6 +543,11 @@ class Session:
             if matrices.setdefault(caps.provider, caps) != caps:
                 raise SessionError(f"adapters named {caps.provider} disagree on capabilities")
 
+        try:
+            settings = {a.agent_id: launch_command(a).settings for a in cfg.agents}
+        except ValueError as exc:
+            raise SessionError(f"invalid agent options: {exc}") from exc
+
         images = [cfg.image]
         if cfg.network.mode == "provider_only":
             images.append(cfg.sandbox_options.proxy_image)
@@ -564,6 +580,7 @@ class Session:
                             "provider": a.adapter.name,
                             "model": a.model,
                             "harness_version": __version__,
+                            "provider_settings": dict(settings[a.agent_id]),
                             "budget": (a.budget or per_agent).model_dump(mode="json"),
                             "termination_reason": None,
                         }

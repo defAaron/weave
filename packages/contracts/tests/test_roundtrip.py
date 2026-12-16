@@ -70,6 +70,14 @@ def test_invalid_example_rejected_by_schema_and_model(path: Path) -> None:
         MODELS[name].model_validate(data)
 
 
+def test_run_manifest_without_provider_settings_is_still_valid() -> None:
+    """Run records written before the field existed."""
+    data = _load(EXAMPLES / "valid" / "run-manifest.json")
+    del data["agents"][0]["provider_settings"]
+    validate("run-manifest", data)
+    assert RunManifest.model_validate(data).agents[0].provider_settings == {}
+
+
 def test_validation_error_is_readable() -> None:
     data = _load(EXAMPLES / "valid" / "grade-result.json")
     data["reward"] = 2
