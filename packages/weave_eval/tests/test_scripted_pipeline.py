@@ -4,8 +4,9 @@ Uses the experiment files in ``experiments/scripted-pipeline``. No model and no 
 show that the pipeline works and are never results.
 
 Skipped without Docker or the image (``environments/payments-v1/runtime/agent/build.sh``), or an
-error instead with ``WEAVE_REQUIRE_DOCKER_TESTS=1``. Three graded runs take many minutes, so that
-test also needs ``WEAVE_PIPELINE_TEST=1``, which CI sets.
+error instead with ``WEAVE_REQUIRE_DOCKER_TESTS=1``. The grader waits out many time limits on such
+weak services (over 20 minutes per run on a laptop), so the test of the three graded runs also needs
+``WEAVE_PIPELINE_TEST=1``. CI does not set it.
 """
 
 from __future__ import annotations
@@ -17,10 +18,9 @@ from pathlib import Path
 
 import pytest
 
-from weave_core.runstore import RunStore
 from weave_core.sandbox.docker import DockerCli
 from weave_eval.experiment import load_experiment
-from weave_eval.runner import ExperimentRunner, grade_stored
+from weave_eval.runner import ExperimentRunner
 
 from .local_session import make_writable
 
@@ -28,7 +28,6 @@ pytestmark = pytest.mark.docker
 
 ROOT = Path(__file__).resolve().parents[3]
 EXPERIMENTS = ROOT / "experiments" / "scripted-pipeline"
-ENV_DIR = ROOT / "environments" / "payments-v1"
 IMAGE = "weave/payments-v1-agent:0.2.0"
 
 
@@ -84,11 +83,9 @@ def test_baselines_a_b_and_c(runs_dir: Path) -> None:
         "payment",
     ]
 
-    # The same edits were made by one agent and by three, and grading again changes nothing.
-    stored = RunStore(runs_dir).load(summaries[0].run_id)
-    first = json.loads(stored.layout.grade.read_text())
-    again = grade_stored(ENV_DIR, stored)
-    assert {c["id"]: c["outcome"] for c in first["checks"]} == {
-        c.id: c.outcome for c in again.checks
-    }
-    assert (again.composite, again.artifact_hash) == (first["composite"], first["artifact_hash"])
+    # One agent and three agents made the same edits, so the combined trees are the same, and grading
+    # the same tree three times must give the same result.
+    grades = [json.loads((runs_dir / s.run_id / "grade.json").read_text()) for s in summaries]
+    assert len({g["artifact_hash"] for g in grades}) == 1
+    outcomes = [{c["id"]: c["outcome"] for c in g["checks"]} for g in grades]
+    assert outcomes[0] == outcomes[1] == outcomes[2]
