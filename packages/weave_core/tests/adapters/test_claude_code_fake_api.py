@@ -15,7 +15,12 @@ from typing import Any
 import pytest
 
 from weave_core.adapters.base import INPUT_DIR, AgentLaunchSpec
-from weave_core.adapters.claude_code import CLAUDE_CODE_IMAGE, CREDENTIAL_ENV, ClaudeCodeAdapter
+from weave_core.adapters.claude_code import (
+    CLAUDE_CODE_IMAGE,
+    CREDENTIAL_ENV,
+    TOKEN_KEYS,
+    ClaudeCodeAdapter,
+)
 from weave_core.sandbox.docker import DockerCli
 
 pytestmark = pytest.mark.docker
@@ -82,6 +87,16 @@ def test_autocompact_compacts_before_the_window(tmp_path: Path) -> None:
     boundaries = [e for e in events if e.payload.get("subtype") == "compact_boundary"]
     assert len(boundaries) == len(compactions)
     assert all(e.payload["trigger"] == "auto" and not e.unavailable for e in boundaries)
+
+    # The recorded tokens are everything the server served, compactions included.
+    (usage,) = [e for e in events if e.kind == "usage"]
+    served = {k: sum(r["usage"][k] for r in requests) for k in TOKEN_KEYS}
+    assert {k: usage.payload[k] for k in TOKEN_KEYS} == served
+    assert usage.usage_tokens == sum(served.values()) and not usage.unavailable
+    # result.usage is the same sum without the compactions, so it cannot be the total.
+    assert usage.payload["main_loop_usage"] == {
+        k: sum(r["usage"][k] for r in requests if r["kind"] != "compaction") for k in TOKEN_KEYS
+    }
 
     # Control: without the flag the same conversation passes 100K uncompacted.
     control = run_cli(tmp_path, scenario, {})["requests"]

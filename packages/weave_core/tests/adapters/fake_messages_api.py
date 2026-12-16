@@ -101,6 +101,7 @@ class FakeModel:
                     "headers": {k: headers[k] for k in LOGGED_HEADERS if k in headers},
                     "kind": kind,
                     "context_tokens": context,
+                    "usage": usage,
                     "body": body,
                 }
             )
