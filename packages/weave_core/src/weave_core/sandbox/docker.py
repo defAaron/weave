@@ -23,6 +23,7 @@ import os
 import re
 import secrets
 import subprocess
+import sys
 import threading
 import time
 from collections import Counter
@@ -46,6 +47,9 @@ EGRESS_PROXY_IMAGE = "weave/egress-proxy:0.1.0"
 PROXY_PORT = 3128
 PROXY_LOG_TARGET = PurePosixPath("/var/log/weave-proxy")
 PROXY_LOG_FILE = "decisions.jsonl"
+# The ``agent`` user baked into the sandbox image.
+IMAGE_UID = 1000
+IMAGE_GID = 1000
 DOCKER_DIR = Path(__file__).resolve().parents[3] / "docker"
 
 # Always forbidden, whatever the caller passes: a Docker daemon socket grants host root. See
@@ -63,12 +67,25 @@ RESERVED_ENV = frozenset({"HOME", *PROXY_ENV_NAMES})
 UNSAFE_MOUNT_CHARS = frozenset(',"\n\r\0')
 
 
+def default_identity() -> tuple[int, int]:
+    """The uid and gid sandboxes run as unless told otherwise.
+
+    On Linux, bind mounts keep their host ownership, so the container must run as the host user to
+    write to the working copy and the proxy log. Docker Desktop on other systems translates
+    ownership, so the image's own user works there. A root host user falls back to the image's
+    user: agents never run as root.
+    """
+    if sys.platform == "linux" and os.getuid() != 0:
+        return os.getuid(), os.getgid()
+    return IMAGE_UID, IMAGE_GID
+
+
 @dataclass(frozen=True)
 class SandboxOptions:
     """Runner-wide settings that are not part of an individual launch spec."""
 
-    uid: int = 1000
-    gid: int = 1000
+    uid: int = field(default_factory=lambda: default_identity()[0])
+    gid: int = field(default_factory=lambda: default_identity()[1])
     home: str = "/home/agent"
     tmp_size: str = "1g"
     home_size: str = "512m"
@@ -227,12 +244,36 @@ def mount_arg(m: Mount) -> str:
     return arg + ",readonly" if m.read_only else arg
 
 
+def identity_mounts(options: SandboxOptions, directory: Path) -> list[Mount]:
+    """Read-only ``/etc/passwd`` and ``/etc/group`` that name the sandbox user ``agent``.
+
+    Needed only when the user is not the image's own: programs such as PostgreSQL's ``initdb``
+    refuse to run under a uid that has no passwd entry.
+    """
+    if (options.uid, options.gid) == (IMAGE_UID, IMAGE_GID):
+        return []
+    directory.mkdir(parents=True, exist_ok=True)
+    passwd, group = directory / "passwd", directory / "group"
+    passwd.write_text(
+        "root:x:0:0:root:/root:/bin/bash\n"
+        f"agent:x:{options.uid}:{options.gid}::{options.home}:/bin/bash\n"
+    )
+    group.write_text(f"root:x:0:\nagent:x:{options.gid}:\n")
+    for path in (passwd, group):
+        path.chmod(0o644)
+    return [
+        Mount(passwd, PurePosixPath("/etc/passwd")),
+        Mount(group, PurePosixPath("/etc/group")),
+    ]
+
+
 def build_run_argv(
     spec: SandboxSpec,
     *,
     name: str,
     options: SandboxOptions,
     proxy: ProxyEndpoint | None = None,
+    identity: Sequence[Mount] = (),
     docker: str = "docker",
 ) -> list[str]:
     """The full ``docker run`` command line. Contains credential *names* only, never values."""
@@ -261,7 +302,7 @@ def build_run_argv(
     if options.init:
         argv.append("--init")
     argv += ["--network", "none" if proxy is None else proxy.network]
-    for m in spec.mounts:
+    for m in (*identity, *spec.mounts):
         argv += ["--mount", mount_arg(m)]
     argv += ["--workdir", str(spec.workdir)]
     env = {"HOME": str(options.home), **dict(spec.env)}
@@ -664,6 +705,7 @@ class DockerSandboxRunner:
             raise self._refuse(audit, spec, f"image {spec.image} not found locally; build it first")
 
         name = container_name(spec)
+        identity = identity_mounts(self.options, audit_log.parent / "identity" / name)
         egress: EgressProxy | None = None
         if spec.network.mode == "provider_only":
             egress = EgressProxy(
@@ -687,6 +729,7 @@ class DockerSandboxRunner:
             name=name,
             options=self.options,
             proxy=egress.endpoint if egress else None,
+            identity=identity,
             docker=self.cli.binary,
         )
         audit.write(

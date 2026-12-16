@@ -24,7 +24,9 @@ from weave_core.sandbox.docker import (
     audit_egress,
     build_run_argv,
     container_name,
+    default_identity,
     docker_socket_paths,
+    identity_mounts,
     validate_spec,
 )
 
@@ -129,6 +131,41 @@ def test_proxy_argv_attaches_only_egress_network_and_allowlist(tmp_path: Path) -
     assert _flag_values(argv, "--allowed-port") == ["443"]
     assert "--read-only" in argv and _flag_values(argv, "--cap-drop") == ["ALL"]
     assert proxy.network == "weave-payment-abcd-int"
+
+
+@pytest.mark.parametrize(
+    ("platform", "host", "expected"),
+    [
+        ("linux", (1001, 127), (1001, 127)),
+        ("linux", (0, 0), (1000, 1000)),  # never root
+        ("darwin", (501, 20), (1000, 1000)),  # Docker Desktop translates ownership
+    ],
+)
+def test_default_identity(
+    monkeypatch: pytest.MonkeyPatch,
+    platform: str,
+    host: tuple[int, int],
+    expected: tuple[int, int],
+) -> None:
+    monkeypatch.setattr("sys.platform", platform)
+    monkeypatch.setattr("os.getuid", lambda: host[0])
+    monkeypatch.setattr("os.getgid", lambda: host[1])
+    assert default_identity() == expected
+    options = SandboxOptions()
+    assert (options.uid, options.gid) == expected
+
+
+def test_identity_files_only_for_a_user_the_image_lacks(tmp_path: Path) -> None:
+    assert identity_mounts(SandboxOptions(uid=1000, gid=1000), tmp_path / "a") == []
+    assert not (tmp_path / "a").exists()
+    options = SandboxOptions(uid=1234, gid=2345)
+    mounts = identity_mounts(options, tmp_path / "b")
+    assert [str(m.target) for m in mounts] == ["/etc/passwd", "/etc/group"]
+    assert all(m.read_only for m in mounts)
+    assert "agent:x:1234:2345::/home/agent:" in mounts[0].source.read_text()
+    argv = build_run_argv(_spec(tmp_path), name="x", options=options, identity=mounts)
+    passwd = (tmp_path / "b" / "passwd").resolve()
+    assert f"type=bind,source={passwd},target=/etc/passwd,readonly" in _flag_values(argv, "--mount")
 
 
 def test_container_names_are_unique(tmp_path: Path) -> None:
