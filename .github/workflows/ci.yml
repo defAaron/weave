@@ -25,7 +25,13 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy packages services
-      - run: uv run pytest
+      # Building here first fails the job early, with Docker's own error.
+      - name: Build the sandbox images
+        run: packages/weave_core/docker/build.sh
+      - run: uv run pytest -rs
+        env:
+          # A missing Docker daemon fails the job instead of skipping the Docker tests.
+          WEAVE_REQUIRE_DOCKER_TESTS: "1"
       - name: Validate example environment
         run: uv run weave-eval validate-env packages/weave_eval/tests/fixtures/envs/example-env
 
@@ -45,6 +51,26 @@ jobs:
       - name: Grader unit tests
         working-directory: environments/payments-v1
         run: uv run --project hidden/grader pytest -q hidden/grader/tests
+
+  payments-sandbox:
+    name: payments-v1 agent sandbox (checklist in Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Build the sandbox images
+        run: |
+          packages/weave_core/docker/build.sh agent-sandbox
+          environments/payments-v1/runtime/agent/build.sh
+      - name: A scripted agent carries out the task's checklist
+        env:
+          # A missing Docker daemon or image fails the job instead of skipping the tests.
+          WEAVE_REQUIRE_DOCKER_TESTS: "1"
+        run: uv run pytest -rs packages/weave_eval/tests/test_payments_sandbox.py
 
   typescript:
     name: TypeScript (format, types, tests)
