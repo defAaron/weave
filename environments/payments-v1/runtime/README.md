@@ -10,6 +10,7 @@ grader drives it; this directory never contains grading assets.
 | `Dockerfile` | Builds the app image (`node:22-slim`, `npm ci`, `npm run build`) |
 | `postgres/init.sql` | Creates databases `orders`, `payments`, `inventory`, `events` |
 | `smoke.sh` | End-to-end check of the stack itself (fakes, postgres, one delivery) |
+| `agent/` | Sandbox image the agents work in; not part of the grading stack (see [Agent sandbox image](#agent-sandbox-image)) |
 
 ## Run
 
@@ -175,3 +176,37 @@ order:
 
 Every forwarded request (2, 3, and no fault) first waits a uniform delay in `[0, delay_ms_max]`.
 With no faults configured, each request is forwarded once, immediately.
+
+## Agent sandbox image
+
+`agent/` builds the image coding agents run in. It adds to a Weave sandbox image
+(`packages/weave_core/docker/`) what the checklist in the task prompts needs without a network.
+
+```sh
+environments/payments-v1/runtime/agent/build.sh          # plain
+environments/payments-v1/runtime/agent/build.sh claude   # with the Claude Code CLI (only when named)
+```
+
+| Image | Base |
+|---|---|
+| `weave/payments-v1-agent:0.2.0` | `weave/agent-sandbox:0.1.0` |
+| `weave/payments-v1-agent:0.2.0-claude` | `weave/agent-sandbox:0.1.0-claude` |
+
+Building needs the npm registry; running does not. Pass the image as `SessionConfig.image`. Rebuild
+it when `repo/package-lock.json` changes.
+
+- **npm:** `/opt/npm-cache` holds the packages `npm ci` installs from `repo/package-lock.json` on
+  the platform the image was built for. It is readable by any uid and never written.
+  `npm_config_offline` is set, so a package outside the cache fails at once (`ENOTCACHED`). The
+  registry is not allowlisted: that would open a path out of the sandbox.
+- **PostgreSQL 16:** the entrypoint creates a cluster in `/tmp/postgres`, starts the server on
+  `localhost:5432`, checks a connection, and only then runs the agent command. `PGHOST`, `PGPORT`,
+  `PGUSER`, and `PGPASSWORD` are set, so the scripts in `repo/scripts/` work unmodified. The server
+  log is `/tmp/postgres/server.log`. The data is gone when the container stops.
+- **Startup failure:** if the server does not start, the agent command never runs. The entrypoint
+  explains why on stderr and exits 125, the code `docker run` uses when it cannot start a container,
+  so the session records `environment_failure` instead of an agent error. It never writes to stdout,
+  which is the agent's event stream.
+
+`packages/weave_eval/tests/test_payments_sandbox.py` runs the whole checklist in this image with a
+scripted agent. CI runs it on every pull request.
