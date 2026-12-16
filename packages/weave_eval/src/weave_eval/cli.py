@@ -12,6 +12,7 @@ from typing import Annotated, NoReturn
 
 import typer
 
+from weave_contracts.models import RunSummary
 from weave_eval import __version__
 from weave_eval.env.manifest import (
     ManifestError,
@@ -19,9 +20,11 @@ from weave_eval.env.manifest import (
     compute_content_hash,
     validate_environment,
 )
+from weave_eval.experiment import ExperimentError, load_experiment
 from weave_eval.grader_qa import run_qa, write_report
 from weave_eval.grading import GradingError, check_traceability
 from weave_eval.grading import grade as run_grade
+from weave_eval.runner import ExperimentRunner, RunsDirBusyError
 
 app = typer.Typer(
     name="weave-eval",
@@ -88,9 +91,64 @@ def hash_env(env_dir: EnvDir) -> None:
 
 
 @app.command()
-def run() -> None:
-    """Execute a configured run or experiment (Stage 5)."""
-    _not_implemented("run", "Stage 5")
+def run(
+    experiment_file: Annotated[
+        Path,
+        typer.Argument(exists=True, dir_okay=False, resolve_path=True, help="Experiment YAML."),
+    ],
+    runs_dir: Annotated[
+        Path, typer.Option(help="Where run directories are stored.", file_okay=False)
+    ] = Path("runs"),
+    max_runs: Annotated[
+        int | None, typer.Option(min=0, help="Start at most this many new runs, then stop.")
+    ] = None,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print the run summaries as JSON.")
+    ] = False,
+) -> None:
+    """Run what is left of an experiment, one run at a time: agents, combination, hidden grading."""
+    error: ExperimentError | None = None
+    summaries: list[RunSummary] = []
+    try:
+        runner = ExperimentRunner(
+            load_experiment(experiment_file),
+            runs_dir,
+            log=lambda message: typer.echo(message, err=True),
+        )
+        try:
+            summaries = runner.run(max_runs)
+        except ExperimentError as exc:
+            error = exc
+            if not isinstance(exc, RunsDirBusyError):
+                summaries = runner.summaries()
+    except ExperimentError as exc:
+        error = exc
+    if as_json:
+        typer.echo(json.dumps([s.model_dump(mode="json") for s in summaries], indent=2))
+    else:
+        for summary in summaries:
+            typer.echo(_run_line(summary))
+        if any(s.synthetic for s in summaries):
+            typer.echo("Scripted agents: these runs test the pipeline and are not results.")
+    if error is not None:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1)
+
+
+def _run_line(s: RunSummary) -> str:
+    def show(value: float | int | None, form: str = "g") -> str:
+        return "unavailable" if value is None else format(value, form)
+
+    parts = [
+        f"{s.run_id}: {'SYNTHETIC ' if s.synthetic else ''}{s.outcome}",
+        f"success={'n/a' if s.success is None else str(s.success).lower()}",
+        f"composite={show(s.composite, '.4f')}",
+        f"hard_fails={','.join(s.hard_fails) or 'none' if s.hard_fails is not None else 'n/a'}",
+        f"cost_usd={show(s.totals.cost_usd, '.4f')}",
+        f"capped={str(s.capped).lower()}",
+    ]
+    reason = s.invalid_reason or (s.combination.reason if s.outcome != "graded" else None)
+    return " ".join(parts) + (f" ({reason})" if reason else "")
 
 
 @app.command()
