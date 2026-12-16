@@ -69,10 +69,12 @@ jobs:
           # A missing Docker daemon or image fails the job instead of skipping the tests.
           WEAVE_REQUIRE_DOCKER_TESTS: "1"
         run: uv run pytest -rs packages/weave_eval/tests/test_payments_sandbox.py
-      - name: weave-eval run executes a scripted experiment up to its combination
+      - name: weave-eval run combines scripted agents' work and labels lost databases
         env:
           WEAVE_REQUIRE_DOCKER_TESTS: "1"
-        run: uv run pytest -rs packages/weave_eval/tests/test_scripted_pipeline.py
+        run: >-
+          uv run pytest -rs packages/weave_eval/tests/test_scripted_pipeline.py
+          packages/weave_eval/tests/test_database_lost.py
 
   typescript:
     name: TypeScript (format, types, tests)
