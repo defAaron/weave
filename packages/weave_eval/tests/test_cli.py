@@ -49,7 +49,7 @@ def test_hash_env_prints_sha256() -> None:
     assert result.stdout.strip().startswith("sha256:")
 
 
-@pytest.mark.parametrize("command", ["run", "report"])
+@pytest.mark.parametrize("command", ["report"])
 def test_unimplemented_commands_exit_2(command: str) -> None:
     result = runner.invoke(app, [command])
     assert result.exit_code == NOT_IMPLEMENTED_EXIT
