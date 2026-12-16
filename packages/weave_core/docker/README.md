@@ -31,6 +31,12 @@ the agent's working copy is bind-mounted at `/workspace`. Nothing else is writab
 removes Docker's `/dev/shm` (PostgreSQL's `initdb` then picks System V shared memory, verified with
 the PostgreSQL 16 binaries in this image) and an empty read-only tmpfs masks `/dev/mqueue`.
 
+On Linux, bind mounts keep their host ownership, so the runner starts containers as the host user's
+uid/gid instead of 1000 (still 1000 when the host user is root; agents never run as root). When that
+differs from the image's user, the runner mounts a generated read-only `/etc/passwd` and
+`/etc/group` that name it `agent`, because `initdb` refuses a uid without a passwd entry. Docker
+Desktop translates ownership, so other hosts keep uid 1000.
+
 No provider CLI is installed in the base image; provider variants layer on top of it.
 
 ## agent-sandbox-claude

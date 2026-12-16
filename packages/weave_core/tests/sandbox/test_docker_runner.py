@@ -121,7 +121,9 @@ def test_scripted_agent_runs_as_non_root_with_read_only_root(
     events = [e for line in lines for e in adapter.parse_line(line)]
     assert [e.kind for e in events if e.kind == "error"] == []
     results = [e.payload for e in events if e.kind == "tool_result"]
-    assert results[0]["stdout"].split() == ["1000", "1000", "/home/agent"]
+    opts = SandboxOptions()
+    assert opts.uid != 0
+    assert results[0]["stdout"].split() == [str(opts.uid), str(opts.gid), "/home/agent"]
     assert (workspace / "out" / "a.txt").read_text() == "written"
     assert results[2]["exit_code"] != 0 and "Read-only file system" in results[2]["stderr"]
     assert results[3]["exit_code"] == 0 and results[3]["stdout"].strip() == "writable"
@@ -140,6 +142,17 @@ def test_scripted_agent_runs_as_non_root_with_read_only_root(
     }
     assert audit[1]["exit_code"] == 0 and audit[1]["duration_s"] > 0
     assert not _container_exists(cli, launch["sandbox"])
+
+
+def test_user_missing_from_the_image_can_run_postgres(
+    cli: DockerCli, tmp_path: Path, workspace: Path
+) -> None:
+    """Linux hosts run sandboxes as the host user, whose uid the image does not know."""
+    runner = DockerSandboxRunner(options=SandboxOptions(uid=1234, gid=2345))
+    script = "id -un; id -u; initdb -D /tmp/pg >/dev/null && echo initdb-ok"
+    lines, code, _ = _run(runner, _spec("identity", workspace, ["sh", "-c", script]), tmp_path)
+    assert code == 0, (tmp_path / "stderr.log").read_text()
+    assert lines == ["agent", "1234", "initdb-ok"]
 
 
 def test_limits_visible_and_kill_is_audited(
@@ -168,7 +181,7 @@ def test_limits_visible_and_kill_is_audited(
         assert "no-new-privileges" in host["SecurityOpt"]
         assert host["NetworkMode"] == "none"
         assert host["AutoRemove"] is True
-        assert info["Config"]["User"] == "1000:1000"
+        assert info["Config"]["User"] == SandboxOptions().user
         assert info["Config"]["Labels"]["weave.test"] == "sandbox"
         assert proc.wait(0.5) is None
         t0 = time.monotonic()
