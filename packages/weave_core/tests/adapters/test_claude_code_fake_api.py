@@ -21,7 +21,7 @@ from weave_core.adapters.claude_code import (
     TOKEN_KEYS,
     ClaudeCodeAdapter,
 )
-from weave_core.sandbox.docker import DOCKER_DIR, DockerCli
+from weave_core.sandbox.docker import DOCKER_DIR, DockerCli, SandboxOptions
 
 pytestmark = pytest.mark.docker
 
@@ -51,8 +51,13 @@ def run_cli(
         AgentLaunchSpec("a1", "impl", model, INPUT_DIR / "prompt.md", extra=extra)
     )
     env = {**command.env, CREDENTIAL_ENV: "fake-key-no-network"}
+    # As the sandbox does it: on Linux the host's uid, or the prompt file is unreadable.
+    options = SandboxOptions()
     argv = [
         "docker", "run", "--rm", "--network", "none", "--label", "weave.test=claude-fake-api",
+        "--user", options.user, "-e", f"HOME={options.home}",
+        "--tmpfs",
+        f"{options.home}:rw,exec,nosuid,nodev,uid={options.uid},gid={options.gid},mode=0700",
         "-v", f"{FAKE_API}:/fake_messages_api.py:ro",
         "-v", f"{tmp_path}:{INPUT_DIR}:ro",
         *(arg for key, value in env.items() for arg in ("-e", f"{key}={value}")),
