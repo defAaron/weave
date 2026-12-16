@@ -162,9 +162,25 @@ Git worktrees provide source isolation, not security. All execution isolation co
 
 **Baseline C's decision log** is one file, mounted read-write into the sandboxes of that run's agents and stored as `decision-log.md`. A bind mount cannot enforce append-only. An agent cannot delete or replace the file, but it can overwrite its content. The harness checks every 2 seconds whether earlier text changed and records how often in `decision-log.json`. A change made between two checks is missed.
 
+**Sandbox image.** The experiment file must name it; there is no default. A run is refused before anything starts if the image does not exist locally. The image id is stored with every run.
+
+**Lost database.** Nothing restarts a service that the image started, such as the agent's PostgreSQL. If an agent deletes `/tmp/*` or stops the server, that is the agent's own behavior: the run stays valid and is graded. It gets a label of its own, `service_check` per agent in `run.json` and in the summary, next to the termination reason and not part of it:
+
+| `status` | Meaning |
+|---|---|
+| `lost` | The server did not accept connections in the last checks before the agent ended |
+| `not_lost` | The last check succeeded, at most 15 seconds before the agent ended |
+| `unavailable` | Neither was seen, for example because no check could run |
+
+- The harness runs a probe in the sandbox with `docker exec` every 5 seconds, during the run, because the container is gone once the agent ends. The command comes from the experiment file. Two failures in a row, one second apart, count as an outage.
+- `outages` counts them. More than zero with `not_lost` means that the server was down for a while and came back.
+- An outage that begins after the last check is missed. `last_check_age_s` says how old that check was.
+- If the server's files are deleted, PostgreSQL accepts connections for up to about a minute longer, until it notices and shuts down.
+- The label does not say who or what stopped the server. `evidence` holds the last lines of the server log and the sandbox's count of processes killed for lack of memory, read when the first outage was confirmed. The agent can change that log.
+
 ## Common schemas (defined in Stage 1)
 
-Implemented as JSON Schemas in [`packages/contracts/schemas`](../packages/contracts/schemas) with generated Pydantic and TypeScript types. Additions made while implementing: a `frozen` flag and `grader_only_paths` on the environment manifest, an `unavailable` field list on trace events, a `status` on conflict reports, and an `integration` record, a `synthetic` marker, the experiment's fixed settings, and a `termination_detail` per agent on run manifests.
+Implemented as JSON Schemas in [`packages/contracts/schemas`](../packages/contracts/schemas) with generated Pydantic and TypeScript types. Additions made while implementing: a `frozen` flag and `grader_only_paths` on the environment manifest, an `unavailable` field list on trace events, a `status` on conflict reports, and an `integration` record, a `synthetic` marker, the experiment's fixed settings, and a `termination_detail` and `service_check` per agent on run manifests.
 
 | Schema | Key fields |
 |---|---|
@@ -173,8 +189,8 @@ Implemented as JSON Schemas in [`packages/contracts/schemas`](../packages/contra
 | Conflict report | revisions, conflict type, evidence (files, symbols, excerpts), confidence, deterministic or LLM origin, proposed instructions |
 | Grade result | environment version, grader version and hash, artifact hash, per-test outcomes, per-criterion scores, composite score, hard-fail flags and reasons, tamper flags, timing; RL-ready `reward` field |
 | Run manifest | configuration, seeds, model and harness versions, container image digests, budgets, approval policy, start and end times, outcome |
-| Experiment | environment and grader version, provider, model, options, limits per configuration, run order, seeds, success threshold, ceiling, approval |
-| Run summary | derived from one run directory, not stored: validity, outcome, success, scores, hard fails, combination, and per agent and per run the four token counts, cost, tool calls, compactions, wall clock, termination, and unavailable fields |
+| Experiment | environment and grader version, provider, model, sandbox image, watched service, options, limits per configuration, run order, seeds, success threshold, ceiling, approval |
+| Run summary | derived from one run directory, not stored: validity, outcome, success, scores, hard fails, combination, and per agent and per run the four token counts, cost, tool calls, compactions, wall clock, termination, watched service, and unavailable fields |
 
 ## Detection pipeline
 
