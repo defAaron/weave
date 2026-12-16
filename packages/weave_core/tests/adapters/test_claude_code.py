@@ -266,6 +266,41 @@ def test_provider_limits_surface_as_errors(fixture: str, error: str, reason: str
     assert kinds(events).count("usage") == 1
 
 
+@pytest.mark.parametrize(
+    ("result", "stop"),
+    [
+        (
+            {"subtype": "error_max_budget_usd", "terminal_reason": "budget_exhausted"},
+            ("max_budget_usd", "budget_exhausted"),
+        ),
+        ({"subtype": "error_max_budget_usd"}, ("max_budget_usd", "budget_exhausted")),
+        (
+            {"subtype": "error_max_turns", "terminal_reason": "max_turns"},
+            ("max_turns", "budget_exhausted"),
+        ),
+        (
+            {"subtype": "success", "terminal_reason": "rapid_refill_breaker"},
+            ("rapid_refill_breaker", "error"),
+        ),
+        (
+            {"subtype": "success", "terminal_reason": "api_error"},
+            ("api_error", "environment_failure"),
+        ),
+        (
+            {"subtype": "success", "terminal_reason": "api_error", "api_error_status": 400},
+            ("api_error", "error"),
+        ),
+        ({"subtype": "error_during_execution"}, ("error_during_execution", "error")),
+        ({"subtype": "success", "terminal_reason": "completed", "is_error": False}, None),
+    ],
+)
+def test_provider_stop(result: dict[str, object], stop: tuple[str, str] | None) -> None:
+    line = json.dumps({"type": "result", "is_error": True, **result})
+    usage = next(e for e in ClaudeCodeAdapter().parse_line(line) if e.kind == "usage")
+    expected = None if stop is None else {"detail": stop[0], "reason": stop[1]}
+    assert usage.payload["provider_stop"] == expected
+
+
 def test_resumed_session_recalls() -> None:
     events = parse_fixture("resume")
     texts = [e.payload.get("text") for e in events if e.kind == "message"]

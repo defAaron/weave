@@ -43,7 +43,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
-from weave_core.adapters.base import AgentLaunchSpec, LaunchCommand, ParsedEvent, SettingValue
+from weave_core.adapters.base import (
+    PROVIDER_STOP,
+    AgentLaunchSpec,
+    LaunchCommand,
+    ParsedEvent,
+    SettingValue,
+)
 from weave_core.capabilities import CapabilityMatrix
 
 CLAUDE_CODE_VERSION: Final = "2.1.332"
@@ -441,6 +447,7 @@ class ClaudeCodeAdapter:
         ):
             if key in obj:
                 payload[key] = obj[key]
+        payload[PROVIDER_STOP] = ClaudeCodeAdapter._provider_stop(obj)
         events = [
             ParsedEvent(
                 kind="usage",
@@ -462,6 +469,25 @@ class ClaudeCodeAdapter:
                 detail["result"] = _clip(obj["result"])
             events.append(ParsedEvent(kind="error", payload=detail))
         return events
+
+    @staticmethod
+    def _provider_stop(obj: Mapping[str, Any]) -> dict[str, str] | None:
+        """Why the CLI ended early, from ``subtype`` and ``terminal_reason``. Both are needed: a
+        run stopped by ``rapid_refill_breaker`` or ``api_error`` has the subtype ``success``."""
+        subtype, terminal = obj.get("subtype"), obj.get("terminal_reason")
+        if subtype == "error_max_budget_usd" or terminal == "budget_exhausted":
+            return {"detail": "max_budget_usd", "reason": "budget_exhausted"}
+        if subtype == "error_max_turns" or terminal == "max_turns":
+            return {"detail": "max_turns", "reason": "budget_exhausted"}
+        if not obj.get("is_error"):
+            return None
+        raw = terminal if isinstance(terminal, str) and terminal else subtype
+        detail = re.sub(r"[^a-z0-9_]+", "_", str(raw).lower())[:64]
+        # A failing API is infrastructure, not the agent (docs/EVALUATION.md: provider outage),
+        # unless it refused a request the agent made too large or malformed.
+        outage = terminal == "api_error" and obj.get("api_error_status") not in (400, 413)
+        reason = "environment_failure" if outage else "error"
+        return {"detail": detail, "reason": reason}
 
     @staticmethod
     def _model_usage(

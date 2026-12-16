@@ -35,6 +35,12 @@ EventSource = Literal["provider_native", "derived", "harness"]
 WORKSPACE = PurePosixPath("/workspace")
 INPUT_DIR = PurePosixPath("/weave/input")
 
+PROVIDER_STOP = "provider_stop"
+"""Payload key of an event that ends a provider's work: ``None`` if it ended normally, otherwise
+``{"detail": <[a-z0-9_]+>, "reason": <TerminationReason>}`` for a stop the provider made itself. The
+last one in the stream counts. The session uses it as the agent's termination reason unless the
+harness stopped the agent first."""
+
 
 @dataclass(frozen=True)
 class AgentLaunchSpec:
