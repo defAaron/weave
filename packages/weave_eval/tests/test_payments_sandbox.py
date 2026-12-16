@@ -4,9 +4,7 @@ A scripted agent (no model, no cost) runs every command of the prompts' "Build, 
 section through a real :class:`~weave_core.session.Session`, with the default sandbox settings and
 no network, on the environment's starting repository.
 
-Docker is needed. Locally the tests are skipped without it. With ``WEAVE_REQUIRE_DOCKER_TESTS=1``
-(set by CI) a missing daemon or image is an error instead, so the check cannot silently not run. An
-image that fails to build always fails the tests.
+Docker is needed; ``conftest.py`` has the rules for a missing daemon and a failed image build.
 ``WEAVE_PAYMENTS_AGENT_IMAGE`` tests another image, which must already exist, for example
 ``weave/payments-v1-agent:0.2.0-claude``.
 """
@@ -16,7 +14,6 @@ from __future__ import annotations
 import json
 import os
 import stat
-import subprocess
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,14 +32,6 @@ from weave_eval.env.manifest import load_manifest
 pytestmark = pytest.mark.docker
 
 ENV_DIR = Path(__file__).resolve().parents[3] / "environments" / "payments-v1"
-BUILD_SCRIPT = ENV_DIR / "runtime" / "agent" / "build.sh"
-DEFAULT_IMAGE = "weave/payments-v1-agent:0.2.0"
-IMAGE = os.environ.get("WEAVE_PAYMENTS_AGENT_IMAGE") or DEFAULT_IMAGE
-
-REQUIRED = os.environ.get("WEAVE_REQUIRE_DOCKER_TESTS") == "1"
-if REQUIRED and not DockerCli().available():
-    # At import, because a hook in another conftest may turn docker-marked tests into skips.
-    raise RuntimeError("WEAVE_REQUIRE_DOCKER_TESTS=1 but no Docker daemon is available")
 
 AGENT = "alpha"
 SERVICES = {
@@ -91,27 +80,14 @@ class Step:
     stderr: str
 
 
-def _unavailable(reason: str) -> None:
-    if REQUIRED:
-        pytest.fail(reason)
-    pytest.skip(reason)
-
-
 @pytest.fixture(scope="module")
-def image() -> str:
-    cli = DockerCli()
-    if not cli.available():
-        _unavailable("Docker daemon not available")
-    output = ""
-    if IMAGE == DEFAULT_IMAGE:
-        build = subprocess.run([str(BUILD_SCRIPT)], capture_output=True, text=True, timeout=1800)
-        output = (build.stdout + build.stderr)[-1500:]
-        if build.returncode != 0:
-            # An older image of the same tag may exist; testing it would prove nothing.
-            pytest.fail(f"could not build {IMAGE} (no network for the build?):\n{output}")
-    if cli.image_info(IMAGE) is None:
-        _unavailable(f"image {IMAGE} not found")
-    return IMAGE
+def image(request: pytest.FixtureRequest) -> str:
+    other = os.environ.get("WEAVE_PAYMENTS_AGENT_IMAGE")
+    if not other:
+        return str(request.getfixturevalue("payments_image"))
+    if DockerCli().image_info(other) is None:
+        pytest.fail(f"image {other} (WEAVE_PAYMENTS_AGENT_IMAGE) not found")
+    return other
 
 
 @pytest.fixture(scope="module")

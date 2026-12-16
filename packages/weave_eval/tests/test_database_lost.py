@@ -1,14 +1,12 @@
 """The ``database_lost`` label in the real payments-v1 sandbox, with scripted agents and no grading.
 
 The agents stop, restart, or delete the PostgreSQL that the image started. The probe is the one in
-``experiments/scripted-pipeline/baselines.yaml``. Skipped without Docker or the image, or an error
-instead with ``WEAVE_REQUIRE_DOCKER_TESTS=1``.
+``experiments/scripted-pipeline/baselines.yaml``.
 """
 
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -18,7 +16,6 @@ import yaml
 
 from weave_contracts.models import GradeResult, RunSummary, ServiceCheck
 from weave_core.runstore import RunStore
-from weave_core.sandbox.docker import DockerCli
 from weave_eval.experiment import ExperimentError, load_experiment
 from weave_eval.grading import GradingError
 from weave_eval.runner import Collaborators, ExperimentRunner
@@ -28,7 +25,6 @@ from .local_session import make_writable
 pytestmark = pytest.mark.docker
 
 SOURCE = Path(__file__).resolve().parents[3] / "experiments" / "scripted-pipeline"
-IMAGE = "weave/payments-v1-agent:0.2.0"
 STOP = "pg_ctl --pgdata=/tmp/postgres/data --mode=fast stop"
 START = "pg_ctl --pgdata=/tmp/postgres/data --log=/tmp/postgres/server.log start"
 WALL_CLOCK_S = 45
@@ -39,13 +35,7 @@ def _not_graded(*_: Any, **__: Any) -> GradeResult:
 
 
 @pytest.fixture
-def root(tmp_path: Path) -> Iterator[Path]:
-    cli = DockerCli()
-    if not cli.available() or cli.image_info(IMAGE) is None:
-        reason = f"Docker or the image {IMAGE} is not available"
-        if os.environ.get("WEAVE_REQUIRE_DOCKER_TESTS") == "1":
-            pytest.fail(reason)
-        pytest.skip(reason)
+def root(tmp_path: Path, payments_image: str) -> Iterator[Path]:
     yield tmp_path
     make_writable(tmp_path)
 

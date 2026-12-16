@@ -3,10 +3,8 @@
 Uses the experiment files in ``experiments/scripted-pipeline``. No model and no cost. Their grades
 show that the pipeline works and are never results.
 
-Skipped without Docker or the image (``environments/payments-v1/runtime/agent/build.sh``), or an
-error instead with ``WEAVE_REQUIRE_DOCKER_TESTS=1``. The grader waits out many time limits on such
-weak services (over 20 minutes per run on a laptop), so the test of the three graded runs also needs
-``WEAVE_PIPELINE_TEST=1``. CI does not set it.
+The grader waits out many time limits on such weak services (over 20 minutes per run on a laptop),
+so the test of the three graded runs also needs ``WEAVE_PIPELINE_TEST=1``. CI does not set it.
 """
 
 from __future__ import annotations
@@ -18,7 +16,6 @@ from pathlib import Path
 
 import pytest
 
-from weave_core.sandbox.docker import DockerCli
 from weave_eval.experiment import load_experiment
 from weave_eval.runner import ExperimentRunner
 
@@ -28,17 +25,10 @@ pytestmark = pytest.mark.docker
 
 ROOT = Path(__file__).resolve().parents[3]
 EXPERIMENTS = ROOT / "experiments" / "scripted-pipeline"
-IMAGE = "weave/payments-v1-agent:0.2.0"
 
 
 @pytest.fixture
-def runs_dir(tmp_path: Path) -> Iterator[Path]:
-    cli = DockerCli()
-    if not cli.available() or cli.image_info(IMAGE) is None:
-        reason = f"Docker or the image {IMAGE} is not available"
-        if os.environ.get("WEAVE_REQUIRE_DOCKER_TESTS") == "1":
-            pytest.fail(reason)
-        pytest.skip(reason)
+def runs_dir(tmp_path: Path, payments_image: str) -> Iterator[Path]:
     yield tmp_path / "runs"
     make_writable(tmp_path)
 
