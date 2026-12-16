@@ -28,6 +28,7 @@ from weave_core.adapters.claude_code import ClaudeCodeAdapter
 from weave_core.integration import ExportError, export_revision
 from weave_core.runstore import RunNotFoundError, RunStore, StoredRun
 from weave_core.sandbox.base import NetworkPolicy
+from weave_core.service_check import ServiceProbe
 from weave_core.session import (
     AgentSpec,
     EnvironmentInput,
@@ -87,6 +88,12 @@ def session_config(
         )
         for plan in experiment.plans[config_id]
     ]
+    probe: ServiceProbe | None = None
+    if (watched := d.agent.service_check) is not None:
+        evidence = watched.evidence_command
+        probe = ServiceProbe(
+            watched.name, tuple(watched.command), tuple(evidence) if evidence else None
+        )
     return SessionConfig(
         run_id=run_id,
         environment=EnvironmentInput.from_manifest(
@@ -117,6 +124,7 @@ def session_config(
         network=NetworkPolicy(d.agent.network),
         owned_paths={plan.agent_id: plan.owns for plan in experiment.plans[config_id]},
         decision_log=config.toggles.shared_context,
+        service_probe=probe,
         experiment_id=d.id,
         experiment=ExperimentRecord(
             definition_hash=experiment.definition_hash,

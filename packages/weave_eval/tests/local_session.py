@@ -22,6 +22,7 @@ from weave_core.session import Session, SessionConfig, SessionResult
 
 Output = tuple[list[str], int | None]
 """Stdout lines and exit code of one agent. No exit code: it hangs until the harness kills it."""
+IMAGE_ID = "sha256:" + "cd" * 32
 Behavior = Callable[[SandboxSpec, Path], Output]
 
 
@@ -42,8 +43,11 @@ def scripted(spec: SandboxSpec, workspace: Path) -> Output:
 
 
 class _Process:
-    def __init__(self, lines: list[str], exit_code: int | None) -> None:
+    def __init__(
+        self, lines: list[str], exit_code: int | None, inside: Callable[[Sequence[str]], str | None]
+    ) -> None:
         self._lines, self._code = lines, exit_code
+        self._inside = inside
 
     def stdout_lines(self) -> Iterator[str]:
         yield from self._lines
@@ -63,6 +67,9 @@ class _Process:
     def unpause(self) -> None:
         pass
 
+    def run_inside(self, argv: Sequence[str], timeout: float) -> str | None:
+        return self._inside(argv)
+
     def close(self) -> None:
         self.kill("closed")
 
@@ -76,13 +83,17 @@ class LocalSessions:
     specs: list[SandboxSpec] = field(default_factory=list)
     refuse: set[str] = field(default_factory=set)
     """Agents whose sandbox cannot start."""
+    inside: Callable[[Sequence[str]], str | None] = lambda _argv: None
+    """Answers commands run next to an agent."""
+    images: bool = True
+    """Whether the sandbox image exists."""
 
     def __call__(self, config: SessionConfig) -> SessionResult:
         self.configs.append(config)
         return Session(
             config,
             runner_factory=lambda _forbidden: _Runner(self),
-            image_info=lambda _image: ImageInfo(id="sha256:" + "cd" * 32),
+            image_info=lambda _image: ImageInfo(id=IMAGE_ID) if self.images else None,
         ).run()
 
 
@@ -95,7 +106,8 @@ class _Runner:
         if spec.labels["agent"] in self.sessions.refuse:
             raise SandboxRefused("refused by the test")
         workspace = next(m.source for m in spec.mounts if m.target == PurePosixPath("/workspace"))
-        return _Process(*self.sessions.behavior(spec, workspace))
+        lines, code = self.sessions.behavior(spec, workspace)
+        return _Process(lines, code, self.sessions.inside)
 
 
 def claude_result(

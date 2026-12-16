@@ -134,6 +134,9 @@ def _agent(
             "model": record.model,
             "termination_reason": record.termination_reason,
             "termination_detail": record.termination_detail,
+            "service_check": (
+                record.service_check.model_dump(mode="json") if record.service_check else None
+            ),
             "capped": record.termination_reason == "budget_exhausted",
             "price_step": _price_step(record, reports, usage, rates),
             **usage.fields(),

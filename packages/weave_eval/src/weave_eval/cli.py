@@ -147,6 +147,17 @@ def _run_line(s: RunSummary) -> str:
         f"cost_usd={show(s.totals.cost_usd, '.4f')}",
         f"capped={str(s.capped).lower()}",
     ]
+    for name in sorted({a.service_check.name for a in s.agents if a.service_check}):
+        status = {
+            a.agent_id: a.service_check.status
+            for a in s.agents
+            if a.service_check and a.service_check.name == name
+        }
+        lost = ",".join(agent for agent, value in status.items() if value == "lost")
+        unknown = ",".join(agent for agent, value in status.items() if value == "unavailable")
+        parts.append(f"{name}_lost={lost or 'none'}")
+        if unknown:
+            parts.append(f"{name}_unchecked={unknown}")
     reason = s.invalid_reason or (s.combination.reason if s.outcome != "graded" else None)
     return " ".join(parts) + (f" ({reason})" if reason else "")
 

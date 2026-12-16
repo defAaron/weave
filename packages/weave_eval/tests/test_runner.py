@@ -13,6 +13,7 @@ import yaml
 from typer.testing import CliRunner
 
 from weave_contracts.models import GradeResult, RunSummary
+from weave_core import service_check
 from weave_core.adapters.base import AgentLaunchSpec, LaunchCommand
 from weave_core.adapters.claude_code import ClaudeCodeAdapter
 from weave_core.decision_log import LOG_ENV, LOG_TARGET
@@ -27,11 +28,13 @@ from weave_eval.runner import Collaborators, ExperimentRunner, RunsDirBusyError,
 from weave_eval.summary import spend_for_ceiling
 
 from .local_session import (
+    IMAGE_ID,
     LocalSessions,
     Output,
     claude_result,
     claude_tool_call,
     make_writable,
+    scripted,
     write,
 )
 
@@ -93,6 +96,7 @@ class Lab:
                 "provider": "scripted",
                 "model": "scripted",
                 "image": "unused",
+                "service_check": None,
                 "network": "none",
                 "options": {},
                 "base_rates": None,
@@ -304,6 +308,90 @@ def test_missing_credential_stops_before_a_run_is_created(
     with pytest.raises(ExperimentError, match="ANTHROPIC_API_KEY is not set"):
         lab.run()
     assert lab.sessions.configs == []
+
+
+def test_image_that_does_not_exist_stops_before_a_run_is_created(lab: Lab) -> None:
+    lab.sessions.images = False
+    with pytest.raises(ExperimentError, match="image unused not found locally"):
+        lab.run()
+    assert lab.sessions.specs == []
+    assert RunStore(lab.runs_dir).list_runs() == []
+
+
+def test_the_files_image_is_used_and_its_id_recorded_for_every_run(lab: Lab) -> None:
+    lab.run()
+    assert {spec.image for spec in lab.sessions.specs} == {"unused"}
+    for run_id in RunStore(lab.runs_dir).list_runs():
+        (image,) = RunStore(lab.runs_dir).load(run_id).manifest.container_images
+        assert (image.name, image.digest) == ("unused", IMAGE_ID)
+
+
+# -- watched service ----------------------------------------------------------------------------
+
+
+def _watched(lab: Lab, monkeypatch: pytest.MonkeyPatch, answer: str | None) -> RunSummary:
+    """A run whose agent works, then hangs until the wall clock kills it."""
+    monkeypatch.setattr(service_check, "INTERVAL_S", 0.02)
+    monkeypatch.setattr(service_check, "CONFIRM_S", 0.02)
+
+    def behavior(spec: SandboxSpec, workspace: Path) -> Output:
+        lines, _ = scripted(spec, workspace)
+        return lines, None
+
+    lab.sessions.behavior = behavior
+    lab.sessions.inside = lambda argv: "server log" if argv[-1] == "log" else answer
+    lab.data["agent"]["service_check"] = {
+        "name": "database",
+        "command": ["ready?"],
+        "evidence_command": ["log"],
+    }
+    for config in lab.data["configurations"].values():
+        config["per_agent"]["wall_clock_s"] = 2
+    lab.data["runs"] = ["baseline-a"]
+    (summary,) = lab.run()
+    return summary
+
+
+@pytest.mark.parametrize(
+    ("answer", "status", "evidence"),
+    [
+        (f"{service_check.ANSWER}2", "lost", "server log"),
+        (f"{service_check.ANSWER}0", "not_lost", None),
+        (None, "unavailable", None),
+    ],
+)
+def test_service_label_is_separate_from_outcome_and_termination(
+    lab: Lab,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: str | None,
+    status: str,
+    evidence: str | None,
+) -> None:
+    summary = _watched(lab, monkeypatch, answer)
+    (agent,) = summary.agents
+    assert agent.service_check is not None
+    assert (agent.service_check.status, agent.service_check.evidence) == (status, evidence)
+    assert (summary.valid, summary.outcome, summary.success) == (True, "graded", True)
+    assert (agent.termination_reason, agent.capped) == ("timeout", False)
+    run = RunStore(lab.runs_dir).load(summary.run_id)
+    assert run.manifest.agents[0].service_check == agent.service_check
+    text = CliRunner().invoke(app, ["run", str(lab.file()), "--runs-dir", str(lab.runs_dir)]).stdout
+    assert f"database_lost={'whole' if status == 'lost' else 'none'}" in text
+    assert ("database_unchecked=whole" in text) == (status == "unavailable")
+
+
+def test_unwatched_service_has_no_label(lab: Lab) -> None:
+    assert all(a.service_check is None for s in lab.run() for a in s.agents)
+
+
+def test_agent_that_never_started_has_an_unavailable_label(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab.sessions.refuse = {"whole"}
+    summary = _watched(lab, monkeypatch, f"{service_check.ANSWER}0")
+    assert summary.valid is False
+    check = summary.agents[0].service_check
+    assert check is not None and check.status == "unavailable"
 
 
 def test_ceiling_refuses_the_run_that_could_pass_it(lab: Lab) -> None:
@@ -623,6 +711,8 @@ def test_one_runner_per_runs_directory(lab: Lab) -> None:
         (lambda d: d["agent"]["options"].update(max_budget_usd=9), "set .* in per_agent"),
         (lambda d: d["configurations"]["baseline-b"].update(programs=None), "programs"),
         (lambda d: d.pop("approval"), "approval"),
+        (lambda d: d["agent"].pop("image"), "'image' is a required property"),
+        (lambda d: d["agent"].pop("service_check"), "'service_check' is a required property"),
     ],
 )
 def test_contradicting_files_are_refused(

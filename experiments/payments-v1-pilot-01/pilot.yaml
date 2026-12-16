@@ -16,6 +16,15 @@ agent:
   provider: claude_code
   model: claude-haiku-5-5
   image: weave/payments-v1-agent:0.2.0-claude
+  # Watched for the `database_lost` label. Started by the image before the agent.
+  service_check:
+    name: database
+    command: [pg_isready, --quiet, --timeout=3]
+    # oom_kill counts every process the kernel killed in the sandbox for memory, not only the server.
+    evidence_command:
+      - sh
+      - -c
+      - grep -w oom_kill /sys/fs/cgroup/memory.events; tail -n 20 /tmp/postgres/server.log
   network: provider_only
   options:
     # Open decision (plan.md, blocker 6): low, medium, high, xhigh, or max.
