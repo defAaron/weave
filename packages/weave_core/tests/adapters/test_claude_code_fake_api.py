@@ -1,7 +1,7 @@
 """The pinned CLI in its image against ``fake_messages_api.py``: what the flags really change.
 
-``--network none`` and a made-up key, so no paid call is possible. Skipped unless the Claude image
-is present locally; it is only built when named (``docker/build.sh``). Evidence and limits:
+``--network none`` and a made-up key, so no paid call is possible. The fixture builds the Claude
+image, and a failed build fails the tests. Evidence and limits:
 ``docs/providers/claude-code.md``. The server is fake, so this says nothing about the real API.
 """
 
@@ -21,7 +21,7 @@ from weave_core.adapters.claude_code import (
     TOKEN_KEYS,
     ClaudeCodeAdapter,
 )
-from weave_core.sandbox.docker import DockerCli
+from weave_core.sandbox.docker import DOCKER_DIR, DockerCli, SandboxOptions
 
 pytestmark = pytest.mark.docker
 
@@ -30,9 +30,16 @@ WINDOW = 100_000
 
 
 @pytest.fixture(scope="module", autouse=True)
-def claude_image() -> None:
-    if DockerCli().image_info(CLAUDE_CODE_IMAGE) is None:
-        pytest.skip(f"{CLAUDE_CODE_IMAGE} is not present locally")
+def claude_image(docker_images: DockerCli) -> None:
+    """Built on the base image from ``docker_images``, so it is never an older build."""
+    build = subprocess.run(
+        [str(DOCKER_DIR / "build.sh"), "agent-sandbox-claude"],
+        capture_output=True,
+        text=True,
+        timeout=1800,
+    )
+    if build.returncode != 0:
+        pytest.fail(f"{CLAUDE_CODE_IMAGE} build failed:\n{(build.stdout + build.stderr)[-1500:]}")
 
 
 def run_cli(
@@ -44,8 +51,13 @@ def run_cli(
         AgentLaunchSpec("a1", "impl", model, INPUT_DIR / "prompt.md", extra=extra)
     )
     env = {**command.env, CREDENTIAL_ENV: "fake-key-no-network"}
+    # As the sandbox does it: on Linux the host's uid, or the prompt file is unreadable.
+    options = SandboxOptions()
     argv = [
         "docker", "run", "--rm", "--network", "none", "--label", "weave.test=claude-fake-api",
+        "--user", options.user, "-e", f"HOME={options.home}",
+        "--tmpfs",
+        f"{options.home}:rw,exec,nosuid,nodev,uid={options.uid},gid={options.gid},mode=0700",
         "-v", f"{FAKE_API}:/fake_messages_api.py:ro",
         "-v", f"{tmp_path}:{INPUT_DIR}:ro",
         *(arg for key, value in env.items() for arg in ("-e", f"{key}={value}")),
