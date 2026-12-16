@@ -32,12 +32,13 @@ invoice.
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
-from weave_core.adapters.base import AgentLaunchSpec, LaunchCommand, ParsedEvent
+from weave_core.adapters.base import AgentLaunchSpec, LaunchCommand, ParsedEvent, SettingValue
 from weave_core.capabilities import CapabilityMatrix
 
 CLAUDE_CODE_VERSION: Final = "2.1.332"
@@ -62,8 +63,27 @@ TEXT_LIMIT: Final = 8000
 """Longest text or tool output recorded in a trace payload (the full line is in stdout.log)."""
 IGNORED_SYSTEM: Final = frozenset({"thinking_tokens", "ui_invalidate"})
 EXTRA_KEYS: Final = frozenset(
-    {"max_budget_usd", "session_id", "resume", "no_session_persistence", "bare"}
+    {
+        "effort",
+        "autocompact_tokens",
+        "max_budget_usd",
+        "session_id",
+        "resume",
+        "no_session_persistence",
+        "bare",
+    }
 )
+EFFORT_LEVELS: Final = ("low", "medium", "high", "xhigh", "max")
+"""Levels the CLI accepts. It only warns about any other value and then uses its default."""
+MIN_AUTOCOMPACT_TOKENS: Final = 100_000
+"""Smallest ``--autocompact`` window the CLI accepts."""
+SETTING_FLAGS: Final[Mapping[str, str]] = {
+    "effort": "--effort",
+    "autocompact_tokens": "--autocompact",
+    "max_turns": "--max-turns",
+    "max_budget_usd": "--max-budget-usd",
+}
+"""Options recorded in the run manifest (``LaunchCommand.settings``) and their flags."""
 UUID_RE: Final = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 MODEL_RE: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,127}$")
 TOKEN_KEYS: Final = (
@@ -110,7 +130,9 @@ def _non_negative_float(value: Any) -> float | None:
 class ClaudeCodeAdapter:
     """``ProviderAdapter`` for the Claude Code CLI (headless ``-p``, ``stream-json``).
 
-    ``AgentLaunchSpec.extra`` accepts ``max_budget_usd`` (float, the CLI's own spend cap),
+    ``AgentLaunchSpec.extra`` accepts ``effort`` (one of :data:`EFFORT_LEVELS`),
+    ``autocompact_tokens`` (int, the auto-compaction window; the CLI compacts well below it, see
+    ``docs/providers/claude-code.md``), ``max_budget_usd`` (float, the CLI's own spend cap),
     ``session_id`` (UUID for a new session), ``resume`` (session id to continue; needs the
     session store from the earlier run in ``$HOME/.claude``), ``no_session_persistence`` (bool),
     and ``bare`` (bool, default True: no hooks, plugins sync, CLAUDE.md auto-discovery, or
@@ -131,6 +153,36 @@ class ClaudeCodeAdapter:
 
     # -- launch -----------------------------------------------------------------------------
 
+    @staticmethod
+    def _settings(spec: AgentLaunchSpec) -> dict[str, SettingValue]:
+        """Validated :data:`SETTING_FLAGS` options; ``None`` where not set. The flags are rendered
+        from this mapping, so the manifest cannot disagree with the command line."""
+        effort = spec.extra.get("effort")
+        if effort is not None and effort not in EFFORT_LEVELS:
+            raise ValueError(f"effort must be one of {list(EFFORT_LEVELS)}, got {effort!r}")
+        window = spec.extra.get("autocompact_tokens")
+        if window is not None:
+            value = _non_negative_int(window)
+            if value is None or value < MIN_AUTOCOMPACT_TOKENS:
+                raise ValueError(
+                    f"autocompact_tokens must be an integer >= {MIN_AUTOCOMPACT_TOKENS}, "
+                    f"got {window!r}"
+                )
+        if spec.max_turns is not None and spec.max_turns < 1:
+            raise ValueError("max_turns must be >= 1")
+        budget = spec.extra.get("max_budget_usd")
+        if budget is not None:
+            amount = _non_negative_float(budget)
+            if amount is None or amount == 0 or not math.isfinite(amount):
+                raise ValueError(f"max_budget_usd must be a positive number, got {budget!r}")
+            budget = float(f"{amount:g}")  # the precision the flag carries
+        return {
+            "effort": effort,
+            "autocompact_tokens": window,
+            "max_turns": spec.max_turns,
+            "max_budget_usd": budget,
+        }
+
     def build_command(self, spec: AgentLaunchSpec) -> LaunchCommand:
         if not MODEL_RE.match(spec.model):
             raise ValueError(f"invalid model name {spec.model!r}")
@@ -150,16 +202,11 @@ class ClaudeCodeAdapter:
             # only); inside it the agent must not block on prompts nobody can answer.
             "--permission-mode", "bypassPermissions",
         ]  # fmt: skip
-        if spec.max_turns is not None:
-            if spec.max_turns < 1:
-                raise ValueError("max_turns must be >= 1")
-            flags += ["--max-turns", str(spec.max_turns)]
-        budget = extra.get("max_budget_usd")
-        if budget is not None:
-            value = _non_negative_float(budget)
-            if value is None or value == 0:
-                raise ValueError(f"max_budget_usd must be a positive number, got {budget!r}")
-            flags += ["--max-budget-usd", f"{value:g}"]
+        settings = self._settings(spec)
+        for name, flag in SETTING_FLAGS.items():
+            setting = settings[name]
+            if setting is not None:
+                flags += [flag, f"{setting:g}" if isinstance(setting, float) else str(setting)]
         for key, flag in (("session_id", "--session-id"), ("resume", "--resume")):
             value = extra.get(key)
             if value is not None:
@@ -178,6 +225,7 @@ class ClaudeCodeAdapter:
             env={**QUIET_ENV, PROMPT_ENV: str(spec.prompt_file)},
             credential_env=(CREDENTIAL_ENV,),
             allowed_hosts=ALLOWED_HOSTS,
+            settings=settings,
         )
 
     # -- parsing ----------------------------------------------------------------------------

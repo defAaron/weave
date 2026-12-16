@@ -19,6 +19,7 @@ from weave_core.adapters.claude_code import (
     CREDENTIAL_ENV,
     PROMPT_ENV,
     QUIET_ENV,
+    SETTING_FLAGS,
     ClaudeCodeAdapter,
 )
 from weave_core.budget.enforcer import AgentBudget, BudgetLimits
@@ -95,9 +96,54 @@ def test_build_command_options() -> None:
     assert "--session-id" in cmd.argv and "--no-session-persistence" in cmd.argv
 
 
+@pytest.mark.parametrize("effort", ["low", "medium", "high", "xhigh", "max"])
+def test_build_command_effort_and_autocompact(effort: str) -> None:
+    cmd = ClaudeCodeAdapter().build_command(
+        spec(extra={"effort": effort, "autocompact_tokens": 100_000})
+    )
+    flags = list(cmd.argv[4:])
+    assert flags[flags.index("--effort") + 1] == effort
+    assert flags[flags.index("--autocompact") + 1] == "100000"
+
+
+def test_settings_match_the_flags() -> None:
+    adapter = ClaudeCodeAdapter()
+    cmd = adapter.build_command(
+        spec(
+            max_turns=7,
+            extra={"effort": "low", "autocompact_tokens": 120_000, "max_budget_usd": 0.123456789},
+        )
+    )
+    flags = list(cmd.argv[4:])
+    assert cmd.settings == {
+        "effort": "low",
+        "autocompact_tokens": 120_000,
+        "max_turns": 7,
+        "max_budget_usd": 0.123457,  # what the flag carries, not what was asked for
+    }
+    on_command_line = {k: flags[flags.index(f) + 1] for k, f in SETTING_FLAGS.items()}
+    assert on_command_line == {k: str(v) for k, v in cmd.settings.items()}
+
+    unset = adapter.build_command(spec())
+    assert unset.settings == dict.fromkeys(SETTING_FLAGS)
+    assert not set(SETTING_FLAGS.values()) & set(unset.argv)
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
+        {"extra": {"effort": "silly"}},
+        {"extra": {"effort": "LOW"}},
+        {"extra": {"effort": ""}},
+        {"extra": {"effort": 1}},
+        {"extra": {"effort": ["low"]}},
+        {"extra": {"autocompact_tokens": 99_999}},
+        {"extra": {"autocompact_tokens": 100_000.0}},
+        {"extra": {"autocompact_tokens": "100000"}},
+        {"extra": {"autocompact_tokens": "auto"}},
+        {"extra": {"autocompact_tokens": True}},
+        {"extra": {"max_budget_usd": math.inf}},
+        {"extra": {"max_budget_usd": math.nan}},
         {"extra": {"unknown": 1}},
         {"extra": {"max_budget_usd": 0}},
         {"extra": {"max_budget_usd": -1}},
