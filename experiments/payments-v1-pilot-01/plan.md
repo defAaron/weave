@@ -102,7 +102,9 @@ probably hit its cap while B would not, and the pilot would measure the price st
 agents. That is why blocker 7 comes first.
 
 **Time:** agents take at most 9 hours for six runs (6 × 5400 s). Grading took about 4.3 minutes
-per pass in grader QA (768 s for three repeats of the reference).
+per pass in grader QA (768 s for three repeats of the reference). That was for a working
+solution. Weak ones take longer, because the grader waits out its time limits: a scripted run that
+implements almost nothing took about 22 minutes (1295 s). Allow about 2 hours for six.
 
 ## Spending controls
 
