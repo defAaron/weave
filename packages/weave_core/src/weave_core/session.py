@@ -45,6 +45,11 @@ Policies:
   of a ``completed`` run; a crash of the combining code is an ``environment_failure``.
 - **Decision log.** If :attr:`SessionConfig.decision_log` is set, every agent of the run gets the
   same log file (:mod:`weave_core.decision_log`). It is copied into the run directory at the end.
+- **Watched service.** If :attr:`SessionConfig.service_probe` is set, the harness checks during the
+  run whether a service of the image, such as the agent's database, still accepts connections
+  (:mod:`weave_core.service_check`). The result is a label of its own, ``service_check`` in the
+  agent's record. Losing the service never changes the termination reason or the run outcome, and
+  nothing restarts it.
 - **Termination reasons.** A budget or wall-clock violation (``budget_exhausted``/``timeout``) or a
   session stop (``killed``) wins over the exit code. Next comes a stop the provider reported itself
   (its own cost or turn limit, or an API failure). Otherwise exit code 0 is ``completed``, 125
@@ -83,6 +88,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, Protocol
 
@@ -136,6 +142,7 @@ from weave_core.sandbox.docker import (
     ImageInfo,
     SandboxOptions,
 )
+from weave_core.service_check import ServiceMonitor, ServiceProbe, unchecked
 from weave_core.trace.recorder import TraceRecorder
 from weave_core.worktrees.base import AgentCopy, BaseRepo, Snapshot
 from weave_core.worktrees.git import GitWorktreeManager, append_snapshot_record
@@ -253,6 +260,8 @@ class SessionConfig:
     they stop. ``None``: leave the run uncombined."""
     decision_log: bool = False
     """Give all agents of the run one shared log file, with its path in ``WEAVE_DECISION_LOG``."""
+    service_probe: ServiceProbe | None = None
+    """How to check the service that the image starts for each agent. ``None``: not watched."""
     experiment_id: str | None = None
     experiment: ExperimentRecord | None = None
     """What the experiment file fixed for this run, recorded in the manifest."""
@@ -440,6 +449,8 @@ class SessionProcess(SandboxProcess, Protocol):
 
     def unpause(self) -> None: ...
 
+    def run_inside(self, argv: Sequence[str], timeout: float) -> str | None: ...
+
     def close(self) -> None: ...
 
 
@@ -477,6 +488,7 @@ class _Agent:
     kill_sent_at: float | None = None
     forced: bool = False
     provider_stop: Mapping[str, Any] | None = None
+    monitor: ServiceMonitor | None = None
     next_snapshot_at: float = 0.0
     snapshots: list[Snapshot] = field(default_factory=list)
     final_patch: Path | None = None
@@ -669,6 +681,11 @@ class Session:
                             "provider_settings": dict(settings[a.agent_id]),
                             "budget": (a.budget or per_agent).model_dump(mode="json"),
                             "termination_reason": None,
+                            "service_check": (
+                                unchecked(cfg.service_probe).model_dump(mode="json")
+                                if cfg.service_probe
+                                else None
+                            ),
                         }
                         for a in cfg.agents
                     ],
@@ -836,8 +853,19 @@ class Session:
         interval = self.config.snapshot_interval_s
         agent.next_snapshot_at = time.monotonic() + (interval or 0.0)
         agent.proc = proc
+        monitor: ServiceMonitor | None = None
+        if self.config.service_probe is not None:
+            monitor = ServiceMonitor(
+                self.config.service_probe,
+                proc.run_inside,
+                notify=partial(agent.recorder.record_harness, "message"),
+            )
+            monitor.start()
+            agent.monitor = monitor
         try:
             for line in proc.stdout_lines():
+                if monitor is not None:
+                    monitor.agent_started()
                 for recorded in agent.recorder.record_line(line):
                     if PROVIDER_STOP in recorded.parsed.payload:
                         agent.provider_stop = recorded.parsed.payload[PROVIDER_STOP]
@@ -853,6 +881,9 @@ class Session:
             agent.exit_code = proc.wait()
         except Exception as exc:
             agent.reader_error = f"{type(exc).__name__}: {exc}"
+        finally:
+            if monitor is not None:
+                monitor.end()
 
     # -- supervision ----------------------------------------------------------------------
 
@@ -900,6 +931,8 @@ class Session:
                 f"{reason}: {violation.scope} {violation.dimension} "
                 f"{violation.used:g} > {violation.limit:g}"
             )
+        if agent.monitor is not None:
+            agent.monitor.end()  # the kill stops the service too, which is not a loss
         agent.proc.kill(detail)
 
     def _snapshot(self, agent: _Agent, *, final: bool) -> Snapshot | None:
@@ -982,6 +1015,7 @@ class Session:
             agent.final_commit = final.commit
 
         now = time.monotonic()
+        service = agent.monitor.result() if agent.monitor is not None else None
         violation = agent.budget.last_violation
         detail = self._termination_detail(agent, reason)
         payload: dict[str, Any] = {
@@ -998,7 +1032,7 @@ class Session:
             payload["exit_code"] = agent.exit_code
         agent.recorder.record_harness("termination", payload, unavailable)
         agent.recorder.close()
-        self.store.record_termination(self.layout, agent.spec.agent_id, reason, detail)
+        self.store.record_termination(self.layout, agent.spec.agent_id, reason, detail, service)
         error = (
             agent.start_error or agent.reader_error or (agent.errors[0] if agent.errors else None)
         )

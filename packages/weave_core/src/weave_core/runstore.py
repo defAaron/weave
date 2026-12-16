@@ -32,7 +32,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, Literal
 
-from weave_contracts.models import GradeResult, RunManifest
+from weave_contracts.models import GradeResult, RunManifest, ServiceCheck
 from weave_contracts.schemas import validate
 from weave_core.budget.base import TerminationReason
 from weave_core.capabilities import CapabilityMatrix
@@ -212,9 +212,11 @@ class RunStore:
         agent_id: str,
         reason: TerminationReason,
         detail: str | None = None,
+        service_check: ServiceCheck | None = None,
     ) -> RunManifest:
         """Set an agent's termination reason and, if known, which limit or provider error it was
-        (``termination_detail`` in the schema). Each agent terminates exactly once."""
+        (``termination_detail`` in the schema) and what happened to its watched service. Each agent
+        terminates exactly once."""
         with self._lock:
             self._require_open(layout)
             manifest = self.read_manifest(layout)
@@ -227,6 +229,8 @@ class RunStore:
                         )
                     agent.termination_reason = reason
                     agent.termination_detail = detail
+                    if service_check is not None:
+                        agent.service_check = service_check
                     break
             else:
                 raise RunStoreError(f"agent {agent_id!r} is not in run {layout.run_id}")

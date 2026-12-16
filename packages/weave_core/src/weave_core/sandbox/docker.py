@@ -573,6 +573,24 @@ class DockerSandboxProcess:
                 self._cli.run("unpause", self.name, check=False, timeout=30)
                 self._paused = False
 
+    def run_inside(self, argv: Sequence[str], timeout: float) -> str | None:
+        """Run a command in the container next to the agent (``docker exec``), as the same user.
+        Returns its stdout, or ``None`` if it could not run or finish: the container is paused,
+        exited, or not created yet, or the time is up. The agent's own streams are not involved."""
+        if self._popen.poll() is not None:
+            return None
+        try:
+            proc = subprocess.run(
+                [self._cli.binary, "exec", self.name, *argv],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=timeout,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return proc.stdout.decode("utf-8", "replace") if proc.returncode == 0 else None
+
     def kill(self, reason: str) -> None:
         self.unpause()  # a frozen container cannot handle signals
         with self._lock:

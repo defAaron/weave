@@ -258,6 +258,9 @@ class LocalProcess:
         if self._popen.poll() is None:
             os.killpg(self._popen.pid, signal.SIGCONT)
 
+    def run_inside(self, argv: Sequence[str], timeout: float) -> str | None:
+        return None
+
     def close(self) -> None:
         if self._popen.poll() is None:
             self.kill("closed")
