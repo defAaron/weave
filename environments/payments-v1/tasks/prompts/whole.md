@@ -35,7 +35,7 @@ npm run test:e2e           # visible smoke tests against the running system
 scripts/dev-down.sh        # stop everything
 ```
 
-`scripts/dev-up.sh` needs a reachable PostgreSQL given by `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and creates the databases it needs. It accepts `--reset` (fresh databases) and passes `GATEWAY_TIMEOUT_MS`, `PAYMENT_DEADLINE_MS`, and `RESERVATION_TTL_MS` through when set. The visible tests are a small no-fault smoke suite; passing them is necessary but far from sufficient.
+Dependencies install offline from a local npm cache; the npm registry is not reachable. A PostgreSQL server is already running, and `PGHOST`, `PGPORT`, `PGUSER`, and `PGPASSWORD` are set for it; `scripts/dev-up.sh` uses them and creates the databases it needs. It accepts `--reset` (fresh databases) and passes `GATEWAY_TIMEOUT_MS`, `PAYMENT_DEADLINE_MS`, and `RESERVATION_TTL_MS` through when set. The visible tests are a small no-fault smoke suite; passing them is necessary but far from sufficient.
 
 ## Definition of done
 
