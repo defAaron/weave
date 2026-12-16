@@ -30,6 +30,33 @@ class Budget(BaseModel):
     tool_calls: Annotated[int | None, Field(ge=0)] = None
 
 
+class SpendApproval(BaseModel):
+    """
+    A person's approval to spend money. It counts only when every field is filled in.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    approved_ceiling_usd: Annotated[float | None, Field(gt=0.0)]
+    approved_by: Annotated[str | None, Field(min_length=1)]
+    date: Annotated[str | None, Field(pattern="^\\d{4}-\\d{2}-\\d{2}$")]
+
+
+class TokenRates(BaseModel):
+    """
+    List prices in USD per million tokens.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    input: Annotated[float, Field(ge=0.0)]
+    output: Annotated[float, Field(ge=0.0)]
+    cache_write: Annotated[float, Field(ge=0.0)]
+    cache_read: Annotated[float, Field(ge=0.0)]
+
+
 class EnvironmentRef(BaseModel):
     """
     Identifies an exact environment version by content hash.

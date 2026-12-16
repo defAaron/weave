@@ -1,0 +1,94 @@
+{
+  "schema_version": "1",
+  "run_id": "example-01-02-baseline-b",
+  "experiment_id": "example-01",
+  "configuration": "baseline-b",
+  "synthetic": false,
+  "valid": true,
+  "invalid_reason": null,
+  "outcome": "graded",
+  "success": false,
+  "success_threshold": 0.8,
+  "composite": 0.5,
+  "reward": 0.5,
+  "criteria": {
+    "functional": 1.0,
+    "integration": 0.0
+  },
+  "hard_fails": [],
+  "combination": {
+    "status": "combined",
+    "reason": null
+  },
+  "capped": false,
+  "agents": [
+    {
+      "agent_id": "producer",
+      "role": "producer",
+      "provider": "example-provider",
+      "model": "example-model",
+      "termination_reason": "completed",
+      "termination_detail": null,
+      "capped": false,
+      "price_step": "not_crossed",
+      "tokens": {
+        "input": 10,
+        "output": 20,
+        "cache_write": 30,
+        "cache_read": 40
+      },
+      "cost_usd": 0.1,
+      "tool_calls": 3,
+      "compactions": 0,
+      "wall_clock_s": 12.5,
+      "unavailable": []
+    },
+    {
+      "agent_id": "consumer",
+      "role": "consumer",
+      "provider": "example-provider",
+      "model": "example-model",
+      "termination_reason": "timeout",
+      "termination_detail": "agent:wall_clock_s",
+      "capped": false,
+      "price_step": null,
+      "tokens": {
+        "input": null,
+        "output": null,
+        "cache_write": null,
+        "cache_read": null
+      },
+      "cost_usd": null,
+      "tool_calls": 3,
+      "compactions": 0,
+      "wall_clock_s": 600.0,
+      "unavailable": [
+        "tokens.input",
+        "tokens.output",
+        "tokens.cache_write",
+        "tokens.cache_read",
+        "cost_usd"
+      ]
+    }
+  ],
+  "totals": {
+    "tokens": {
+      "input": null,
+      "output": null,
+      "cache_write": null,
+      "cache_read": null,
+      "total": 100
+    },
+    "cost_usd": null,
+    "tool_calls": 6,
+    "compactions": 0,
+    "wall_clock_s": 600.0,
+    "unavailable": [
+      "tokens.input",
+      "tokens.output",
+      "tokens.cache_write",
+      "tokens.cache_read",
+      "cost_usd"
+    ]
+  }
+}

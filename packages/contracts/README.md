@@ -9,6 +9,8 @@ Shared contracts between the execution core, evaluation infrastructure, coordina
 | `conflict-report` | Coordination engine | Run directory |
 | `grade-result` | Hidden grader | Run directory |
 | `run-manifest` | Experiment runner | `run.json` in the run directory |
+| `experiment` | Experiment authors | `experiments/<id>/*.yaml` |
+| `run-summary` | `weave-eval run` | Not stored: derived from the run directory |
 | `common` | n/a | Shared definitions referenced by the others |
 
 ## Source of truth

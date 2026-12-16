@@ -26,6 +26,14 @@ export interface RunManifest {
   schema_version: "1";
   run_id: string;
   experiment_id: string | null;
+  /**
+   * What the experiment file fixed for this run. Null or absent for runs outside an experiment.
+   */
+  experiment?: ExperimentRecord | null;
+  /**
+   * True if any agent was a scripted program and not a model. A synthetic run tests the pipeline and is never a result. Null or absent: the record predates this field.
+   */
+  synthetic?: boolean | null;
   configuration: RunConfiguration;
   environment: EnvironmentRef;
   grader: GraderRef | null;
@@ -41,6 +49,38 @@ export interface RunManifest {
   ended_at: string | null;
   outcome: RunOutcome;
   integration: Integration;
+}
+export interface ExperimentRecord {
+  /**
+   * Hash of every setting in the experiment file that affects a run. The ceiling, approval, run list, invalid-run limit, and description are left out.
+   */
+  definition_hash: string;
+  success_threshold: number;
+  /**
+   * The spending approval in force when the run started.
+   */
+  approval: SpendApproval | null;
+  /**
+   * Prices below the provider's long-prompt step, for the price-step check.
+   */
+  base_rates: TokenRates | null;
+}
+/**
+ * A person's approval to spend money. It counts only when every field is filled in.
+ */
+export interface SpendApproval {
+  approved_ceiling_usd: number | null;
+  approved_by: string | null;
+  date: string | null;
+}
+/**
+ * List prices in USD per million tokens.
+ */
+export interface TokenRates {
+  input: number;
+  output: number;
+  cache_write: number;
+  cache_read: number;
 }
 export interface RunConfiguration {
   /**
@@ -106,6 +146,10 @@ export interface AgentRecord {
   } | null;
   budget: Budget;
   termination_reason: TerminationReason | null;
+  /**
+   * Which limit or provider error ended the agent. 'agent:<dimension>' and 'total:<dimension>' are harness budgets; 'provider:max_budget_usd', 'provider:max_turns', and other 'provider:' values are stops the provider made itself. Null if there is nothing to add to termination_reason.
+   */
+  termination_detail?: string | null;
 }
 /**
  * Resource limits. An omitted or null field means no limit on that dimension.
@@ -142,4 +186,8 @@ export interface Integration {
   procedure: string;
   status: IntegrationStatus;
   revision: string | null;
+  /**
+   * Why the combination failed or did not run. Null when it succeeded.
+   */
+  reason?: string | null;
 }
