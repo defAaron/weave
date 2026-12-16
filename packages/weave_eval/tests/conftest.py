@@ -44,12 +44,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 @pytest.fixture(scope="session")
 def payments_image() -> str:
     """The payments-v1 agent image, built from this checkout once per session."""
-    # Without this, every build gives the image a new id, even if nothing changed, and the runner
-    # refuses to continue an experiment whose image id changed.
-    env = {**os.environ, "BUILDX_NO_DEFAULT_ATTESTATIONS": "1"}
-    build = subprocess.run(
-        [str(PAYMENTS_BUILD)], capture_output=True, text=True, timeout=1800, env=env
-    )
+    build = subprocess.run([str(PAYMENTS_BUILD)], capture_output=True, text=True, timeout=1800)
     if build.returncode != 0 or DockerCli().image_info(PAYMENTS_IMAGE) is None:
         # An older image of the same tag may exist; testing it would prove nothing.
         tail = (build.stdout + build.stderr)[-1500:]
