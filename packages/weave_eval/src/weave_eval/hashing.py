@@ -8,7 +8,18 @@ from pathlib import Path
 
 # Excluded everywhere: VCS metadata, dependency installs, build output, caches, and OS noise.
 IGNORED_NAMES = frozenset(
-    {".git", "node_modules", "__pycache__", ".pytest_cache", ".venv", "dist", ".dev", ".DS_Store"}
+    {
+        ".git",
+        "node_modules",
+        "__pycache__",
+        ".pytest_cache",
+        # The payments grader writes this into the environment directory while it grades.
+        ".hypothesis",
+        ".venv",
+        "dist",
+        ".dev",
+        ".DS_Store",
+    }
 )
 
 
