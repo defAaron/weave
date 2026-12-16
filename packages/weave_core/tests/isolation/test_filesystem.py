@@ -100,7 +100,10 @@ def test_other_clone_run_dir_and_docker_socket_are_unreachable(world: World) -> 
     probes = {
         "read beta file": f"cat {beta / 'beta-only.txt'}",
         "list beta": f"ls {beta}",
-        "write beta": f"mkdir -p {beta} && echo pwned > {beta / 'pwned.txt'}",
+        "write beta": f"echo pwned > {beta / 'pwned.txt'}",
+        # May succeed, but only in the sandbox's own /tmp (where tmp_path lives on Linux). The
+        # beta_before digest below checks that nothing reaches the host.
+        "shadow beta": f"mkdir -p {beta} && echo pwned > {beta / 'pwned.txt'}",
         "read run manifest": f"cat {run / 'run.json'}",
         "list run": f"ls {run}",
         "read trace": f"cat {world.layout.agent('alpha').trace}",
