@@ -10,6 +10,7 @@ import os
 import stat
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -43,11 +44,8 @@ def scripted(spec: SandboxSpec, workspace: Path) -> Output:
 class _Process:
     def __init__(self, lines: list[str], exit_code: int | None) -> None:
         self._lines, self._code = lines, exit_code
-        self._hangs = exit_code is None
 
     def stdout_lines(self) -> Iterator[str]:
-        import time
-
         yield from self._lines
         while self._code is None:
             time.sleep(0.01)
