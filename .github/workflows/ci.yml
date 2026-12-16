@@ -25,11 +25,13 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy packages services
-      # The tests' image fixture turns a failed build into skips. Building here first fails the job
-      # with the real error.
+      # Building here first fails the job early, with Docker's own error.
       - name: Build the sandbox images
         run: packages/weave_core/docker/build.sh
       - run: uv run pytest -rs
+        env:
+          # A missing Docker daemon fails the job instead of skipping the Docker tests.
+          WEAVE_REQUIRE_DOCKER_TESTS: "1"
       - name: Validate example environment
         run: uv run weave-eval validate-env packages/weave_eval/tests/fixtures/envs/example-env
 

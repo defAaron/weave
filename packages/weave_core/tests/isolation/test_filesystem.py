@@ -17,7 +17,7 @@ from weave_core.worktrees.git import SNAPSHOT_REF_PREFIX, GitError
 
 from .conftest import World, shell_literal, tree_digest
 
-pytestmark = pytest.mark.docker
+pytestmark = [pytest.mark.docker, pytest.mark.usefixtures("docker_images")]
 
 SEARCH_EXCLUDES = "--exclude-dir=proc --exclude-dir=sys --exclude-dir=dev"
 COMMON_PATHS = [

@@ -12,7 +12,7 @@ from weave_core.sandbox.docker import AGENT_SANDBOX_IMAGE, DockerCli
 
 from .conftest import World, token
 
-pytestmark = pytest.mark.docker
+pytestmark = [pytest.mark.docker, pytest.mark.usefixtures("docker_images")]
 
 CREDENTIAL = "WEAVE_ISO_MODEL_KEY"
 DECOY = "WEAVE_ISO_DECOY_SECRET"
