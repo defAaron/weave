@@ -1,7 +1,9 @@
 # Provider: Claude Code (headless)
 
 Outcome of the Stage 3 adapter spike (`harness/adapter-spike-claude-code`, 💳). Everything below
-was observed in runs made for the spike. Nothing comes from documentation alone.
+was observed in runs made for the spike. Nothing comes from documentation alone, except where a
+documentation page is cited. The sections "Reasoning effort" and "Auto-compaction" were added later
+and were observed against a **local fake server, not the real API**.
 
 - **CLI:** `@anthropic-ai/claude-code@2.1.332` (`claude --version` → `2.1.332 (Claude Code)`).
 - **Image:** `weave/agent-sandbox:0.1.0-claude` (`packages/weave_core/docker/agent-sandbox-claude/`).
@@ -47,7 +49,7 @@ What `ClaudeCodeAdapter.build_command` produces (the prompt file is redirected t
 bash -c 'exec claude "$@" < "$WEAVE_PROMPT_FILE"' claude \
   --bare -p --output-format stream-json --verbose \
   --model claude-haiku-5-5 --permission-mode bypassPermissions --max-turns 4 \
-  [--max-budget-usd 0.1] [--session-id UUID | --resume UUID] [--no-session-persistence]
+  [--effort medium] [--autocompact 100000] [--max-budget-usd 0.1] [--session-id UUID | --resume UUID] [--no-session-persistence]
 ```
 
 Environment: `WEAVE_PROMPT_FILE=/weave/input/<prompt>`,
@@ -191,6 +193,115 @@ call. The adapter passes `--max-turns` from `AgentLaunchSpec.max_turns` and `--m
 from `extra["max_budget_usd"]`. A provider-enforced stop exits 1, so the session records
 `error`. The trace's `error` event names the cause (`error_max_turns`, `error_max_budget_usd`).
 
+## Reasoning effort
+
+**Setup for this section and the next (2026-12-16, no spend).** The pinned CLI ran in
+`weave/agent-sandbox:0.1.0-claude` (image id `sha256:f9fcd77a…`) with `--network none`, a made-up
+key, and `ANTHROPIC_BASE_URL` pointing at a fake Messages API on 127.0.0.1 in the same container
+(`packages/weave_core/tests/adapters/fake_messages_api.py`). This shows what the CLI *sends*. It
+cannot show what the real API does with it.
+
+`extra={"effort": ...}` passes `--effort`. Accepted: `low`, `medium`, `high`, `xhigh`, `max`.
+
+| Flag | `output_config.effort` in the request: `claude-haiku-5-5`, `claude-opus-5-5`, `claude-sonnet-5-5` |
+|---|---|
+| none | `medium` |
+| `--effort low` / `medium` / `high` / `xhigh` / `max` | the same level as the flag |
+
+- All three models behaved the same. Nothing else in the top-level request settings changed
+  (`thinking: adaptive`, `max_tokens: 128000`).
+- Compaction requests carry the same effort as the other requests (checked with `low`).
+- The CLI does **not** reject a bad level. `--effort silly` printed a warning on stderr, sent
+  `medium`, and exited 0. The adapter therefore rejects unknown levels itself.
+- **Server side (documentation, not observed):** the
+  [effort page](https://platform.claude.com/docs/en/build-with-claude/effort) says Claude Haiku 5.5
+  supports all five levels with `medium` as the default, and that sending the default is the same as
+  omitting it. So effort is a real setting for the pilot's model, and runs without the flag are
+  `medium` runs.
+
+## Auto-compaction
+
+`extra={"autocompact_tokens": N}` passes `--autocompact N`. The CLI exits 1 on `99999` ("at least
+100k").
+
+**Why it matters.** The [pricing page](https://platform.claude.com/docs/en/about-claude/pricing)
+prices each Haiku 5.5 request on its own. Over 100,000 prompt tokens (input + cache reads + cache
+writes) the whole request costs five times as much.
+
+**Result: with `--autocompact 100000` the CLI compacts at about 67K tokens, before the price step.
+One very large turn can still cross it.** "Context" below is the usage the fake server reported,
+computed as request characters / 4 unless stated.
+
+| Scenario, `claude-haiku-5-5` | Compactions | Last context before the first one | Largest request |
+|---|---:|---:|---:|
+| No flag, 30 turns of about 7K tokens | 0 | n/a | **220,940** |
+| Flag, the same 30 turns | 3 | 59,652 | 61,533 |
+| Flag, 110 turns of about 1.6K tokens | 2 | 66,402 | 68,032 |
+| Flag, 30 turns, reported usage doubled | 7 | 60,654 | 64,416 |
+| Flag, 30 turns, reported usage divided by 10 | 0 | n/a | 22,094 (about 220K of real content) |
+| Flag, 30 turns, usage at 2.5 characters per token | 5 | 60,075 | 63,084 |
+| Flag, 3 small turns, then one turn of 16 calls × 28,000 characters | 2 | 22,929 | **126,884** |
+| Flag, 7 small turns, then two turns of 8 such calls | 2 | 52,164 | **119,592** (a compaction request) |
+| Flag, every compaction request fails with HTTP 400 | 0 succeeded | 59,474 | **220,272** |
+
+- **What the CLI measures.** It uses the last *reported* usage plus its own estimate of whatever was
+  added since (dividing reported usage by 10 switched compaction off). Every decision after the
+  first turn fits "compact when reported context + output + new characters / 3 reaches 67,000". That
+  rule is inferred from these runs, not read from the CLI.
+- **The request.** A normal `/v1/messages` call with the same model, tools, and effort. The last user
+  message asks for a detailed summary. It is as large as the context being summarized plus about
+  1.6K tokens (4 characters per token). After it, the conversation is the summary plus, usually, the
+  newest turn kept verbatim.
+- **On stdout.** `system/status` with `status: "compacting"`, then `system/status` with
+  `compact_result: "success"` or `"failed"` (with `compact_error`), then on success
+  `system/compact_boundary`, then a `user` message with `isSynthetic: true` holding the summary:
+
+  ```json
+  {"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto","pre_tokens":66672,"post_tokens":7279,"cumulative_dropped_tokens":59393,"duration_ms":17}}
+  ```
+
+  `pre_tokens` and `post_tokens` are the CLI's own mix of reported usage and estimate. Do not treat
+  them as provider usage.
+
+**How 100K can still be crossed**
+
+1. *One huge turn.* Parallel tool results go back in one message. The newest turn is kept verbatim
+   through compaction, so 16 calls of 28,000 characters were sent as a 117,946-token request. Right
+   after the first turn the CLI did not compact at all (117,695 tokens sent).
+2. *The compaction request itself.* When a large turn followed a recent compaction, the request
+   included that turn: 119,592 tokens from a context of 59,607.
+3. *Failed compactions.* After failed attempts at three turns the CLI stopped trying and the context
+   grew past 100K without an error.
+
+**A run can end on this.** When the context refilled within 3 turns of a compaction three times in a
+row, the CLI stopped with exit 1, `terminal_reason: "rapid_refill_breaker"`, and "Autocompact is
+thrashing". The result's `subtype` is still `success` with `is_error: true`, so the trace's `error`
+event is named `success`; read its `terminal_reason`.
+
+**`result.usage` leaves out compaction calls.** With 3 compactions, `usage` reported 198,942 cache
+creation tokens and `model_usage_since_last_result` reported 383,278. The difference is exactly the
+three compaction requests. `total_cost_usd` includes them. The adapter takes token counts from
+`usage`, so **token counts of a run that compacted are too low, while its cost is complete**. The
+real recording `max_budget.jsonl` shows the same kind of gap without compaction (253 against 153
+cache creation tokens). The full figures are in `stdout.log`.
+
+**Checking a real run for the price step.** The CLI's list-price cost applies the step per request.
+In the no-crossing 8-call run, `total_cost_usd` equalled the low rates applied to `modelUsage`
+(USD 0.027843865); with one 119,592-token request it did not (USD 0.094060215). So if a run's cost
+equals the low rates (5-minute cache writes) times its `modelUsage` tokens, no request was priced above 100K. This also
+covers compaction requests, whose size is not on stdout.
+
+**Not separated.** Reported usage here is characters divided by a constant, not a tokenizer. The
+fake model produced no thinking and only 20 output tokens per call, summaries were one line, and
+only `Bash` output was used to grow the context.
+
+**Still open: only a real run (the canary) can show**
+
+- that the real API accepts each effort level from this CLI and that effort changes behavior or spend;
+- at what real context size compaction happens, with real tokenization, thinking, and cache usage;
+- whether real agents make turns large enough to cross 100K (use the cost check above);
+- what real summaries cost, and how much work is lost to them.
+
 ## Egress
 
 | Configuration | Allowed | Denied |
@@ -208,15 +319,24 @@ when the telemetry host was denied. With the telemetry variables set, init repor
 |---|---|
 | `system/init` | `message` with `event: init` (session id, model, cwd, tools, permission mode, version, api key *source name*) |
 | `system/thinking_tokens`, `system/ui_invalidate` | not recorded (estimates and UI noise; still in `stdout.log`) |
+| `system/compact_boundary` | `message` with `event: system`, the subtype, `trigger`, `pre_tokens`, `post_tokens`, `duration_ms`. One per completed compaction, so counting them per agent gives its compactions |
+| `system/status` | `message` with `event: system`, the subtype, and `status`, `compact_result`, `compact_error` when present |
 | other `system` subtypes | `message` with `event: system` and the subtype |
 | assistant `text` | `message` |
 | assistant `tool_use` | `tool_call` (counts toward the tool-call budget) |
 | assistant `thinking` / `redacted_thinking` | `message` with `block: thinking` and `unavailable: ["thinking"]`; content and signature are never recorded |
 | assistant `error` field | `error` |
-| user string content / text block | `message` (`role: user`; injected or replayed messages) |
+| user string content / text block | `message` (`role: user`; injected or replayed messages; `synthetic: true` when the CLI wrote it, such as a compaction summary) |
 | user `tool_result` | `tool_result` (content clipped at 8000 chars) |
 | `result` | `usage` (tokens, `cost_usd` delta, `total_cost_usd_cumulative`, subtype, turns, terminal reason), plus `error` when `is_error` |
 | `control_response` | `message` with `event: control_response` |
+
+## Run manifest
+
+`run.json` records the options that were on the command line in `agents[].provider_settings`:
+`effort`, `autocompact_tokens`, `max_turns`, `max_budget_usd`. `null` means the flag was not passed,
+so the CLI's default applied. The adapter renders the flags from the same mapping
+(`LaunchCommand.settings`).
 
 ## End-to-end demo
 
@@ -253,6 +373,10 @@ One run (`run-claude-code-demo`, 2026-11-26):
 - **Usage granularity.** Tokens and cost arrive only on `result`, so harness budgets act after
   the fact in `-p` mode. The provider's `--max-budget-usd` / `--max-turns` are the real-time
   limits, and they can overshoot by one API call.
+- **Token counts with compaction.** `result.usage` omits compaction calls (see "Auto-compaction"), so
+  token comparisons and harness token budgets undercount runs that compact.
+- **Compaction window.** 100,000 is the lowest value the CLI accepts, and a single very large turn
+  can pass it. The flag limits the price step; it does not rule it out.
 - **Cost basis.** Cost is client-computed at list price (`costBasis: "list"`), not billed amounts.
 - **`--bare` behavior.** It skips repository `CLAUDE.md` discovery. Whether agents should see
   environment-provided agent instructions is an experiment-design choice.
