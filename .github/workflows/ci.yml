@@ -28,7 +28,13 @@ jobs:
       # Building here first fails the job early, with Docker's own error.
       - name: Build the sandbox images
         run: packages/weave_core/docker/build.sh
-      - run: uv run pytest -rs
+      # The payments-sandbox job runs the three deselected files, which are all that need the
+      # payments-v1 image. Keep the two lists the same, so that each test runs exactly once.
+      - run: >-
+          uv run pytest -rs
+          --deselect packages/weave_eval/tests/test_payments_sandbox.py
+          --deselect packages/weave_eval/tests/test_scripted_pipeline.py
+          --deselect packages/weave_eval/tests/test_database_lost.py
         env:
           # A missing Docker daemon fails the job instead of skipping the Docker tests.
           WEAVE_REQUIRE_DOCKER_TESTS: "1"
