@@ -199,3 +199,13 @@ class TestTraceability:
         report = check_traceability(env_dir)
         assert not report.ok
         assert any(fragment in e for e in report.errors), report.errors
+
+
+def test_grader_that_reports_its_own_failure_gives_no_grade(env_dir: Path, artifact: Path) -> None:
+    """payments-v1's grader catches its own crash and still writes output: every check failed."""
+    entry = env_dir / "hidden" / "grader" / "grade.py"
+    source = entry.read_text()
+    assert '"notes": [' in source
+    entry.write_text(source.replace('"notes": [', '"notes": ["grader error: Boom: x",'))
+    with pytest.raises(GradingError, match="grader error: Boom"):
+        grade(env_dir, artifact)

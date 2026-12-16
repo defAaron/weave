@@ -16,7 +16,8 @@ Grader entrypoint protocol (a Python script):
 - ``<entrypoint> list-checks`` prints a JSON array of
   ``{"id", "criterion", "requirement_ids", "description"}``, one per check it can emit.
 - ``<entrypoint> run --artifact DIR --env-dir DIR --seeds 1,2,3 --out FILE`` writes a
-  ``grader-output`` document to FILE. Exit status is ignored when FILE is valid.
+  ``grader-output`` document to FILE. Exit status is ignored when FILE is valid. A note that starts
+  with ``grader error:`` says the grader itself failed part-way: the output is then not a grade.
 
 If ``pyproject.toml`` sits next to the entrypoint, the grader runs in its own uv project.
 """
@@ -57,6 +58,7 @@ from weave_eval.env.manifest import compute_content_hash, load_manifest
 from weave_eval.hashing import IGNORED_NAMES, hash_tree, iter_tree, update_with_tree
 
 TAMPER_RULE = "tampering"
+GRADER_ERROR_NOTE = "grader error:"
 REQUIREMENT_DEF = re.compile(r"\*\*(REQ-[A-Z0-9]+-\d+)\.")
 
 
@@ -257,7 +259,11 @@ def run_grader(
         validate("grader-output", data)
     except (json.JSONDecodeError, ContractValidationError) as exc:
         raise GradingError(f"invalid grader output: {exc}") from exc
-    return GraderOutput.model_validate(data)
+    output = GraderOutput.model_validate(data)
+    for note in output.notes:
+        if note.startswith(GRADER_ERROR_NOTE):
+            raise GradingError(f"the grader failed part-way: {note}")
+    return output
 
 
 def aggregate(
