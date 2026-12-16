@@ -24,7 +24,7 @@ pilot number is published as a result.
 | 1 | Agents cannot install dependencies | `npm ci` fails in `weave/agent-sandbox:0.1.0` with no network. Agents get `provider_only` egress, whose allowlist is `api.anthropic.com`, so the npm registry is blocked too. Every prompt tells them to run `npm ci` | Put an offline npm cache for the lockfile in an environment-specific image. Do not allowlist the registry: that opens a path out | Blocker 3's check passes |
 | 2 | No PostgreSQL is running in the sandbox | `pg_isready` reports no response. The image has the binaries, and the prompts only say a server must be reachable | Start a server before the agent, or say in the prompt how to start one | Blocker 3's check passes |
 | 3 | Nothing proves an agent can finish the task's own checklist | Gaps 1 and 2 were not caught by a test | Add a scripted-agent test running `npm ci`, `npm run build`, `npm test`, `scripts/dev-up.sh`, and `npm run test:e2e` under the real sandbox settings | The steps that should pass on the starting repository pass in CI |
-| 4 | No experiment runner | `weave-eval run` exits "not implemented" | Stage 5, step 1 | A scripted run goes from launch to stored grade |
+| 4 | No experiment runner. **Cleared** | `weave-eval run` did not exist | Stage 5, step 1 | A scripted run goes from launch to stored grade: `experiments/scripted-pipeline/` |
 | 5 | No step combines three agents' revisions | Specified in ARCHITECTURE.md; no code in `packages/` | Apply each agent's owned paths to the base commit in a fixed order. Record edits outside owned paths as a combination failure | Unit tests cover clean, overlapping, and out-of-bounds changes |
 | 6 | Reasoning effort is not pinned | `ClaudeCodeAdapter` has no effort option, so runs use the CLI's default | Pass `--effort` (listed in CLI 2.1.332's help), verify it takes effect, record it in the run manifest | The manifest shows the effort used |
 | 7 | Prompts can cross Haiku's 100K-token price step | Above 100K tokens every rate is five times higher. `ClaudeCodeAdapter` does not set a compaction window | Pass `--autocompact 100000` to every agent. That is the lowest value CLI 2.1.332 accepts, so check that it compacts before the step and not after it | A test covers the flag, and the canary shows no request above 100K tokens, or records that this cannot be observed |
@@ -33,9 +33,12 @@ The Linux CI failure that was also a blocker is fixed and merged.
 
 Fixing 1 and 2 changes the environment, so its version and content hash change. That is allowed:
 the environment is not frozen until this pilot is done. Baseline C is left out because the pilot
-does not need it, and its shared log (`WEAVE_DECISION_LOG`) is not wired up either.
+does not need it. The runner supports it, including its shared log (`WEAVE_DECISION_LOG`).
 
 ## Design
+
+The runs are defined in [canary.yaml](canary.yaml) and [pilot.yaml](pilot.yaml). Both refuse to start
+until their approval block is filled in and `effort` is chosen. Their two spends share one ceiling.
 
 | Setting | Value |
 |---|---|
@@ -106,12 +109,13 @@ per pass in grader QA (768 s for three repeats of the reference).
 1. **Per agent:** pass `--max-budget-usd` (0.75 for A, 0.25 for each B agent). The CLI checks it
    after each call, so each agent can overshoot by one call. Harness token and cost budgets cannot
    stop a run part-way, because usage arrives only at the end.
-2. **Whole pilot:** the runner adds up reported cost and refuses to start a run if spend so far plus
-   USD 0.75 would pass USD 5.
+2. **Whole pilot:** the runner adds up reported cost, canary and invalid runs included, and refuses to
+   start a run if spend so far plus that run's cap would pass USD 5. An agent whose cost is unknown
+   counts at its full cap for this check only. So one or more such agents can end the pilot early.
 3. **Account:** set a USD 5 spend limit on the API workspace, or load only USD 5 of prepaid credit
    with auto-reload off. This is the backstop, because it does not depend on this code and covers
    the overshoot in 1.
-4. `--max-turns` is set as a second limit against loops.
+4. `--max-turns` is set as a second limit against loops, to the same number as the tool-call limit.
 
 ## Sequence
 
@@ -119,7 +123,7 @@ per pass in grader QA (768 s for three repeats of the reference).
 2. **Canary:** one Baseline B run, capped at USD 0.10 per agent (0.30 total). It checks the pipeline,
    the context limit, and token reporting. It is excluded from every calculation, and agents may
    stop at the cap.
-3. One A run and one B run at the full caps. Stop and review cost, traces, and grades by hand.
+3. One A run and one B run at the full caps (`--max-runs 2`). Stop and review cost, traces, and grades by hand.
 4. The other four runs, only if step 3 passes the stop rules.
 
 **Stop the pilot if:** an agent cannot build or test; isolation or egress checks fail; a stored
