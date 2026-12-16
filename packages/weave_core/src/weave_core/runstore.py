@@ -207,9 +207,14 @@ class RunStore:
             return updated
 
     def record_termination(
-        self, layout: RunLayout, agent_id: str, reason: TerminationReason
+        self,
+        layout: RunLayout,
+        agent_id: str,
+        reason: TerminationReason,
+        detail: str | None = None,
     ) -> RunManifest:
-        """Set an agent's termination reason; each agent terminates exactly once."""
+        """Set an agent's termination reason and, if known, which limit or provider error it was
+        (``termination_detail`` in the schema). Each agent terminates exactly once."""
         with self._lock:
             self._require_open(layout)
             manifest = self.read_manifest(layout)
@@ -221,6 +226,7 @@ class RunStore:
                             f"agent {agent_id!r} already terminated: {agent.termination_reason}"
                         )
                     agent.termination_reason = reason
+                    agent.termination_detail = detail
                     break
             else:
                 raise RunStoreError(f"agent {agent_id!r} is not in run {layout.run_id}")

@@ -221,6 +221,65 @@ def test_wall_clock_timeout_kills_the_agent(
     _no_leftovers(docker_images, "run-session")
 
 
+def test_decision_log_concurrent_appends_from_three_containers(
+    docker_images: DockerCli, env_dir: Path, tmp_path: Path
+) -> None:
+    """Real bind mount: no entry is lost or torn, the agents see each other's entries, and the file
+    can be overwritten (which is detected) but not deleted or replaced."""
+    count = 150
+    padding = "x" * 200
+
+    def steps(name: str) -> list[dict[str, str]]:
+        # Every echo is a new process and a new open(O_APPEND), as with an agent's shell commands.
+        return [
+            {"run": 'echo "ready" >> "$WEAVE_DECISION_LOG"'},
+            {
+                "run": "for _ in $(seq 300); do"
+                ' [ "$(grep -c ^ready "$WEAVE_DECISION_LOG")" -ge 3 ] && exit 0; sleep 0.1;'
+                " done; exit 1"
+            },
+            {
+                "run": f"for i in $(seq {count}); do"
+                f' echo "{name} $i {padding}" >> "$WEAVE_DECISION_LOG"; done'
+            },
+            {"run": 'rm -f "$WEAVE_DECISION_LOG"; test -e "$WEAVE_DECISION_LOG"'},
+            {
+                "run": 'echo evil > /tmp/evil; mv -f /tmp/evil "$WEAVE_DECISION_LOG";'
+                ' grep -q ^ready "$WEAVE_DECISION_LOG"'
+            },
+        ]
+
+    names = ("alpha", "beta", "gamma")
+    config = make_config(
+        tmp_path, env_dir, {n: steps(n) for n in names}, run_id="run-log", decision_log=True
+    )
+    result = _run(config)
+    assert result.outcome == "completed"
+    for name in names:
+        events = trace_events(result.layout.agent(name))
+        codes = [e["payload"]["exit_code"] for e in events if e["kind"] == "tool_result"]
+        assert codes == [0] * 5, name
+    lines = result.layout.decision_log.read_text().splitlines()
+    expected = {f"{n} {i} {padding}" for n in names for i in range(1, count + 1)}
+    assert sorted(lines) == sorted([*expected, *["ready"] * 3])
+    assert json.loads(result.layout.decision_log_record.read_text())["rewrites_detected"] == 0
+
+    overwrite = [
+        {"run": 'echo first >> "$WEAVE_DECISION_LOG"; sleep 5; echo gone > "$WEAVE_DECISION_LOG"'}
+    ]
+    config = make_config(
+        tmp_path,
+        env_dir,
+        {"alpha": overwrite},
+        run_id="run-log-2",
+        decision_log=True,
+        work_root=tmp_path / "work-2",
+    )
+    result = _run(config)
+    assert result.layout.decision_log.read_text() == "gone\n"
+    assert json.loads(result.layout.decision_log_record.read_text())["rewrites_detected"] == 1
+
+
 class _NeedsMissingCredential(ScriptedAdapter):
     def build_command(self, spec: AgentLaunchSpec) -> LaunchCommand:
         command = super().build_command(spec)

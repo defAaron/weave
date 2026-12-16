@@ -12,7 +12,10 @@
         audit.jsonl                  sandbox audit records (launch spec, mounts, denials, exit)
         snapshots.jsonl              {"seq", "ts", "commit", "files_changed"} per snapshot
         final.patch                  diff from the base commit to the final snapshot
-      integration/                   combined revision (Stage 5)
+      integration/combination.json   how the agents' revisions were combined (its commit, if any, is
+                                     in repo.git); absent if the run was not combined
+      decision-log.md                the agents' shared log; only in runs that had one
+      decision-log.json              its size, hash, and detected rewrites
       grade.json                     GradeResult (written after grading)
       FINALIZED                      marker; afterwards the directory is read-only
 
@@ -93,6 +96,14 @@ class RunLayout:
     @property
     def integration(self) -> Path:
         return self.root / "integration"
+
+    @property
+    def decision_log(self) -> Path:
+        return self.root / "decision-log.md"
+
+    @property
+    def decision_log_record(self) -> Path:
+        return self.root / "decision-log.json"
 
     @property
     def grade(self) -> Path:
