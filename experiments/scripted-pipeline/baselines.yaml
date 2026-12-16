@@ -1,0 +1,51 @@
+# Baselines A, B, and C with scripted agents, on the real sandbox image and the real grader.
+# No model, no cost. The programs read nothing but the public repository, so grades are low. They are
+# evidence that the pipeline works, never results.
+#
+#   uv run weave-eval run experiments/scripted-pipeline/baselines.yaml
+#
+# Needs Docker and the sandbox image: environments/payments-v1/runtime/agent/build.sh
+schema_version: "1"
+id: scripted-baselines
+description: >-
+  Pipeline test: launch, edit, combine, grade, and store for Baselines A, B, and C.
+environment:
+  path: ../../environments/payments-v1
+  version: 0.2.0
+  grader_version: 0.2.0
+agent:
+  provider: scripted
+  model: scripted
+  image: weave/payments-v1-agent:0.2.0
+  network: none
+  options: {}
+  base_rates: null
+configurations:
+  baseline-a:
+    per_agent: { cost_usd: null, tool_calls: 60, max_turns: null, wall_clock_s: 900 }
+    programs:
+      whole: programs/whole.json
+  baseline-b:
+    per_agent: { cost_usd: null, tool_calls: 20, max_turns: null, wall_clock_s: 900 }
+    programs:
+      payment: programs/payment.json
+      inventory: programs/inventory.json
+      events: programs/events.json
+  baseline-c:
+    per_agent: { cost_usd: null, tool_calls: 20, max_turns: null, wall_clock_s: 900 }
+    programs:
+      payment: programs/payment.json
+      inventory: programs/inventory.json
+      events: programs/events.json
+grading_seeds: [11, 23, 37]
+success_threshold: 0.8
+budget:
+  equivalence: total
+  ceiling_usd: null
+max_invalid_runs: 0
+runs: [baseline-a, baseline-b, baseline-c]
+# Scripted runs spend nothing and need no approval.
+approval:
+  approved_ceiling_usd: null
+  approved_by: null
+  date: null

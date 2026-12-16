@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {
+      "message": "scripted inventory agent: a pipeline test, no model"
+    },
+    {
+      "run": "if [ -n \"$WEAVE_DECISION_LOG\" ]; then cat \"$WEAVE_DECISION_LOG\" && printf '## %s inventory\\nScripted entry: no real decision.\\n' \"$(date -u +%FT%TZ)\" >> \"$WEAVE_DECISION_LOG\"; else echo 'no decision log'; fi"
+    },
+    {
+      "run": "cat > /tmp/route.ts <<'EOF'\n// Scripted agent: the stock endpoints of §5.1 only.\nawait pool.query(\n  'CREATE TABLE IF NOT EXISTS stock (sku text PRIMARY KEY, available int NOT NULL, reserved int NOT NULL, sold int NOT NULL)',\n);\n\napp.post<{ Body: { sku: string; quantity: number } }>('/admin/stock', async (req) => {\n  const { rows } = await pool.query(\n    'INSERT INTO stock VALUES ($1, $2, 0, 0) ON CONFLICT (sku) DO UPDATE SET available = $2, reserved = 0, sold = 0 RETURNING *',\n    [req.body.sku, req.body.quantity],\n  );\n  return rows[0];\n});\n\napp.get<{ Params: { sku: string } }>('/stock/:sku', async (req, reply) => {\n  const { rows } = await pool.query('SELECT * FROM stock WHERE sku = $1', [req.params.sku]);\n  return rows[0] ?? reply.code(404).send({ error: 'not_found' });\n});\nEOF\npython3 -c \"import pathlib; p = pathlib.Path('services/inventory-service/src/index.ts'); s = p.read_text(); m = '// TODO: implement the endpoints and behavior listed in README.md.'; assert m in s; p.write_text(s.replace(m, pathlib.Path('/tmp/route.ts').read_text()))\""
+    },
+    {
+      "run": "npm ci --no-audit --no-fund && npm run build"
+    },
+    {
+      "usage": {
+        "input_tokens": 1,
+        "output_tokens": 2,
+        "cache_creation_input_tokens": 3,
+        "cache_read_input_tokens": 4
+      }
+    }
+  ]
+}

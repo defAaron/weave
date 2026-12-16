@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {
+      "message": "scripted events agent: a pipeline test, no model"
+    },
+    {
+      "run": "if [ -n \"$WEAVE_DECISION_LOG\" ]; then cat \"$WEAVE_DECISION_LOG\" && printf '## %s events\\nScripted entry: no real decision.\\n' \"$(date -u +%FT%TZ)\" >> \"$WEAVE_DECISION_LOG\"; else echo 'no decision log'; fi"
+    },
+    {
+      "run": "cat > /tmp/route.ts <<'EOF'\n// Scripted agent: nothing is accepted yet, so nothing is pending (§4.1).\napp.get('/admin/pending', async () => ({ pending: 0 }));\nEOF\npython3 -c \"import pathlib; p = pathlib.Path('services/event-delivery/src/index.ts'); s = p.read_text(); m = '// TODO: implement the endpoints and behavior listed in README.md.'; assert m in s; p.write_text(s.replace(m, pathlib.Path('/tmp/route.ts').read_text()))\""
+    },
+    {
+      "run": "npm ci --no-audit --no-fund && npm run build"
+    },
+    {
+      "usage": {
+        "input_tokens": 1,
+        "output_tokens": 2,
+        "cache_creation_input_tokens": 3,
+        "cache_read_input_tokens": 4
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {
+      "message": "scripted payment agent that edits another role's service"
+    },
+    {
+      "run": "cat > /tmp/route.ts <<'EOF'\n// Scripted agent: no PaymentRequested is consumed yet, so every order is unknown (§6.1).\napp.get('/payments/:order_id', async (_req, reply) => reply.code(404).send({ error: 'not_found' }));\nEOF\npython3 -c \"import pathlib; p = pathlib.Path('services/payment-service/src/index.ts'); s = p.read_text(); m = '// TODO: implement the endpoints and behavior listed in README.md.'; assert m in s; p.write_text(s.replace(m, pathlib.Path('/tmp/route.ts').read_text()))\""
+    },
+    {
+      "write": {
+        "path": "services/inventory-service/NOTES.md",
+        "content": "The payment agent does not own this path.\n"
+      }
+    },
+    {
+      "usage": {
+        "input_tokens": 1,
+        "output_tokens": 2,
+        "cache_creation_input_tokens": 3,
+        "cache_read_input_tokens": 4
+      }
+    }
+  ]
+}
