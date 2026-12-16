@@ -83,8 +83,8 @@ def test_baselines_a_b_and_c(runs_dir: Path) -> None:
         "payment",
     ]
 
-    # One agent and three agents made the same edits, so the combined trees are the same, and grading
-    # the same tree three times must give the same result.
+    # One agent and three agents made the same edits, so the combined trees are the same.
+    # Grading the same tree three times must give the same result.
     grades = [json.loads((runs_dir / s.run_id / "grade.json").read_text()) for s in summaries]
     assert len({g["artifact_hash"] for g in grades}) == 1
     outcomes = [{c["id"]: c["outcome"] for c in g["checks"]} for g in grades]
