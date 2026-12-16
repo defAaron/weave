@@ -61,6 +61,7 @@ class Lab:
         self.env_dir = env_dir
         self.runs_dir = root / "runs"
         self.sessions = LocalSessions()
+        self.image_info = self.sessions.image_info
         self.grader: Any = grade
         self.graded: list[str] = []
         self.removed: list[str] = []
@@ -164,9 +165,7 @@ class Lab:
         return ExperimentRunner(
             load_experiment(self.file()),
             self.runs_dir,
-            collaborators=Collaborators(
-                self.sessions, count, self.removed.append, self.sessions.image_info
-            ),
+            collaborators=Collaborators(self.sessions, count, self.removed.append, self.image_info),
             log=self.logs.append,
         )
 
