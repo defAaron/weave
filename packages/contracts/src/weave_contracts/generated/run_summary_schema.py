@@ -4,6 +4,7 @@
 from __future__ import annotations
 from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
+from . import common_schema
 
 
 class CombinationSummary(BaseModel):
@@ -48,6 +49,10 @@ class AgentSummary(BaseModel):
         | None
     )
     termination_detail: str | None
+    service_check: common_schema.ServiceCheck | None
+    """
+    Null if the run was not set up to watch a service.
+    """
     capped: bool
     price_step: Literal["not_crossed", "mismatch"] | None
     """

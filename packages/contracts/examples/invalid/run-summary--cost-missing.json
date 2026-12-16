@@ -41,7 +41,8 @@
       "tool_calls": 3,
       "compactions": 0,
       "wall_clock_s": 12.5,
-      "unavailable": []
+      "unavailable": [],
+      "service_check": null
     },
     {
       "agent_id": "consumer",
@@ -68,7 +69,8 @@
         "tokens.cache_write",
         "tokens.cache_read",
         "cost_usd"
-      ]
+      ],
+      "service_check": null
     }
   ],
   "totals": {

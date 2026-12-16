@@ -7,6 +7,10 @@ export type SummaryOutcome = "graded" | "ungraded" | "combination_failed" | "inv
 export type CombinationStatus = "not_run" | "combined" | "combination_failed";
 export type TerminationReason =
   "completed" | "budget_exhausted" | "timeout" | "error" | "killed" | "environment_failure";
+/**
+ * 'lost': it did not accept connections in the last checks before the agent ended. 'not_lost': it did in the last check, made at most 15 seconds before the end. 'unavailable': neither was observed.
+ */
+export type ServiceStatus = "lost" | "not_lost" | "unavailable";
 
 /**
  * One run, derived only from its stored files. Aggregation across runs is a separate step.
@@ -77,6 +81,10 @@ export interface AgentSummary {
   model: string;
   termination_reason: TerminationReason | null;
   termination_detail: string | null;
+  /**
+   * Null if the run was not set up to watch a service.
+   */
+  service_check: ServiceCheck | null;
   capped: boolean;
   /**
    * 'not_crossed': the reported cost equals the base rates times the tokens, so no request was priced above the step. 'mismatch': it does not, which a request above the step would cause. Null: cannot be computed.
@@ -97,6 +105,32 @@ export interface AgentSummary {
    * Names of the values above that are null because they are unknown.
    */
   unavailable: string[];
+}
+/**
+ * Whether a service that the sandbox image starts for the agent, such as its database, was still accepting connections. It records what was observed, not who or what stopped the service. It never changes the termination reason or the validity of a run.
+ */
+export interface ServiceCheck {
+  /**
+   * The service, for example 'database'.
+   */
+  name: string;
+  status: ServiceStatus;
+  /**
+   * Times it was seen to stop accepting connections, including the one behind 'lost'. More than zero with 'not_lost': it was down for a while and came back. A lower bound: an outage between two checks goes unseen.
+   */
+  outages: number;
+  /**
+   * Checks that gave an answer.
+   */
+  checks: number;
+  /**
+   * Seconds from the last answer to the end of the agent. Null if there was none.
+   */
+  last_check_age_s: number | null;
+  /**
+   * Output of the evidence command, run in the sandbox right after the first outage was confirmed. It does not prove a cause. The agent can change what it reads. Null if there was no outage or nothing could be collected.
+   */
+  evidence: string | null;
 }
 /**
  * Four separate counts. They are never added up: their prices differ by up to 50 times.

@@ -57,6 +57,40 @@ class TokenRates(BaseModel):
     cache_read: Annotated[float, Field(ge=0.0)]
 
 
+class ServiceCheck(BaseModel):
+    """
+    Whether a service that the sandbox image starts for the agent, such as its database, was still accepting connections. It records what was observed, not who or what stopped the service. It never changes the termination reason or the validity of a run.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
+    """
+    The service, for example 'database'.
+    """
+    status: Annotated[Literal["lost", "not_lost", "unavailable"], Field(title="ServiceStatus")]
+    """
+    'lost': it did not accept connections in the last checks before the agent ended. 'not_lost': it did in the last check, made at most 15 seconds before the end. 'unavailable': neither was observed.
+    """
+    outages: Annotated[int, Field(ge=0)]
+    """
+    Times it was seen to stop accepting connections, including the one behind 'lost'. More than zero with 'not_lost': it was down for a while and came back. A lower bound: an outage between two checks goes unseen.
+    """
+    checks: Annotated[int, Field(ge=0)]
+    """
+    Checks that gave an answer.
+    """
+    last_check_age_s: Annotated[float | None, Field(ge=0.0)]
+    """
+    Seconds from the last answer to the end of the agent. Null if there was none.
+    """
+    evidence: str | None
+    """
+    Output of the evidence command, run in the sandbox right after the first outage was confirmed. It does not prove a cause. The agent can change what it reads. Null if there was no outage or nothing could be collected.
+    """
+
+
 class EnvironmentRef(BaseModel):
     """
     Identifies an exact environment version by content hash.

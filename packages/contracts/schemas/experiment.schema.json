@@ -62,7 +62,18 @@
         "image": {
           "type": "string",
           "minLength": 1,
-          "description": "Sandbox image; it must exist locally."
+          "description": "Sandbox image. There is no default. It must exist locally; its id is recorded for every run."
+        },
+        "service_check": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ServiceProbe"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A service that the image starts before the agent's command, to be watched during the run. Null: not watched."
         },
         "network": {
           "type": "string",
@@ -104,7 +115,15 @@
           "description": "Prices below the provider's long-prompt step, for the price-step check. Null: not checked."
         }
       },
-      "required": ["provider", "model", "image", "network", "options", "base_rates"]
+      "required": [
+        "provider",
+        "model",
+        "image",
+        "service_check",
+        "network",
+        "options",
+        "base_rates"
+      ]
     },
     "configurations": {
       "type": "object",
@@ -235,6 +254,44 @@
         }
       },
       "required": ["cost_usd", "tool_calls", "max_turns", "wall_clock_s"]
+    },
+    "ServiceProbe": {
+      "title": "ServiceProbe",
+      "description": "Both commands run inside the sandbox, as the agent's user. Their output never reaches the agent.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "description": "Exits 0 if the service accepts connections. It must limit its own run time to a few seconds."
+        },
+        "evidence_command": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Run once, after the first confirmed outage. Its output is stored, cut off at 4000 bytes."
+        }
+      },
+      "required": ["name", "command", "evidence_command"]
     }
   }
 }

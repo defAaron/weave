@@ -21,7 +21,8 @@
       "output": 2.0,
       "cache_write": 1.5,
       "cache_read": 0.5
-    }
+    },
+    "service_check": null
   },
   "configurations": {
     "baseline-a": {

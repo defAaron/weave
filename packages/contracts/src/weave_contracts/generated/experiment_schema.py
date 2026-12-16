@@ -30,34 +30,6 @@ class ExperimentEnvironment(BaseModel):
     """
 
 
-class ExperimentAgent(BaseModel):
-    """
-    Used for every agent of every run.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    provider: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
-    """
-    Lowercase identifier: letters, digits, '.', '_', '-'.
-    """
-    model: Annotated[str, Field(min_length=1)]
-    image: Annotated[str, Field(min_length=1)]
-    """
-    Sandbox image; it must exist locally.
-    """
-    network: Annotated[Literal["none", "provider_only"], Field(title="AgentNetwork")]
-    options: dict[str, str | int | float | bool | None]
-    """
-    Provider options. Null marks a value nobody has chosen yet: a paid run refuses to start.
-    """
-    base_rates: common_schema.TokenRates | None
-    """
-    Prices below the provider's long-prompt step, for the price-step check. Null: not checked.
-    """
-
-
 SharesCeilingWithItem = TypeAliasType(
     "SharesCeilingWithItem", Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
 )
@@ -108,6 +80,71 @@ class AgentLimits(BaseModel):
     The provider's own turn limit.
     """
     wall_clock_s: Annotated[float, Field(gt=0.0)]
+
+
+CommandItem = TypeAliasType("CommandItem", Annotated[str, Field(min_length=1)])
+
+
+EvidenceCommandItem = TypeAliasType("EvidenceCommandItem", Annotated[str, Field(min_length=1)])
+
+
+EvidenceCommand = TypeAliasType(
+    "EvidenceCommand", Annotated[list[EvidenceCommandItem], Field(min_length=1)]
+)
+"""
+Run once, after the first confirmed outage. Its output is stored, cut off at 4000 bytes.
+"""
+
+
+class ServiceProbe(BaseModel):
+    """
+    Both commands run inside the sandbox, as the agent's user. Their output never reaches the agent.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
+    command: Annotated[list[CommandItem], Field(min_length=1)]
+    """
+    Exits 0 if the service accepts connections. It must limit its own run time to a few seconds.
+    """
+    evidence_command: EvidenceCommand | None
+    """
+    Run once, after the first confirmed outage. Its output is stored, cut off at 4000 bytes.
+    """
+
+
+class ExperimentAgent(BaseModel):
+    """
+    Used for every agent of every run.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    provider: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
+    """
+    Lowercase identifier: letters, digits, '.', '_', '-'.
+    """
+    model: Annotated[str, Field(min_length=1)]
+    image: Annotated[str, Field(min_length=1)]
+    """
+    Sandbox image. There is no default. It must exist locally; its id is recorded for every run.
+    """
+    service_check: ServiceProbe | None
+    """
+    A service that the image starts before the agent's command, to be watched during the run. Null: not watched.
+    """
+    network: Annotated[Literal["none", "provider_only"], Field(title="AgentNetwork")]
+    options: dict[str, str | int | float | bool | None]
+    """
+    Provider options. Null marks a value nobody has chosen yet: a paid run refuses to start.
+    """
+    base_rates: common_schema.TokenRates | None
+    """
+    Prices below the provider's long-prompt step, for the price-step check. Null: not checked.
+    """
 
 
 class ExperimentConfiguration(BaseModel):

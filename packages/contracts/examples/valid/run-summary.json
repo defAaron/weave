@@ -41,7 +41,15 @@
       "tool_calls": 3,
       "compactions": 0,
       "wall_clock_s": 12.5,
-      "unavailable": []
+      "unavailable": [],
+      "service_check": {
+        "name": "database",
+        "status": "lost",
+        "outages": 1,
+        "checks": 42,
+        "last_check_age_s": 2.1,
+        "evidence": "oom_kill 0\nLOG:  database system is shut down\n"
+      }
     },
     {
       "agent_id": "consumer",
@@ -68,7 +76,8 @@
         "tokens.cache_write",
         "tokens.cache_read",
         "cost_usd"
-      ]
+      ],
+      "service_check": null
     }
   ],
   "totals": {

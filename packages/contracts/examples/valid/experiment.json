@@ -21,6 +21,20 @@
       "output": 2.0,
       "cache_write": 1.5,
       "cache_read": 0.5
+    },
+    "service_check": {
+      "name": "database",
+      "command": [
+        "pg_isready",
+        "--quiet",
+        "--timeout=3"
+      ],
+      "evidence_command": [
+        "tail",
+        "-n",
+        "20",
+        "/tmp/server.log"
+      ]
     }
   },
   "configurations": {

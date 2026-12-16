@@ -200,11 +200,21 @@
               "type": "object",
               "additionalProperties": {
                 "anyOf": [
-                  { "type": "string" },
-                  { "type": "integer" },
-                  { "type": "number" },
-                  { "type": "boolean" },
-                  { "type": "null" }
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               }
             },
@@ -232,6 +242,17 @@
           "type": ["string", "null"],
           "pattern": "^(agent|total|provider):[a-z0-9_]+$",
           "description": "Which limit or provider error ended the agent. 'agent:<dimension>' and 'total:<dimension>' are harness budgets; 'provider:max_budget_usd', 'provider:max_turns', and other 'provider:' values are stops the provider made itself. Null if there is nothing to add to termination_reason."
+        },
+        "service_check": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/definitions/ServiceCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null or absent if the run was not set up to watch a service."
         }
       },
       "required": [

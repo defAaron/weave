@@ -77,9 +77,13 @@ export interface ExperimentAgent {
   provider: string;
   model: string;
   /**
-   * Sandbox image; it must exist locally.
+   * Sandbox image. There is no default. It must exist locally; its id is recorded for every run.
    */
   image: string;
+  /**
+   * A service that the image starts before the agent's command, to be watched during the run. Null: not watched.
+   */
+  service_check: ServiceProbe | null;
   network: AgentNetwork;
   /**
    * Provider options. Null marks a value nobody has chosen yet: a paid run refuses to start.
@@ -91,6 +95,22 @@ export interface ExperimentAgent {
    * Prices below the provider's long-prompt step, for the price-step check. Null: not checked.
    */
   base_rates: TokenRates | null;
+}
+/**
+ * Both commands run inside the sandbox, as the agent's user. Their output never reaches the agent.
+ */
+export interface ServiceProbe {
+  name: string;
+  /**
+   * Exits 0 if the service accepts connections. It must limit its own run time to a few seconds.
+   *
+   * @minItems 1
+   */
+  command: [string, ...string[]];
+  /**
+   * Run once, after the first confirmed outage. Its output is stored, cut off at 4000 bytes.
+   */
+  evidence_command: [string, ...string[]] | null;
 }
 /**
  * List prices in USD per million tokens.

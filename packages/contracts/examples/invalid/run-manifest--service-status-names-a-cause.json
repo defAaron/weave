@@ -1,0 +1,92 @@
+{
+  "schema_version": "1",
+  "run_id": "run-20261125-0001",
+  "experiment_id": null,
+  "experiment": {
+    "definition_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "success_threshold": 0.8,
+    "approval": {
+      "approved_ceiling_usd": null,
+      "approved_by": null,
+      "date": null
+    },
+    "base_rates": null
+  },
+  "synthetic": true,
+  "configuration": {
+    "id": "baseline-b",
+    "agents": "subtasks",
+    "toggles": {
+      "shared_context": false,
+      "detection": "off",
+      "interventions": "off",
+      "integration_validation": false
+    }
+  },
+  "environment": {
+    "id": "example-env",
+    "version": "0.1.0",
+    "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "grader": null,
+  "seeds": [
+    1
+  ],
+  "agents": [
+    {
+      "agent_id": "producer",
+      "role": "producer",
+      "provider": "example-provider",
+      "model": "example-model",
+      "harness_version": "0.1.0",
+      "provider_settings": {
+        "effort": "medium",
+        "autocompact_tokens": 100000,
+        "max_turns": null,
+        "max_budget_usd": 0.25
+      },
+      "budget": {
+        "tokens": 1000
+      },
+      "termination_reason": null,
+      "termination_detail": null,
+      "service_check": {
+        "name": "database",
+        "status": "killed_by_agent",
+        "outages": 1,
+        "checks": 42,
+        "last_check_age_s": 2.1,
+        "evidence": "oom_kill 0\nLOG:  database system is shut down\n"
+      }
+    }
+  ],
+  "container_images": [
+    {
+      "name": "weave/agent-sandbox",
+      "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  ],
+  "budgets": {
+    "per_agent": {
+      "tokens": 1000
+    },
+    "total": {
+      "tokens": 2000
+    },
+    "equivalence": "total"
+  },
+  "approval_policy": {
+    "kind": "none",
+    "description": "No interventions in this configuration.",
+    "params": {}
+  },
+  "started_at": "2026-11-25T12:00:00Z",
+  "ended_at": null,
+  "outcome": "running",
+  "integration": {
+    "procedure": "not yet run",
+    "status": "not_run",
+    "revision": null,
+    "reason": null
+  }
+}

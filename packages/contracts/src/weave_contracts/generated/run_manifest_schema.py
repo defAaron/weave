@@ -70,6 +70,10 @@ class AgentRecord(BaseModel):
     """
     Which limit or provider error ended the agent. 'agent:<dimension>' and 'total:<dimension>' are harness budgets; 'provider:max_budget_usd', 'provider:max_turns', and other 'provider:' values are stops the provider made itself. Null if there is nothing to add to termination_reason.
     """
+    service_check: common_schema.ServiceCheck | None = None
+    """
+    Null or absent if the run was not set up to watch a service.
+    """
 
 
 class ContainerImage(BaseModel):
