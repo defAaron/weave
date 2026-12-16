@@ -5,7 +5,8 @@ section through a real :class:`~weave_core.session.Session`, with the default sa
 no network, on the environment's starting repository.
 
 Docker is needed. Locally the tests are skipped without it. With ``WEAVE_REQUIRE_DOCKER_TESTS=1``
-(set by CI) a missing daemon or image is an error instead, so the check cannot silently not run.
+(set by CI) a missing daemon or image is an error instead, so the check cannot silently not run. An
+image that fails to build always fails the tests.
 ``WEAVE_PAYMENTS_AGENT_IMAGE`` tests another image, which must already exist, for example
 ``weave/payments-v1-agent:0.2.0-claude``.
 """
@@ -107,7 +108,7 @@ def image() -> str:
         output = (build.stdout + build.stderr)[-1500:]
         if build.returncode != 0:
             # An older image of the same tag may exist; testing it would prove nothing.
-            _unavailable(f"could not build {IMAGE} (no network for the build?):\n{output}")
+            pytest.fail(f"could not build {IMAGE} (no network for the build?):\n{output}")
     if cli.image_info(IMAGE) is None:
         _unavailable(f"image {IMAGE} not found")
     return IMAGE
