@@ -17,6 +17,10 @@ containers with `--pull never` and either no network or egress through the proxy
 | `weave/agent-sandbox:0.1.0-claude` | `agent-sandbox-claude/` | `weave/agent-sandbox:0.1.0` | The same, plus the Claude Code CLI `@anthropic-ai/claude-code@2.1.332` |
 | `weave/egress-proxy:0.1.0` | `egress-proxy/` | `python:3.12-alpine3.20` | Allowlisting CONNECT proxy for `provider_only` networking |
 
+An environment can layer its own image on an agent sandbox. `payments-v1` does, to add an offline npm
+cache and a running PostgreSQL server: see
+[its runtime README](../../../environments/payments-v1/runtime/README.md#agent-sandbox-image).
+
 ## agent-sandbox
 
 Node 22, git, python3 (for the scripted provider), ripgrep, procps, ca-certificates, curl, and

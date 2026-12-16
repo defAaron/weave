@@ -1,7 +1,7 @@
 # payments-v1: distributed order, payment, and inventory system. See docs/EVALUATION.md §3.
 schema_version: "1"
 id: payments-v1
-version: 0.1.0
+version: 0.2.0
 description: >-
   Three agents build payment-service, inventory-service, and event-delivery for an existing order
   saga. Graded black-box against environment-owned ground truth (gateway ledger, order states) under
@@ -12,6 +12,9 @@ changelog:
   - version: 0.1.0
     date: "2026-11-25"
     summary: "Initial draft. Budgets are provisional until the Stage 5 pilot calibrates them. Grader 0.2.0 (2026-11-26): non-default deadline with held responses, per-reservation expiry latency, producer outbox and ack-after-commit checks, runtime fault-config and transport-bypass tamper detection; hard fail charge-on-cancelled (net charge on a settled CANCELLED order)."
+  - version: 0.2.0
+    date: "2026-12-16"
+    summary: "Agents can carry out the checklist in their prompt: an environment-specific sandbox image (runtime/agent) has an offline npm cache for the lockfile and starts PostgreSQL before the agent. The build, run, and test section of every prompt says so. The repository, contracts, and grader are unchanged."
 
 repo:
   path: repo
