@@ -10,12 +10,15 @@ from __future__ import annotations
 import json
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 import pytest
 
 from weave_contracts.models import EnvironmentRef
+from weave_contracts.schemas import validate
+from weave_core.adapters.claude_code import SETTING_FLAGS, ClaudeCodeAdapter
 from weave_core.adapters.scripted import ScriptedAdapter
 from weave_core.layout import RunLayout
 from weave_core.sandbox.base import MountViolation, NetworkPolicy, check_mounts
@@ -102,6 +105,49 @@ def test_build_sandbox_spec_mounts_network_and_labels(tmp_path: Path) -> None:
     assert spec.network == NetworkPolicy("provider_only", ("api.example.com",))
     assert spec.labels == {"weave.test": "session", "run": "run-x", "agent": "alpha"}
     assert spec.image == "img:1" and spec.name == "alpha"
+
+
+def test_manifest_records_the_settings_on_the_command_line(env_dir: Path, tmp_path: Path) -> None:
+    prompt = tmp_path / "prompt.md"
+    prompt.write_text("Do nothing.\n")
+    extra = {"effort": "low", "autocompact_tokens": 100_000, "max_budget_usd": 0.25}
+    claude = ClaudeCodeAdapter()
+    config = make_config(tmp_path, env_dir, {"scripted": []})
+    config = replace(
+        config,
+        agents=[
+            *config.agents,
+            AgentSpec("pinned", "impl", claude, "claude-haiku-5-5", prompt, None, 9, extra),
+            AgentSpec("defaults", "impl", claude, "claude-haiku-5-5", prompt),
+        ],
+    )
+    # Refused agents are never started on the host; the runner still records what it was given.
+    factory = LocalRunnerFactory(refuse_for={"pinned", "defaults"})
+    result = _session(config, factory).run()
+    manifest = json.loads(result.layout.manifest.read_text())
+    validate("run-manifest", manifest)
+    recorded = {a["agent_id"]: a["provider_settings"] for a in manifest["agents"]}
+    assert recorded["scripted"] == {}
+    assert recorded["defaults"] == dict.fromkeys(SETTING_FLAGS)
+    assert recorded["pinned"] == {**extra, "max_turns": 9}
+
+    for agent_id in ("pinned", "defaults"):
+        (launched,) = factory.by_agent()[agent_id].started
+        argv = list(launched.argv)
+        for name, flag in SETTING_FLAGS.items():
+            value = recorded[agent_id][name]
+            if value is None:
+                assert flag not in argv
+            else:
+                assert argv[argv.index(flag) + 1] == str(value)
+
+
+def test_invalid_agent_options_are_refused_in_preflight(env_dir: Path, tmp_path: Path) -> None:
+    config = make_config(tmp_path, env_dir, {"alpha": []})
+    bad = replace(config.agents[0], adapter=ClaudeCodeAdapter(), extra={"effort": "silly"})
+    with pytest.raises(SessionError, match="effort"):
+        _session(replace(config, agents=[bad])).run()
+    assert not (tmp_path / "runs").exists()
 
 
 def test_forbidden_roots_cover_grader_paths_others_and_run_dir(
