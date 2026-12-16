@@ -1,7 +1,7 @@
 # weave/agent-sandbox: runtime image for coding agents on TypeScript/Postgres environments.
-# Base pinned by tag; pin by digest before results are published (see ../README.md).
+# Base: the Docker official image from Amazon's public mirror, pinned by digest (see ../README.md).
 # No provider CLI is installed here; provider variants (agent-sandbox-claude/) layer on top.
-FROM node:22-bookworm
+FROM public.ecr.aws/docker/library/node:22-bookworm@sha256:a9d1a8d55c021ed343f07bf360b214da01a663c00e1ea1ab925e64b296611a31
 
 ARG PG_MAJOR=16
 

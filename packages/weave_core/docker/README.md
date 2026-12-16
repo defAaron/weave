@@ -80,7 +80,16 @@ allowed-tunnel summary into the agent's `audit.jsonl`.
 
 ## Pinning
 
-Base images are pinned by tag only. Before any results are published, pin `FROM` lines by digest
-(`node:22-bookworm@sha256:…`, `python:3.12-alpine3.20@sha256:…`) and record the digests. The
-PGDG and Debian apt packages are not version-pinned either. The runner records the built image's
-id (`image_id`) in every launch audit record, so a run can always be traced to its exact image.
+The two base images are Docker official images, pulled from Amazon's public mirror because Docker Hub
+refused pulls from GitHub's CI machines (HTTP 429). They are pinned by their multi-platform digest,
+so amd64 and arm64 machines both resolve the same release:
+
+- `public.ecr.aws/docker/library/node:22-bookworm@sha256:a9d1a8d55c021ed343f07bf360b214da01a663c00e1ea1ab925e64b296611a31`
+- `public.ecr.aws/docker/library/python:3.12-alpine3.20@sha256:25849f9599e06dfe4d11b552e06f5ac4cc2ad342054eb81f7877e611f6f87c66`
+
+On 2026-12-16 both digests were the same on Docker Hub and on the mirror. To update one, look up the
+tag's digest with `docker buildx imagetools inspect`, compare the two registries, and change the
+`FROM` line and this list.
+
+The PGDG and Debian apt packages are not version-pinned. The runner records the built image's id
+(`image_id`) in every launch audit record, so a run can always be traced to its exact image.
