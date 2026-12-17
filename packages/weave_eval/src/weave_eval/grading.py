@@ -361,6 +361,8 @@ def grade(
 ) -> GradeResult:
     """Grade ``artifact`` (a full copy of the environment repo after agent changes)."""
     started = datetime.now(UTC)
+    # The grader runs in env_dir, where a relative path would point somewhere else.
+    env_dir, artifact = env_dir.resolve(), artifact.resolve()
     manifest = load_manifest(env_dir)
     table = load_traceability(env_dir, manifest)
     seeds = list(seeds) if seeds else list(manifest.grading.seeds)

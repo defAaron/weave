@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -209,3 +210,14 @@ def test_grader_that_reports_its_own_failure_gives_no_grade(env_dir: Path, artif
     entry.write_text(source.replace('"notes": [', '"notes": ["grader error: Boom: x",'))
     with pytest.raises(GradingError, match="grader error: Boom"):
         grade(env_dir, artifact)
+
+
+def test_relative_paths_give_the_same_grade(
+    env_dir: Path, artifact: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The grader runs in the environment directory, so a relative path would mean another place."""
+    expected = grade(env_dir, artifact)
+    monkeypatch.chdir(env_dir.parent)
+    result = grade(Path(env_dir.name), Path(os.path.relpath(artifact)))
+    assert result.composite == expected.composite == 1.0
+    assert result.artifact_hash == expected.artifact_hash
