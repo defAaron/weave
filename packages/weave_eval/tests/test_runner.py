@@ -126,7 +126,10 @@ class Lab:
         (self.root / f"{name}.json").write_text(json.dumps({"steps": steps}))
 
     def paid(self, *costs: float | None, approval: dict[str, Any] | None = None) -> None:
-        """Switch to the Claude provider. Agents write their files and report ``costs`` in turn."""
+        """Switch to the Claude provider. Agents write their files and report a cost.
+
+        ``costs`` are for the first turn of whole, producer, and consumer, in that order. By name,
+        because the agents of a run start in parallel. Every other turn costs 0.1."""
         self.data["agent"] |= {
             "provider": "claude_code",
             "model": "claude-test",
@@ -137,14 +140,14 @@ class Lab:
             config["programs"] = None
         self.data["approval"] = dict(APPROVED if approval is None else approval)
         self.data["budget"]["ceiling_usd"] = 5.0
-        queue = list(costs)
+        first = dict(zip(("whole", "producer", "consumer"), costs, strict=False))
 
         def behavior(spec: SandboxSpec, workspace: Path) -> Output:
             agent = spec.labels["agent"]
             for name in ("producer", "consumer") if agent == "whole" else (agent,):
                 (workspace / name).mkdir()
                 (workspace / name / "value.txt").write_text("42\n")
-            cost = queue.pop(0) if queue else 0.1
+            cost = first.pop(agent, 0.1)
             if cost is None:  # worked, then was killed before it reported any usage
                 return [claude_tool_call()], 137
             return [claude_tool_call(), claude_result(cost)], 0
