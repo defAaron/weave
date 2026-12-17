@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from weave_core.adapters.base import AgentLaunchSpec, LaunchCommand
+from weave_core.adapters.claude_code import ClaudeCodeAdapter
 from weave_core.sandbox.base import SandboxRefused, SandboxSpec
 from weave_core.sandbox.docker import ImageInfo
 from weave_core.session import Session, SessionConfig, SessionResult
@@ -112,6 +114,14 @@ class _Runner:
         workspace = next(m.source for m in spec.mounts if m.target == PurePosixPath("/workspace"))
         lines, code = self.sessions.behavior(spec, workspace)
         return _Process(lines, code, self.sessions.inside)
+
+
+class NoCredentials(ClaudeCodeAdapter):
+    """The Claude adapter without an API key, for canned output and for the fake API."""
+
+    def build_command(self, spec: AgentLaunchSpec) -> LaunchCommand:
+        command = super().build_command(spec)
+        return LaunchCommand(argv=command.argv, env=command.env, settings=command.settings)
 
 
 @dataclass

@@ -14,7 +14,6 @@ from typer.testing import CliRunner
 
 from weave_contracts.models import GradeResult, RunSummary
 from weave_core import service_check
-from weave_core.adapters.base import AgentLaunchSpec, LaunchCommand
 from weave_core.adapters.claude_code import ClaudeCodeAdapter
 from weave_core.decision_log import LOG_ENV, LOG_TARGET
 from weave_core.runstore import RunStore
@@ -31,6 +30,7 @@ from .local_session import (
     IMAGE_ID,
     FakeSetup,
     LocalSessions,
+    NoCredentials,
     Output,
     claude_result,
     claude_tool_call,
@@ -44,14 +44,6 @@ BLANK = {"approved_ceiling_usd": None, "approved_by": None, "date": None}
 LOG_STEP = {"run": f'[ -z "${LOG_ENV}" ] || echo "## entry" >> "${LOG_ENV}"'}
 PRODUCER = [write("producer/value.txt"), LOG_STEP]
 CONSUMER = [write("consumer/value.txt"), LOG_STEP]
-
-
-class _NoCredentials(ClaudeCodeAdapter):
-    """The Claude adapter for canned output: it asks for no API key."""
-
-    def build_command(self, spec: AgentLaunchSpec) -> LaunchCommand:
-        command = super().build_command(spec)
-        return LaunchCommand(argv=command.argv, env=command.env, settings=command.settings)
 
 
 class Lab:
@@ -189,7 +181,7 @@ class Lab:
 
 @pytest.fixture
 def lab(tmp_path: Path, env_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Lab]:
-    monkeypatch.setitem(experiment_module.PROVIDERS, "claude_code", _NoCredentials)
+    monkeypatch.setitem(experiment_module.PROVIDERS, "claude_code", NoCredentials)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     yield Lab(tmp_path, env_dir)
     if (tmp_path / "runs").exists():

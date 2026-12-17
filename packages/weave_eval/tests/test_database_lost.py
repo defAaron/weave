@@ -20,7 +20,7 @@ from weave_eval.experiment import ExperimentError, load_experiment
 from weave_eval.grading import GradingError
 from weave_eval.runner import Collaborators, ExperimentRunner
 
-from .local_session import make_writable
+from .local_session import FakeSetup, make_writable
 
 pytestmark = pytest.mark.docker
 
@@ -56,7 +56,9 @@ def _run(
     path = root / "experiment.yaml"
     path.write_text(yaml.safe_dump(data))
     runner = ExperimentRunner(
-        load_experiment(path), root / "runs", collaborators=Collaborators(grader=_not_graded)
+        load_experiment(path),
+        root / "runs",
+        collaborators=Collaborators(grader=_not_graded, setup=FakeSetup()),
     )
     with pytest.raises(ExperimentError, match="not graded in this test"):
         runner.run()

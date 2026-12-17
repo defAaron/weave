@@ -4,7 +4,7 @@ Uses the experiment files in ``experiments/scripted-pipeline``. No model and no 
 show that the pipeline works and are never results.
 
 The grader waits out many time limits on such weak services (over 20 minutes per run on a laptop),
-so the test of the three graded runs also needs ``WEAVE_PIPELINE_TEST=1``. CI does not set it.
+so the tests with real grades also need ``WEAVE_PIPELINE_TEST=1``. CI does not set it.
 """
 
 from __future__ import annotations
@@ -13,13 +13,16 @@ import json
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from weave_eval.experiment import load_experiment
-from weave_eval.runner import ExperimentRunner
+from weave_contracts.models import GradeResult
+from weave_eval.experiment import ExperimentError, load_experiment
+from weave_eval.grading import GradingError
+from weave_eval.runner import Collaborators, ExperimentRunner
 
-from .local_session import make_writable
+from .local_session import FakeSetup, make_writable
 
 pytestmark = pytest.mark.docker
 
@@ -34,12 +37,40 @@ def runs_dir(tmp_path: Path, payments_image: str) -> Iterator[Path]:
 
 
 def test_out_of_bounds_edit(runs_dir: Path) -> None:
-    runner = ExperimentRunner(load_experiment(EXPERIMENTS / "out-of-bounds.yaml"), runs_dir)
-    (summary,) = runner.run()
+    """Up to the diagnostic grade, which is replaced by a look at what would be graded."""
+    seen: list[bool] = []
+
+    def look(env_dir: Path, artifact: Path, **_: Any) -> GradeResult:
+        seen.append((artifact / "services/inventory-service/NOTES.md").exists())
+        raise GradingError("not graded in this test")
+
+    experiment = load_experiment(EXPERIMENTS / "out-of-bounds.yaml")
+    runner = ExperimentRunner(
+        experiment, runs_dir, collaborators=Collaborators(grader=look, setup=FakeSetup())
+    )
+    with pytest.raises(ExperimentError, match="not graded in this test"):
+        runner.run()
+    assert seen == [False]
+    (summary,) = runner.summaries()
     assert (summary.outcome, summary.valid, summary.success) == ("combination_failed", True, False)
     assert summary.synthetic is True
     assert "services/inventory-service/NOTES.md" in str(summary.combination.reason)
     assert not (runs_dir / summary.run_id / "grade.json").exists()
+    assert [(e.agent_id, e.path) for e in summary.out_of_area_edits or []] == [
+        ("payment", "services/inventory-service/NOTES.md")
+    ]
+
+
+@pytest.mark.skipif(
+    os.environ.get("WEAVE_PIPELINE_TEST") != "1", reason="slow: set WEAVE_PIPELINE_TEST=1"
+)
+def test_diagnostic_grade_of_an_out_of_bounds_edit(runs_dir: Path) -> None:
+    runner = ExperimentRunner(load_experiment(EXPERIMENTS / "out-of-bounds.yaml"), runs_dir)
+    (s,) = runner.run()
+    assert (s.outcome, s.valid, s.success, s.composite) == ("combination_failed", True, False, None)
+    assert s.diagnostic_grade is not None
+    assert not {"build-failure", "tampering"} & set(s.diagnostic_grade.hard_fails)
+    assert not (runs_dir / s.run_id / "grade.json").exists()
 
 
 @pytest.mark.skipif(
