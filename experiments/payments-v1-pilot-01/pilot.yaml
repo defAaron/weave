@@ -2,8 +2,7 @@
 #
 #   uv run weave-eval run experiments/payments-v1-pilot-01/pilot.yaml --max-runs 2
 #
-# NOT APPROVED. It refuses to start until a person fills in the approval block and agent.options.effort
-# is chosen. See plan.md.
+# NOT APPROVED. It refuses to start until a person fills in the approval block. See plan.md.
 schema_version: "1"
 id: payments-v1-pilot-01
 description: >-
@@ -27,8 +26,7 @@ agent:
       - grep -w oom_kill /sys/fs/cgroup/memory.events; tail -n 20 /tmp/postgres/server.log
   network: provider_only
   options:
-    # Open decision (plan.md, blocker 6): low, medium, high, xhigh, or max.
-    effort: null
+    effort: medium
     autocompact_tokens: 100000
   # USD per million tokens for prompts up to 100K tokens (plan.md, cost estimate).
   base_rates: { input: 0.10, output: 0.50, cache_write: 0.125, cache_read: 0.01 }
