@@ -145,7 +145,7 @@ Git worktrees provide source isolation, not security. All execution isolation co
 4. Trace normalizer streams events to the run directory. Change capture snapshots worktrees.
 5. Agents terminate (done, budget, timeout, or error). The termination reason is recorded.
 6. The final per-agent revisions are combined into an integration revision using a fixed, recorded procedure (`weave_core.integration`), before the run becomes read-only. A single agent's work goes through the same step. An agent that stopped at a limit is combined like any other. A failed combination is an outcome: the run is valid and unsuccessful, and there is nothing to grade.
-7. The hidden grader runs on a snapshot copy and writes the grade result. If the grader itself fails, the run is ungraded and grading can be retried.
+7. The hidden grader runs on a snapshot copy and writes the grade result. If the grader or its setup fails, the run is ungraded and grading can be retried.
 8. Metrics and failure analysis read the run directory.
 
 ### The experiment runner
@@ -159,6 +159,14 @@ Git worktrees provide source isolation, not security. All execution isolation co
 - **Invalid runs** (environment failures, provider outages, crashes) are left out of success rates but not out of spend.
 - **Scripted runs** are marked `synthetic` in `run.json` and in their summary. They are never results.
 - **Configurations that need the coordination engine are refused** until Stage 8.
+
+**A broken grading setup is never a score** (`weave_eval.grader_setup`). Graders report "does not build" whether the code or the setup is at fault, and they are frozen, so the runner settles it around them.
+
+- Before a run starts and before grading, Docker must answer and the images the runtime starts from must be present locally. Their digests are stored per attempt in `grading-attempts.jsonl` and must not change while grading. They are recorded, not compared between runs.
+- After a build failure, the untouched starting repository is built without the layer cache and started. If that fails, there is no grade. If it works, the code is graded a second time and that grade counts.
+- `weave-eval grade` follows the same rules. `grader-qa` does not.
+
+**Edits outside an agent's owned paths** fail the combination: the run is valid, unsuccessful, and has no score. If they are the only problem, a second revision without them is stored (`diagnostic_revision` in `combination.json`) and graded into `diagnostic-grade.json`. That grade is for diagnosis only. The run summary lists the edits and shows the diagnostic grade in a field of its own. Overlapping changes get none.
 
 **Baseline C's decision log** is one file, mounted read-write into the sandboxes of that run's agents and stored as `decision-log.md`. A bind mount cannot enforce append-only. An agent cannot delete or replace the file, but it can overwrite its content. The harness checks every 2 seconds whether earlier text changed and records how often in `decision-log.json`. A change made between two checks is missed.
 

@@ -148,7 +148,7 @@ Tags: `orchestration` (sequential: runner, then pilot, then runs)
 
 **Exit:** reproducible baseline runs with all artifacts stored; re-grading stored artifacts reproduces the grade results.
 
-**Status:** step 1 is implemented: `weave-eval run` takes an experiment file to stored, graded runs of Baselines A, B, and C, proven with scripted agents only (`experiments/scripted-pipeline/`). No paid run has been made. Step 2 waits for approval of the [pilot](../experiments/payments-v1-pilot-01/plan.md) and a choice of reasoning effort.
+**Status:** step 1 is implemented: `weave-eval run` takes an experiment file to stored, graded runs of Baselines A, B, and C, proven with scripted agents only (`experiments/scripted-pipeline/`). No paid run has been made. Step 2 waits for approval of the [pilot](../experiments/payments-v1-pilot-01/plan.md); its reasoning effort is set to medium.
 
 ### Stage 6: Metrics & failure analysis
 

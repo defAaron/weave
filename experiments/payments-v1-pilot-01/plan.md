@@ -26,7 +26,7 @@ pilot number is published as a result.
 | 3 | Nothing proves an agent can finish the task's own checklist | Gaps 1 and 2 were not caught by a test | Add a scripted-agent test running `npm ci`, `npm run build`, `npm test`, `scripts/dev-up.sh`, and `npm run test:e2e` under the real sandbox settings | The steps that should pass on the starting repository pass in CI. For blockers 1 to 3 they do, on Linux CI too (PR #5, merged on 2026-12-16). The base images come from Amazon's public mirror |
 | 4 | No experiment runner. **Cleared** | `weave-eval run` did not exist | Stage 5, step 1 | A scripted run goes from launch to stored grade: `experiments/scripted-pipeline/` |
 | 5 | No step combines three agents' revisions | Specified in ARCHITECTURE.md; no code in `packages/` | Apply each agent's owned paths to the base commit in a fixed order. Record edits outside owned paths as a combination failure | Unit tests cover clean, overlapping, and out-of-bounds changes |
-| 6 | Reasoning effort is not pinned | `ClaudeCodeAdapter` has no effort option, so runs use the CLI's default | Pass `--effort` (listed in CLI 2.1.332's help), verify it takes effect, record it in the run manifest | The manifest shows the effort used |
+| 6 | Reasoning effort is not pinned | `ClaudeCodeAdapter` has no effort option, so runs use the CLI's default | Pass `--effort` (listed in CLI 2.1.332's help), verify it takes effect, record it in the run manifest. Set to `medium` | The manifest shows the effort used |
 | 7 | Prompts can cross Haiku's 100K-token price step | Above 100K tokens every rate is five times higher. `ClaudeCodeAdapter` does not set a compaction window | Pass `--autocompact 100000` to every agent. That is the lowest value CLI 2.1.332 accepts, so check that it compacts before the step and not after it | A test covers the flag, and the canary shows no request above 100K tokens, or records that this cannot be observed. With the flag, the CLI normally compacts at about 67K tokens, seen only against a fake server. One very large turn, a compaction request that includes one, or repeated compaction failures can still cross 100K |
 
 The Linux CI failure that was also a blocker is fixed and merged.
@@ -38,7 +38,7 @@ does not need it. The runner supports it, including its shared log (`WEAVE_DECIS
 ## Design
 
 The runs are defined in [canary.yaml](canary.yaml) and [pilot.yaml](pilot.yaml). Both refuse to start
-until their approval block is filled in and `effort` is chosen. Their two spends share one ceiling.
+until their approval block is filled in. Their two spends share one ceiling.
 
 | Setting | Value |
 |---|---|
@@ -46,7 +46,7 @@ until their approval block is filled in and `effort` is chosen. Their two spends
 | Runs | 3 per configuration, 6 in total, in the order A B B A A B |
 | Model | `claude-haiku-5-5` for every agent |
 | Context | Same auto-compaction window for every agent, set to keep prompts under 100K tokens |
-| Effort | One fixed level for all runs, chosen when blocker 6 is cleared |
+| Effort | `medium` for every agent in every run, canary included |
 | CLI and image | Claude Code 2.1.332 in `weave/payments-v1-agent:0.2.0-claude`, named in the experiment file; image id recorded per run and the same for all of them |
 | Grader | 0.2.0, seeds 11, 23, 37 |
 | Success | No hard failure and composite of at least 0.8 |
@@ -109,19 +109,52 @@ implements almost nothing took about 22 minutes (1295 s). Allow about 2 hours fo
 ## Spending controls
 
 1. **Per agent:** pass `--max-budget-usd` (0.75 for A, 0.25 for each B agent). The CLI checks it
-   after each call, so each agent can overshoot by one call. Harness token and cost budgets cannot
-   stop a run part-way, because usage arrives only at the end.
+   after each call, so each agent can overshoot by less than the price of its last call. Harness
+   token and cost budgets cannot stop a run part-way, because usage arrives only at the end.
+   - Against the fake API, seven agents went over by USD 0.004 to 0.006, with a last call of 0.015.
+   - Worst case at list prices, for a prompt of up to 100K tokens: about USD 0.08 per agent (the CLI
+     allows 128,000 output tokens per call), so 0.23 for a B run. Above 100K tokens prices are five
+     times higher, for example 0.45 for one call with a 200K prompt.
 2. **Whole pilot:** the runner adds up reported cost, canary and invalid runs included, and refuses to
    start a run if spend so far plus that run's cap would pass USD 5. An agent whose cost is unknown
    counts at its full cap for this check only. So one or more such agents can end the pilot early.
+   The sum comes from the stored runs, so a restart does not reset it, as long as the canary and the
+   pilot use the same `--runs-dir`. Only the overshoot of the last run can pass USD 5.
 3. **Account:** set a USD 5 spend limit on the API workspace, or load only USD 5 of prepaid credit
    with auto-reload off. This is the backstop, because it does not depend on this code and covers
    the overshoot in 1.
 4. `--max-turns` is set as a second limit against loops, to the same number as the tool-call limit.
 
+## Grading rules
+
+**A setup failure is never a score of 0.** The frozen grader reports "does not build" whether the
+code or the setup is at fault. The runner therefore settles it around the grader:
+
+1. Before any run and before any grading, Docker must answer and the grader's base images
+   (`node:22-slim`, `postgres:16`) must be present locally. If not, nothing starts.
+2. Their digests are stored with every grading attempt, in `grading-attempts.jsonl`. They must be the
+   same after grading.
+3. If the grader reports a build failure, the untouched starting repository is built, without
+   Docker's layer cache, and started the same way. If that fails too, the run stays ungraded, the
+   experiment stops, and running the same command again retries the grading.
+4. If the starting repository works, the code is graded once more, and that grade counts. A build
+   failure is the agent's only if it happens both times.
+
+**Edits outside an agent's area.** The run stays valid and unsuccessful, with no score. If such edits
+are the only reason the combination failed, the work is also graded with just those edits dropped.
+
+- This diagnostic grade is stored apart (`diagnostic-grade.json`). It is never a success and is left
+  out of every score, success rate, and comparison.
+- There is none if agents also changed the same file differently: somebody would have to choose.
+- Report, per configuration, how many valid runs had such edits, and which files. `weave-eval run`
+  prints this after the run list.
+- It costs no API spend, but up to about 22 minutes of grading per affected run.
+
 ## Sequence
 
-1. Clear all blockers. Run A and B end to end with the scripted agent. No spend.
+1. Clear all blockers. Run A and B end to end with the scripted agent. No spend. Fetch the grader's
+   base images: `docker pull node:22-slim` and `docker pull postgres:16`. Do not fetch them again
+   until the pilot is over.
 2. **Canary:** one Baseline B run, capped at USD 0.10 per agent (0.30 total). It checks the pipeline,
    the context limit, and token reporting. It is excluded from every calculation, and agents may
    stop at the cap.
@@ -135,7 +168,8 @@ artifact gets a different grade when graded again; more than one run ends in
 ## What is recorded
 
 Per run: composite and per-criterion scores, hard failures, visible-test result, cost, tokens, tool
-calls, wall clock, termination reason per agent, combination outcome, and per agent
+calls, wall clock, termination reason per agent, combination outcome, edits outside an agent's area
+with their diagnostic grade, digests of the grader's base images, and per agent
 whether its database was lost. An agent that deletes `/tmp/*` or stops PostgreSQL has lost its database
 for good: nothing restarts it. The run stays valid and is reported with that label. See
 [ARCHITECTURE.md](../../docs/ARCHITECTURE.md#the-experiment-runner). Invalid runs are kept and
