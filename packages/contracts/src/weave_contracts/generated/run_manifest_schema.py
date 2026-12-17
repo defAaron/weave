@@ -34,6 +34,10 @@ class AgentRecord(BaseModel):
     provider: Annotated[str, Field(min_length=1)]
     model: Annotated[str, Field(min_length=1)]
     harness_version: Annotated[str, Field(min_length=1)]
+    provider_settings: dict[str, str | int | float | bool | None] | None = {}
+    """
+    Provider options as they were put on the agent's command line, reported by the adapter. A null value means the adapter supports the option but it was not set, so the provider's default applied. Empty when the adapter reports no settings or the record predates this field.
+    """
     budget: common_schema.Budget
     termination_reason: (
         Literal[

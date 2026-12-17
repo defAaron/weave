@@ -98,6 +98,12 @@ export interface AgentRecord {
   provider: string;
   model: string;
   harness_version: string;
+  /**
+   * Provider options as they were put on the agent's command line, reported by the adapter. A null value means the adapter supports the option but it was not set, so the provider's default applied. Empty when the adapter reports no settings or the record predates this field.
+   */
+  provider_settings?: {
+    [k: string]: string | number | boolean | null;
+  } | null;
   budget: Budget;
   termination_reason: TerminationReason | null;
 }
