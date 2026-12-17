@@ -206,13 +206,19 @@ def _hash_entries(git_dir: Path, entries: Sequence[_Entry]) -> list[tuple[str, s
 
 
 def _write_tree(git_dir: Path, work_tree: Path, entries: Sequence[_Entry]) -> str:
-    """Build a tree from ``entries`` in a throwaway index; never touches the repo's own index."""
-    hashed = _hash_entries(git_dir, entries)
+    """Build a tree from files on disk; never touches the repo's own index."""
+    return _tree_from_blobs(git_dir, _hash_entries(git_dir, entries), work_tree=work_tree)
+
+
+def _tree_from_blobs(
+    git_dir: Path, blobs: Sequence[tuple[str, str, str]], *, work_tree: Path | None = None
+) -> str:
+    """Build a tree from ``(mode, sha, path)`` triples in a throwaway index."""
     with tempfile.TemporaryDirectory(prefix="weave-index-") as tmp:
         env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
-        if hashed:
+        if blobs:
             records = b"".join(
-                f"{mode} {sha}\t".encode() + os.fsencode(rel) + b"\0" for mode, sha, rel in hashed
+                f"{mode} {sha}\t".encode() + os.fsencode(rel) + b"\0" for mode, sha, rel in blobs
             )
             _git(
                 ["update-index", "-z", "--index-info"],

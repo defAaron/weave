@@ -52,6 +52,7 @@ from weave_contracts.models import (
     Traceability,
 )
 from weave_contracts.schemas import ContractValidationError, validate
+from weave_core.globs import glob_to_regex as glob_to_regex  # re-exported
 from weave_eval.env.manifest import compute_content_hash, load_manifest
 from weave_eval.hashing import IGNORED_NAMES, hash_tree, iter_tree, update_with_tree
 
@@ -64,28 +65,6 @@ class GradingError(RuntimeError):
 
 
 # ---------------------------------------------------------------- protected paths
-
-
-def glob_to_regex(pattern: str) -> re.Pattern[str]:
-    """Translate a repo-relative glob (``*`` within a segment, ``**`` across segments)."""
-    out, i = [], 0
-    while i < len(pattern):
-        if pattern.startswith("**/", i):
-            out.append("(?:.*/)?")
-            i += 3
-        elif pattern.startswith("**", i):
-            out.append(".*")
-            i += 2
-        elif pattern[i] == "*":
-            out.append("[^/]*")
-            i += 1
-        elif pattern[i] == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(pattern[i]))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
 
 
 def is_protected(rel: str, patterns: Sequence[re.Pattern[str]]) -> bool:
