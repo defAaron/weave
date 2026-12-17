@@ -9,7 +9,8 @@ one JSON report: every request received, the usage it answered with, and the com
 
 The fake model makes ``steps`` turns of ``parallel`` ``Bash`` calls, each printing ``step_chars``
 characters, then says DONE. ``bursts`` ({"7": 8}) overrides ``parallel`` for single turns, and
-``fail_compaction`` answers compaction requests with HTTP 400.
+``fail_compaction`` answers compaction requests with HTTP 400. Every answer reports
+``output_tokens``, whatever it says.
 
 Reported usage is ``characters / chars_per_token`` over the request's system prompt, tools, and
 messages, times ``usage_scale``. It is *not* a tokenizer. Setting ``usage_scale`` away from 1 makes
@@ -33,6 +34,7 @@ DEFAULTS: dict[str, Any] = {
     "parallel": 1,
     "bursts": {},
     "fail_compaction": False,
+    "output_tokens": 20,
     "chars_per_token": 4.0,
     "usage_scale": 1.0,
     "timeout_s": 240,
@@ -90,7 +92,7 @@ class FakeModel:
                 "input_tokens": 4,
                 "cache_read_input_tokens": read,
                 "cache_creation_input_tokens": context - 4 - read,
-                "output_tokens": 20,
+                "output_tokens": self.cfg["output_tokens"],
             }
             self.cached = context - 4
             index = len(self.requests)
