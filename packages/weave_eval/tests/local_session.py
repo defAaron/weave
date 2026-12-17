@@ -19,6 +19,7 @@ from typing import Any
 from weave_core.sandbox.base import SandboxRefused, SandboxSpec
 from weave_core.sandbox.docker import ImageInfo
 from weave_core.session import Session, SessionConfig, SessionResult
+from weave_eval.grading import GradingError
 
 Output = tuple[list[str], int | None]
 """Stdout lines and exit code of one agent. No exit code: it hangs until the harness kills it."""
@@ -111,6 +112,26 @@ class _Runner:
         workspace = next(m.source for m in spec.mounts if m.target == PurePosixPath("/workspace"))
         lines, code = self.sessions.behavior(spec, workspace)
         return _Process(lines, code, self.sessions.inside)
+
+
+@dataclass
+class FakeSetup:
+    """Stands in for the Docker checks around the grader."""
+
+    base: dict[str, list[str]] = field(default_factory=lambda: {"base": ["sha256:1"]})
+    missing: bool = False
+    problem: str | None = None
+    """Why the starting repository does not build."""
+    builds: int = 0
+
+    def images(self, _env_dir: Path) -> dict[str, list[str]]:
+        if self.missing:
+            raise GradingError("base images of the grader are not available locally: base")
+        return dict(self.base)
+
+    def starting_repo_problem(self, _env_dir: Path) -> str | None:
+        self.builds += 1
+        return self.problem
 
 
 def claude_result(

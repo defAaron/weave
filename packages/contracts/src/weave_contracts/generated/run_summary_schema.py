@@ -4,7 +4,17 @@
 from __future__ import annotations
 from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
+from typing_extensions import TypeAliasType
 from . import common_schema
+
+
+class OutOfAreaEdit(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    agent_id: Annotated[str, Field(min_length=1)]
+    path: Annotated[str, Field(min_length=1)]
+    change: str
 
 
 class CombinationSummary(BaseModel):
@@ -15,6 +25,24 @@ class CombinationSummary(BaseModel):
         Literal["not_run", "combined", "combination_failed"], Field(title="CombinationStatus")
     ]
     reason: str | None
+
+
+CriteriaAdditionalProperty = TypeAliasType(
+    "CriteriaAdditionalProperty", Annotated[float, Field(ge=0.0, le=1.0)]
+)
+
+
+class DiagnosticGrade(BaseModel):
+    """
+    Grade of the work without its out-of-area edits, when those were the only reason the combination failed. Never a result: the run stays unsuccessful, and these numbers are left out of every comparison.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    composite: Annotated[float, Field(ge=0.0, le=1.0)]
+    criteria: dict[str, CriteriaAdditionalProperty]
+    hard_fails: list[str]
 
 
 class TokenCounts(BaseModel):
@@ -155,6 +183,15 @@ class RunSummary(BaseModel):
     """
     Rules broken; empty if none.
     """
+    grading_error: str | None
+    """
+    Why the last grading attempt gave no grade, such as a broken grading setup. It is never a score. Null once graded, or if grading was not tried.
+    """
+    out_of_area_edits: list[OutOfAreaEdit] | None
+    """
+    Edits outside the agent's owned paths. Any of them fails the combination. Null if the work was not compared with the owned paths.
+    """
+    diagnostic_grade: DiagnosticGrade | None
     combination: Annotated[CombinationSummary, Field(title="CombinationSummary")]
     capped: bool
     """

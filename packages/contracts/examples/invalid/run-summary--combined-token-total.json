@@ -16,6 +16,9 @@
     "integration": 0.0
   },
   "hard_fails": [],
+  "grading_error": null,
+  "out_of_area_edits": [],
+  "diagnostic_grade": null,
   "combination": {
     "status": "combined",
     "reason": null

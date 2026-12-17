@@ -22,9 +22,10 @@ from weave_eval.env.manifest import (
 )
 from weave_eval.experiment import ExperimentError, load_experiment
 from weave_eval.grader_qa import run_qa, write_report
+from weave_eval.grader_setup import grade_artifact
 from weave_eval.grading import GradingError, check_traceability
-from weave_eval.grading import grade as run_grade
 from weave_eval.runner import ExperimentRunner, RunsDirBusyError
+from weave_eval.summary import out_of_area_lines
 
 app = typer.Typer(
     name="weave-eval",
@@ -128,6 +129,8 @@ def run(
     else:
         for summary in summaries:
             typer.echo(_run_line(summary))
+        for line in out_of_area_lines(summaries):
+            typer.echo(line)
         if any(s.synthetic for s in summaries):
             typer.echo("Scripted agents: these runs test the pipeline and are not results.")
     if error is not None:
@@ -158,6 +161,10 @@ def _run_line(s: RunSummary) -> str:
         parts.append(f"{name}_lost={lost or 'none'}")
         if unknown:
             parts.append(f"{name}_unchecked={unknown}")
+    if s.diagnostic_grade is not None:
+        parts.append(f"diagnostic_composite={s.diagnostic_grade.composite:.4f} (not a result)")
+    if s.grading_error is not None:
+        parts.append(f"grading_error={s.grading_error!r}")
     reason = s.invalid_reason or (s.combination.reason if s.outcome != "graded" else None)
     return " ".join(parts) + (f" ({reason})" if reason else "")
 
@@ -179,13 +186,15 @@ def grade(
     ] = None,
     run_id: Annotated[str | None, typer.Option(help="Run id to record in the result.")] = None,
 ) -> None:
-    """Grade a final artifact with the environment's hidden grader."""
+    """Grade a final artifact with the environment's hidden grader.
+
+    A failure of the grading setup is an error, not a score."""
     try:
         seed_list = [int(s) for s in seeds.split(",")] if seeds else None
     except ValueError as exc:
         raise typer.BadParameter(f"invalid seeds {seeds!r}") from exc
     try:
-        result = run_grade(env_dir, artifact, seeds=seed_list, run_id=run_id)
+        result = grade_artifact(env_dir, artifact, seeds=seed_list, run_id=run_id)
     except (GradingError, ManifestError) as exc:
         typer.echo(f"grading failed: {exc}", err=True)
         raise typer.Exit(1) from exc

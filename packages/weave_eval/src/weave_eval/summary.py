@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import json
 import math
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Final
 
+from weave_contracts.generated.run_summary_schema import DiagnosticGrade, OutOfAreaEdit
 from weave_contracts.models import (
     AgentRecord,
     AgentSummary,
@@ -26,6 +29,7 @@ from weave_contracts.models import (
 from weave_contracts.schemas import validate
 from weave_core.adapters.claude_code import ClaudeCodeAdapter
 from weave_core.adapters.scripted import ScriptedAdapter
+from weave_core.integration import read_record
 from weave_core.runstore import RunStore, StoredRun
 from weave_core.trace.reader import TraceFormatError, read_trace
 
@@ -159,6 +163,64 @@ def _invalid_reason(run: StoredRun) -> str | None:
     return f"{run.manifest.outcome} ({'; '.join(failed) or reason or 'no reason recorded'})"
 
 
+def _out_of_area(run: StoredRun) -> list[OutOfAreaEdit] | None:
+    record = read_record(run.layout.integration)
+    if record is None:
+        return None  # nothing was compared
+    return [
+        OutOfAreaEdit(agent_id=agent, path=p["path"], change=p["detail"])
+        for p in record["problems"]
+        if p["kind"] == "out_of_bounds"
+        for agent in p["agent_ids"]
+    ]
+
+
+def _read_grade(path: Path) -> GradeResult:
+    return GradeResult.model_validate(json.loads(path.read_text("utf-8")))
+
+
+def _broken_rules(grade: GradeResult) -> list[str]:
+    return list(dict.fromkeys(r.rule for r in grade.hard_fail.reasons))
+
+
+def _diagnostic(run: StoredRun) -> DiagnosticGrade | None:
+    if not run.diagnosed:
+        return None
+    grade = _read_grade(run.layout.diagnostic_grade)
+    return DiagnosticGrade(
+        composite=grade.composite,
+        criteria={c.id: c.score for c in grade.criteria},
+        hard_fails=_broken_rules(grade),
+    )
+
+
+def _grading_error(run: StoredRun) -> str | None:
+    """Why the last attempt gave no grade. Null if it did, or if there was none."""
+    if run.graded or run.diagnosed or not run.layout.grading_attempts.exists():
+        return None
+    last = run.layout.grading_attempts.read_text("utf-8").splitlines()[-1]
+    error: str | None = json.loads(last)["error"]
+    return error
+
+
+def out_of_area_lines(summaries: Sequence[RunSummary]) -> list[str]:
+    """Per configuration: how many valid runs had edits outside an agent's area, and which files.
+    Runs whose work was never compared with the areas are not counted."""
+    lines = []
+    for config in dict.fromkeys(s.configuration for s in summaries):
+        compared = [
+            s.out_of_area_edits
+            for s in summaries
+            if s.configuration == config and s.valid and s.out_of_area_edits is not None
+        ]
+        files = Counter(f"{e.agent_id}: {e.path}" for edits in compared for e in edits)
+        count = sum(bool(edits) for edits in compared)
+        line = f"{config}: out-of-area edits in {count} of {len(compared)} valid run(s)"
+        shown = ", ".join(f"{name} (x{n})" for name, n in sorted(files.items()))
+        lines.append(line + (f": {shown}" if shown else ""))
+    return lines
+
+
 def summarize(run: StoredRun) -> RunSummary:
     manifest = run.manifest
     experiment = manifest.experiment
@@ -177,7 +239,7 @@ def summarize(run: StoredRun) -> RunSummary:
     invalid = _invalid_reason(run)
     grade: GradeResult | None = None
     if invalid is None and run.graded:
-        grade = GradeResult.model_validate(json.loads(run.layout.grade.read_text("utf-8")))
+        grade = _read_grade(run.layout.grade)
     threshold = experiment.success_threshold if experiment else None
     if threshold is None and grade is not None:
         threshold = grade.success_threshold
@@ -207,9 +269,10 @@ def summarize(run: StoredRun) -> RunSummary:
             "composite": grade.composite if grade else None,
             "reward": grade.reward if grade else None,
             "criteria": {c.id: c.score for c in grade.criteria} if grade else None,
-            "hard_fails": (
-                list(dict.fromkeys(r.rule for r in grade.hard_fail.reasons)) if grade else None
-            ),
+            "hard_fails": _broken_rules(grade) if grade else None,
+            "grading_error": _grading_error(run),
+            "out_of_area_edits": _out_of_area(run),
+            "diagnostic_grade": _diagnostic(run),
             "combination": CombinationSummary(
                 status=manifest.integration.status, reason=manifest.integration.reason
             ),

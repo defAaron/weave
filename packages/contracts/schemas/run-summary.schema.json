@@ -78,6 +78,43 @@
       },
       "description": "Rules broken; empty if none."
     },
+    "grading_error": {
+      "type": ["string", "null"],
+      "description": "Why the last grading attempt gave no grade, such as a broken grading setup. It is never a score. Null once graded, or if grading was not tried."
+    },
+    "out_of_area_edits": {
+      "type": ["array", "null"],
+      "items": {
+        "title": "OutOfAreaEdit",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "change": {
+            "type": "string"
+          }
+        },
+        "required": ["agent_id", "path", "change"]
+      },
+      "description": "Edits outside the agent's owned paths. Any of them fails the combination. Null if the work was not compared with the owned paths."
+    },
+    "diagnostic_grade": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/DiagnosticGrade"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "combination": {
       "title": "CombinationSummary",
       "type": "object",
@@ -123,12 +160,43 @@
     "reward",
     "criteria",
     "hard_fails",
+    "grading_error",
+    "out_of_area_edits",
+    "diagnostic_grade",
     "combination",
     "capped",
     "agents",
     "totals"
   ],
   "definitions": {
+    "DiagnosticGrade": {
+      "title": "DiagnosticGrade",
+      "description": "Grade of the work without its out-of-area edits, when those were the only reason the combination failed. Never a result: the run stays unsuccessful, and these numbers are left out of every comparison.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "composite": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "criteria": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "hard_fails": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["composite", "criteria", "hard_fails"]
+    },
     "TokenCounts": {
       "title": "TokenCounts",
       "description": "Four separate counts. They are never added up: their prices differ by up to 50 times.",

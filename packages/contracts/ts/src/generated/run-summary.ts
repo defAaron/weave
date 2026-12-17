@@ -59,6 +59,15 @@ export interface RunSummary {
    * Rules broken; empty if none.
    */
   hard_fails: string[] | null;
+  /**
+   * Why the last grading attempt gave no grade, such as a broken grading setup. It is never a score. Null once graded, or if grading was not tried.
+   */
+  grading_error: string | null;
+  /**
+   * Edits outside the agent's owned paths. Any of them fails the combination. Null if the work was not compared with the owned paths.
+   */
+  out_of_area_edits: OutOfAreaEdit[] | null;
+  diagnostic_grade: DiagnosticGrade | null;
   combination: CombinationSummary;
   /**
    * Some agent stopped on a budget (cost, turns, tool calls, or tokens). Show this next to every cost. Timeouts are not included.
@@ -66,6 +75,21 @@ export interface RunSummary {
   capped: boolean;
   agents: AgentSummary[];
   totals: UsageTotals;
+}
+export interface OutOfAreaEdit {
+  agent_id: string;
+  path: string;
+  change: string;
+}
+/**
+ * Grade of the work without its out-of-area edits, when those were the only reason the combination failed. Never a result: the run stays unsuccessful, and these numbers are left out of every comparison.
+ */
+export interface DiagnosticGrade {
+  composite: number;
+  criteria: {
+    [k: string]: number;
+  };
+  hard_fails: string[];
 }
 export interface CombinationSummary {
   status: CombinationStatus;

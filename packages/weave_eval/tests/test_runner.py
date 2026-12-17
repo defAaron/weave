@@ -25,10 +25,11 @@ from weave_eval.cli import app
 from weave_eval.experiment import ExperimentError, load_experiment
 from weave_eval.grading import GradingError, grade
 from weave_eval.runner import Collaborators, ExperimentRunner, RunsDirBusyError, _lock, grade_stored
-from weave_eval.summary import spend_for_ceiling
+from weave_eval.summary import out_of_area_lines, spend_for_ceiling
 
 from .local_session import (
     IMAGE_ID,
+    FakeSetup,
     LocalSessions,
     Output,
     claude_result,
@@ -62,6 +63,7 @@ class Lab:
         self.runs_dir = root / "runs"
         self.sessions = LocalSessions()
         self.image_info = self.sessions.image_info
+        self.setup = FakeSetup()
         self.grader: Any = grade
         self.graded: list[str] = []
         self.removed: list[str] = []
@@ -168,7 +170,9 @@ class Lab:
         return ExperimentRunner(
             load_experiment(self.file()),
             self.runs_dir,
-            collaborators=Collaborators(self.sessions, count, self.removed.append, self.image_info),
+            collaborators=Collaborators(
+                self.sessions, count, self.removed.append, self.image_info, self.setup
+            ),
             log=self.logs.append,
         )
 
@@ -237,8 +241,113 @@ def test_out_of_bounds_edit_is_a_valid_unsuccessful_run_without_a_grade(lab: Lab
     assert s.composite is None and s.criteria is None and s.hard_fails is None
     assert "consumer/other.txt" in str(s.combination.reason)
     assert not (lab.runs_dir / s.run_id / "grade.json").exists()
-    assert lab.graded == []
+    assert s.out_of_area_edits is not None
+    (edit,) = s.out_of_area_edits
+    assert (edit.agent_id, edit.path) == ("producer", "consumer/other.txt")
+    # The rest is a full solution. Its grade is kept apart and changes nothing above.
+    assert s.diagnostic_grade is not None and s.diagnostic_grade.composite == 1.0
+    assert (lab.runs_dir / s.run_id / "diagnostic-grade.json").is_file()
+    assert lab.graded == [s.run_id]
     assert lab.run() == [s]  # finished: nothing to retry
+    assert lab.graded == [s.run_id]
+
+
+def test_overlapping_edits_get_no_diagnostic_grade(lab: Lab) -> None:
+    path = lab.env_dir / "manifest.yaml"
+    data = yaml.safe_load(path.read_text())
+    for subtask in data["tasks"]["subtasks"]:
+        subtask["owns"] = ["producer/**", "consumer/**"]
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    lab.data["runs"] = ["baseline-b"]
+    lab.program("producer", [write("producer/value.txt"), write("stray.txt")])
+    lab.program("consumer", [write("producer/value.txt", "43\n")])
+    (s,) = lab.run()
+    assert (s.outcome, s.valid, s.success) == ("combination_failed", True, False)
+    assert [e.path for e in s.out_of_area_edits or []] == ["stray.txt"]
+    assert s.diagnostic_grade is None and lab.graded == []
+
+
+def test_out_of_area_edits_are_reported_per_configuration(lab: Lab) -> None:
+    lab.data["runs"] = ["baseline-a", "baseline-b", "baseline-b"]
+    lab.program("producer", [write("producer/value.txt"), write("notes.md")])
+    assert out_of_area_lines(lab.run()) == [
+        "baseline-a: out-of-area edits in 0 of 1 valid run(s)",
+        "baseline-b: out-of-area edits in 2 of 2 valid run(s): producer: notes.md (x2)",
+    ]
+
+
+# -- a broken grading setup is never a score ----------------------------------------------------
+
+
+def _failing_build(lab: Lab, times: int = 99) -> None:
+    """The grader reports a build failure the first ``times`` times."""
+    left = [times]
+
+    def grader(env_dir: Path, artifact: Path, **kwargs: Any) -> GradeResult:
+        if left[0] > 0:
+            left[0] -= 1
+            (artifact / "HARDFAIL").touch()  # the example grader's build failure
+        return grade(env_dir, artifact, **kwargs)
+
+    lab.grader = grader
+
+
+def _attempts(lab: Lab, run_id: str) -> list[dict[str, Any]]:
+    path = lab.runs_dir / run_id / "grading-attempts.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def test_build_failure_counts_only_if_the_starting_repo_builds(lab: Lab) -> None:
+    lab.data["runs"] = ["baseline-a"]
+    _failing_build(lab)
+    (s,) = lab.run()
+    assert (s.outcome, s.success, s.reward) == ("graded", False, 0.0)
+    assert s.hard_fails == ["build-failure"] and lab.setup.builds == 1
+    (attempt,) = _attempts(lab, s.run_id)
+    assert attempt["images"] == {"base": ["sha256:1"]}
+    assert attempt["starting_repo_problem"] is None and attempt["build_failure_repeated"] is True
+
+
+def test_setup_failure_leaves_the_run_ungraded_until_it_is_fixed(lab: Lab) -> None:
+    _failing_build(lab, times=1)
+    lab.setup.problem = "build: cannot reach the registry"
+    with pytest.raises(ExperimentError, match="setup is at fault"):
+        lab.run()
+    (s,) = lab.runner().summaries()
+    assert (s.outcome, s.valid, s.success, s.reward) == ("ungraded", True, None, None)
+    assert "cannot reach the registry" in str(s.grading_error)
+    assert len(lab.sessions.configs) == 1  # nothing more was started
+
+    lab.setup.problem = None
+    first, *_ = lab.run()
+    assert (first.outcome, first.success, first.grading_error) == ("graded", True, None)
+    assert [a["error"] is None for a in _attempts(lab, s.run_id)] == [False, True]
+    assert len(lab.sessions.configs) == 3  # the first run's agents were not run again
+
+
+def test_build_failure_that_does_not_repeat_is_not_counted(lab: Lab) -> None:
+    lab.data["runs"] = ["baseline-a"]
+    _failing_build(lab, times=1)
+    (s,) = lab.run()
+    assert (s.outcome, s.success, s.hard_fails) == ("graded", True, [])
+    assert _attempts(lab, s.run_id)[0]["build_failure_repeated"] is False
+
+
+def test_missing_base_image_stops_the_experiment_before_any_agent(lab: Lab) -> None:
+    lab.setup.missing = True
+    with pytest.raises(ExperimentError, match=r"not starting .* not available locally"):
+        lab.run()
+    assert lab.sessions.configs == []
+
+
+def test_base_image_that_changes_during_grading_gives_no_grade(lab: Lab) -> None:
+    def grader(*args: Any, **kwargs: Any) -> GradeResult:
+        lab.setup.base = {"base": ["sha256:2"]}
+        return grade(*args, **kwargs)
+
+    lab.grader = grader
+    with pytest.raises(ExperimentError, match="images changed while"):
+        lab.run()
 
 
 def test_protected_edits_fail_the_combination_in_every_configuration(lab: Lab) -> None:

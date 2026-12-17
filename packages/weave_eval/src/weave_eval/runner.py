@@ -3,8 +3,11 @@
 Runs go one at a time in the order of the file. Each is a :class:`~weave_core.session.Session` that
 also combines the agents' work, followed by hidden grading of the combined revision. The run
 directories are the only state. Starting again therefore skips finished runs, grades the ones whose
-grading did not finish, and works out the spend so far. Nothing stored is overwritten or deleted:
-a run that crashed stays, invalid, and to replace it one appends to ``runs``.
+grading did not finish, and works out the spend so far. A failure of the grading setup is never a
+score (:mod:`weave_eval.grader_setup`): the run stays ungraded until a later try succeeds. If a
+combination failed only because of edits outside the agents' areas, the rest is graded too, but that
+diagnostic grade is stored apart and never makes the run a success. Nothing stored is overwritten or
+deleted: a run that crashed stays, invalid, and to replace it one appends to ``runs``.
 """
 
 from __future__ import annotations
@@ -16,8 +19,9 @@ import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from weave_contracts.generated.run_manifest_schema import (
     ExperimentRecord,
@@ -26,7 +30,7 @@ from weave_contracts.generated.run_manifest_schema import (
 )
 from weave_contracts.models import Budget, GradeResult, GraderRef, RunSummary
 from weave_core.adapters.claude_code import ClaudeCodeAdapter
-from weave_core.integration import ExportError, export_revision
+from weave_core.integration import ExportError, export_revision, read_record
 from weave_core.runstore import RunNotFoundError, RunStore, StoredRun
 from weave_core.sandbox.base import NetworkPolicy
 from weave_core.sandbox.docker import DockerCli, ImageInfo
@@ -42,6 +46,7 @@ from weave_core.session import (
     run_session,
 )
 from weave_eval.experiment import PROVIDERS, ExperimentError, LoadedExperiment, check_approval
+from weave_eval.grader_setup import DockerSetup, GraderSetup, guarded_grade
 from weave_eval.grading import GradingError, grade, grader_hash
 from weave_eval.summary import spend_for_ceiling, summarize
 
@@ -68,6 +73,7 @@ class Collaborators:
     image_info: Callable[[str], ImageInfo | None] = field(
         default_factory=lambda: DockerCli().image_info
     )
+    setup: GraderSetup = field(default_factory=DockerSetup)
 
 
 def session_config(
@@ -272,6 +278,10 @@ class ExperimentRunner:
                 f"the limit is {e.definition.max_invalid_runs}"
             )
         self._check_image(run_id)
+        try:
+            self._do.setup.images(e.env_dir)
+        except GradingError as exc:  # do not pay for a run that could not be graded
+            raise ExperimentError(f"not starting {run_id}: {exc}") from exc
         ceiling = e.definition.budget.ceiling_usd
         if ceiling is not None:
             cap = e.run_cap_usd(config_id)
@@ -350,27 +360,55 @@ class ExperimentRunner:
         return (
             run.finalized
             and not run.graded
+            and not run.diagnosed
             and run.manifest.outcome == "completed"
-            and run.manifest.integration.status == "combined"
+            and gradable_revision(run) is not None
         )
 
     def _grade(self, run: StoredRun) -> str | None:
-        """Grade the combined revision and store the result. Returns why it could not."""
+        """Grade the run's revision and store the result. Returns why it could not."""
         run_id = run.manifest.run_id
-        self._log(f"{run_id}: grading")
+        diagnostic = run.manifest.integration.status == "combination_failed"
+        kind = "diagnostic" if diagnostic else "result"
+        self._log(f"{run_id}: grading" + (" without the out-of-area edits" if diagnostic else ""))
+        record: dict[str, Any] = {"kind": kind, "started_at": datetime.now(UTC).isoformat()}
+        env_dir = self.experiment.env_dir
+        error: str | None = None
         try:
-            result = grade_stored(self.experiment.env_dir, run, self._do.grader)
+            result = guarded_grade(
+                env_dir,
+                lambda: grade_stored(env_dir, run, self._do.grader),
+                self._do.setup,
+                record,
+            )
         except (GradingError, ExportError, OSError) as exc:
-            return f"{type(exc).__name__}: {exc}"
-        self.store.write_grade(run.layout, result)
+            error = f"{type(exc).__name__}: {exc}"
+        self.store.add_grading_attempt(
+            run.layout, {**record, "ended_at": datetime.now(UTC).isoformat(), "error": error}
+        )
+        if error is None:
+            self.store.write_grade(run.layout, result, diagnostic=diagnostic)
+        return error
+
+
+def gradable_revision(run: StoredRun) -> tuple[Literal["result", "diagnostic"], str] | None:
+    """What to grade: the combined revision or, if the only problem was edits outside the agents'
+    areas, the revision without them."""
+    integration = run.manifest.integration
+    if integration.revision is not None:
+        return "result", integration.revision
+    if integration.status != "combination_failed":
         return None
+    revision = (read_record(run.layout.integration) or {}).get("diagnostic_revision")
+    return None if revision is None else ("diagnostic", revision)
 
 
 def grade_stored(env_dir: Path, run: StoredRun, grader: Grader = grade) -> GradeResult:
-    """Grade a stored run's combined revision with its recorded seeds. Writes nothing."""
-    revision = run.manifest.integration.revision
-    if revision is None:
-        raise GradingError(f"run {run.manifest.run_id} has no combined revision")
+    """Grade a stored run's :func:`gradable_revision` with its recorded seeds. Writes nothing."""
+    found = gradable_revision(run)
+    if found is None:
+        raise GradingError(f"run {run.manifest.run_id} has no revision to grade")
+    _, revision = found
     with tempfile.TemporaryDirectory(prefix="weave-artifact-") as tmp:
         artifact = Path(tmp) / "artifact"
         export_revision(run.layout.repo, revision, artifact)
