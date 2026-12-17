@@ -18,13 +18,16 @@ Semantics of :func:`combine`:
 - ``path_collision``: one agent's file sits where another agent's file needs a directory (``a`` and
   ``a/b``). No tree can hold both, although neither path is changed twice.
 - All problems are reported. Any problem fails the combination: no revision is produced.
+- If every problem is ``out_of_bounds``, a second commit without those edits is stored for diagnosis
+  (``diagnostic_revision``, :data:`DIAGNOSTIC_REF`). The combination has still failed. With any
+  overlap or collision there is none: somebody would have to choose between the agents.
 - Because differing changes always fail, a combined tree does not depend on the order. The order is
   still fixed and recorded, in the result and in the commit message.
 
 The commit uses a fixed identity and date, so equal inputs give an equal hash. It is kept alive by
 :data:`INTEGRATION_REF`, which always reflects the latest :func:`combine` call: a failed combination
-deletes it. Call ``combine`` before the run is finalized, since finalizing makes the repository
-read-only; :func:`export_revision` only reads it.
+deletes it. The same holds for the diagnostic commit and its ref. Call ``combine`` before the run is
+finalized, since finalizing makes the repository read-only; :func:`export_revision` only reads it.
 
 Errors: agent behavior becomes a recorded problem. Inputs the harness itself got wrong (unknown
 commit, unrelated base, duplicate agent id, existing ``dest``) raise ``ValueError`` or
@@ -33,6 +36,7 @@ commit, unrelated base, duplicate agent id, existing ``dest``) raise ``ValueErro
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -64,6 +68,7 @@ PROCEDURE: Final[str] = (
 """Written to ``run.json`` as ``integration.procedure``. Bump the version if semantics change."""
 
 INTEGRATION_REF: Final = "refs/integration/combined"
+DIAGNOSTIC_REF: Final = "refs/integration/diagnostic"
 RECORD_NAME: Final = "combination.json"
 
 _COMMIT_RE: Final = re.compile(r"[0-9a-f]{40}")
@@ -107,6 +112,9 @@ class CombinationResult:
     no revision was written then."""
     problems: tuple[CombinationProblem, ...]
     """Sorted by path."""
+    diagnostic_revision: str | None = None
+    """Commit with only the out-of-bounds edits dropped. Set only if they were the only problem.
+    Never a substitute for ``revision``."""
 
 
 # --- reading the run repository --------------------------------------------------------------
@@ -216,14 +224,38 @@ def combine(
     problems += _collisions(changes, order)
     problems.sort(key=lambda p: (p.path, p.kind, [order.index(a) for a in p.agent_ids]))
 
+    for ref in (INTEGRATION_REF, DIAGNOSTIC_REF):
+        _git(["update-ref", "--no-deref", "-d", ref], git_dir=run_repo)
     if problems:
-        _git(["update-ref", "--no-deref", "-d", INTEGRATION_REF], git_dir=run_repo)
+        diagnostic = None
+        if all(p.kind == "out_of_bounds" for p in problems):
+            title = "weave diagnostic revision (out-of-bounds edits dropped, not a result)"
+            try:
+                diagnostic = _commit(run_repo, base_commit, combined, title, revisions)
+            except GitError:
+                # Without the dropped edits the rest can be impossible, such as "a/b" where "a" was
+                # to be deleted. The run's outcome does not depend on it.
+                pass
+            else:
+                _git(["update-ref", "--no-deref", DIAGNOSTIC_REF, diagnostic], git_dir=run_repo)
         return CombinationResult(
-            "combination_failed", None, base_commit, order, applied, tuple(problems)
+            "combination_failed", None, base_commit, order, applied, tuple(problems), diagnostic
         )
 
-    blobs = [(mode, sha, path) for path, (mode, sha) in sorted(combined.items())]
-    message = "weave integration revision\n\n" + "".join(
+    commit = _commit(run_repo, base_commit, combined, "weave integration revision", revisions)
+    _git(["update-ref", "--no-deref", INTEGRATION_REF, commit], git_dir=run_repo)
+    return CombinationResult("combined", commit, base_commit, order, applied, ())
+
+
+def _commit(
+    run_repo: Path,
+    base_commit: str,
+    tree: Mapping[str, _Blob],
+    title: str,
+    revisions: Sequence[AgentRevision],
+) -> str:
+    blobs = [(mode, sha, path) for path, (mode, sha) in sorted(tree.items())]
+    message = f"{title}\n\n" + "".join(
         f"Agent-Revision: {r.agent_id} {r.commit}\n" for r in revisions
     )
     commit = _commit_tree(
@@ -234,10 +266,9 @@ def combine(
         parents=[base_commit],
     )
     # git resolves some index conflicts by silently dropping entries; never record such a tree.
-    if _read_tree(run_repo, commit) != combined:
-        raise GitError(f"integration commit {commit} does not hold the combined tree")
-    _git(["update-ref", "--no-deref", INTEGRATION_REF, commit], git_dir=run_repo)
-    return CombinationResult("combined", commit, base_commit, order, applied, ())
+    if _read_tree(run_repo, commit) != tree:
+        raise GitError(f"commit {commit} does not hold the combined tree")
+    return commit
 
 
 def _collisions(
@@ -338,6 +369,7 @@ def write_record(integration_dir: Path, result: CombinationResult) -> Path:
         "procedure": PROCEDURE,
         "status": result.status,
         "revision": result.revision,
+        "diagnostic_revision": result.diagnostic_revision,
         "base_commit": result.base_commit,
         "order": list(result.order),
         "applied": {a: [_json_path(p) for p in paths] for a, paths in result.applied.items()},
@@ -355,3 +387,12 @@ def write_record(integration_dir: Path, result: CombinationResult) -> Path:
     path = integration_dir / RECORD_NAME
     write_json_atomic(path, data)
     return path
+
+
+def read_record(integration_dir: Path) -> dict[str, Any] | None:
+    """The stored ``combination.json``, or ``None`` if the run has none."""
+    try:
+        data: dict[str, Any] = json.loads((integration_dir / RECORD_NAME).read_text("utf-8"))
+    except FileNotFoundError:
+        return None
+    return data

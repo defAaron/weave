@@ -13,8 +13,11 @@ Files are the source of truth for results (docs/ARCHITECTURE.md principle 10). R
 - **Grading rule:** grading happens after all agents stop (docs/WORKFLOW.md §3 step 6), so
   :meth:`RunStore.write_grade` is allowed only *after* finalization, exactly once. It writes
   ``grade.json`` read-only and then removes write permission from the run root, which seals the
-  directory completely. A run that is never graded keeps a writable root (but no writable files or
-  subdirectories); the store itself refuses every other write to a finalized run.
+  directory completely. A run whose combination failed can get ``diagnostic-grade.json`` instead,
+  under the same rule. Until then :meth:`RunStore.add_grading_attempt` may append to
+  ``grading-attempts.jsonl``. A run that is never graded keeps a writable root (but no writable
+  subdirectories and no other writable files); the store itself refuses every other write to a
+  finalized run.
 """
 
 from __future__ import annotations
@@ -111,6 +114,8 @@ class StoredRun:
     manifest: RunManifest
     finalized: bool
     graded: bool
+    diagnosed: bool = False
+    """It has a diagnostic grade, which is not a result."""
 
 
 class RunStore:
@@ -164,6 +169,7 @@ class RunStore:
             manifest=self.read_manifest(layout),
             finalized=self.is_finalized(layout),
             graded=layout.grade.exists(),
+            diagnosed=layout.diagnostic_grade.exists(),
         )
 
     def list_runs(self) -> list[str]:
@@ -267,20 +273,47 @@ class RunStore:
                     _drop_write(here / name)
             return manifest
 
-    def write_grade(self, layout: RunLayout, grade: GradeResult | Mapping[str, Any]) -> Path:
-        """Write ``grade.json`` once, after finalization, then seal the run root."""
+    def add_grading_attempt(self, layout: RunLayout, record: Mapping[str, Any]) -> None:
+        """Append one line to ``grading-attempts.jsonl`` of a finalized run without a grade."""
+        line = json.dumps(dict(record), sort_keys=True, ensure_ascii=False) + "\n"
+        with self._lock:
+            self._require_gradable(layout)
+            with layout.grading_attempts.open("a", encoding="utf-8") as fh:
+                fh.write(line)
+                fh.flush()
+                os.fsync(fh.fileno())
+
+    def _require_gradable(self, layout: RunLayout) -> None:
+        if not self.is_finalized(layout):
+            raise RunFinalizedError(
+                f"run {layout.run_id} must be finalized before grading (agents still running)"
+            )
+        if layout.grade.exists() or layout.diagnostic_grade.exists():
+            raise RunStoreError(f"run {layout.run_id} is already graded")
+
+    def write_grade(
+        self,
+        layout: RunLayout,
+        grade: GradeResult | Mapping[str, Any],
+        *,
+        diagnostic: bool = False,
+    ) -> Path:
+        """Write ``grade.json`` once, after finalization, then seal the run root. ``diagnostic``:
+        write ``diagnostic-grade.json`` instead, only for a run whose combination failed."""
         data: Any = grade.model_dump(mode="json") if isinstance(grade, GradeResult) else dict(grade)
         validate("grade-result", data)
         if data.get("run_id") not in (None, layout.run_id):
             raise RunStoreError(f"grade is for run {data['run_id']!r}, not {layout.run_id!r}")
         with self._lock:
-            if not self.is_finalized(layout):
-                raise RunFinalizedError(
-                    f"run {layout.run_id} must be finalized before grading (agents still running)"
-                )
-            if layout.grade.exists():
-                raise RunStoreError(f"run {layout.run_id} is already graded")
-            write_json_atomic(layout.grade, data)
-            _drop_write(layout.grade)
+            self._require_gradable(layout)
+            status = self.read_manifest(layout).integration.status
+            if diagnostic != (status == "combination_failed"):
+                kind = "diagnostic grade" if diagnostic else "grade"
+                raise RunStoreError(f"run {layout.run_id} is {status}: it cannot get a {kind}")
+            path = layout.diagnostic_grade if diagnostic else layout.grade
+            write_json_atomic(path, data)
+            _drop_write(path)
+            if layout.grading_attempts.exists():
+                _drop_write(layout.grading_attempts)
             _drop_write(layout.root)
-            return layout.grade
+            return path

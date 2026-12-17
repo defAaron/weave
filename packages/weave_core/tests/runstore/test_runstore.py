@@ -312,3 +312,34 @@ def test_grade_validation(store: RunStore) -> None:
     assert not layout.grade.exists()
     store.write_grade(layout, grade(run_id=None))
     assert layout.grade.exists()
+
+
+def test_diagnostic_grade_is_stored_apart_and_only_after_a_failed_combination(
+    store: RunStore,
+) -> None:
+    layout = store.create(manifest())
+    failed = {"procedure": "p", "status": "combination_failed", "revision": None, "reason": "r"}
+    store.update_manifest(layout, integration=failed)
+    with pytest.raises(RunFinalizedError):
+        store.add_grading_attempt(layout, {"error": "too early"})
+    finish(store, layout)
+    with pytest.raises(RunStoreError, match="cannot get a grade"):
+        store.write_grade(layout, grade())
+    store.add_grading_attempt(layout, {"error": "setup"})
+    store.add_grading_attempt(layout, {"error": None})
+    assert store.write_grade(layout, grade(), diagnostic=True) == layout.diagnostic_grade
+    stored = store.load("run-a")
+    assert stored.diagnosed and not stored.graded and not layout.grade.exists()
+    lines = layout.grading_attempts.read_text().splitlines()
+    assert [json.loads(line)["error"] for line in lines] == ["setup", None]
+    assert not writable(layout.grading_attempts) and not writable(layout.root)
+    with pytest.raises(RunStoreError, match="already graded"):
+        store.add_grading_attempt(layout, {})
+
+
+def test_combined_run_cannot_get_a_diagnostic_grade(store: RunStore) -> None:
+    layout = store.create(manifest())
+    finish(store, layout)
+    with pytest.raises(RunStoreError, match="cannot get a diagnostic grade"):
+        store.write_grade(layout, grade(), diagnostic=True)
+    assert not layout.diagnostic_grade.exists()

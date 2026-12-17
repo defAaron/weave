@@ -16,7 +16,11 @@
                                      in repo.git); absent if the run was not combined
       decision-log.md                the agents' shared log; only in runs that had one
       decision-log.json              its size, hash, and detected rewrites
+      grading-attempts.jsonl         one line per grading attempt: what was checked, image digests,
+                                     and why it gave no grade, if it did not
       grade.json                     GradeResult (written after grading)
+      diagnostic-grade.json          GradeResult without the out-of-bounds edits that failed the
+                                     combination; never a result, and never next to grade.json
       FINALIZED                      marker; afterwards the directory is read-only
 
 Run directories are never committed (``runs/`` is git-ignored) and never mounted into sandboxes.
@@ -108,6 +112,14 @@ class RunLayout:
     @property
     def grade(self) -> Path:
         return self.root / "grade.json"
+
+    @property
+    def diagnostic_grade(self) -> Path:
+        return self.root / "diagnostic-grade.json"
+
+    @property
+    def grading_attempts(self) -> Path:
+        return self.root / "grading-attempts.jsonl"
 
     @property
     def finalized_marker(self) -> Path:
