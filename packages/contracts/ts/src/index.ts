@@ -5,17 +5,21 @@ import addFormatsModule from "ajv-formats";
 import common from "../../schemas/common.schema.json" with { type: "json" };
 import conflictReport from "../../schemas/conflict-report.schema.json" with { type: "json" };
 import environmentManifest from "../../schemas/environment-manifest.schema.json" with { type: "json" };
+import experiment from "../../schemas/experiment.schema.json" with { type: "json" };
 import gradeResult from "../../schemas/grade-result.schema.json" with { type: "json" };
 import graderOutput from "../../schemas/grader-output.schema.json" with { type: "json" };
 import runManifest from "../../schemas/run-manifest.schema.json" with { type: "json" };
+import runSummary from "../../schemas/run-summary.schema.json" with { type: "json" };
 import traceEvent from "../../schemas/trace-event.schema.json" with { type: "json" };
 import traceability from "../../schemas/traceability.schema.json" with { type: "json" };
 
 export type { ConflictReport } from "./generated/conflict-report.js";
 export type { EnvironmentManifest } from "./generated/environment-manifest.js";
+export type { Experiment } from "./generated/experiment.js";
 export type { GradeResult } from "./generated/grade-result.js";
 export type { GraderOutput } from "./generated/grader-output.js";
 export type { RunManifest } from "./generated/run-manifest.js";
+export type { RunSummary } from "./generated/run-summary.js";
 export type { TraceEvent } from "./generated/trace-event.js";
 export type { Traceability } from "./generated/traceability.js";
 
@@ -27,6 +31,8 @@ export const schemas = {
   "run-manifest": runManifest,
   "grader-output": graderOutput,
   traceability,
+  experiment,
+  "run-summary": runSummary,
 } as const;
 
 export type SchemaName = keyof typeof schemas;

@@ -1,0 +1,50 @@
+# Pilot: three runs each of Baselines A and B.
+#
+#   uv run weave-eval run experiments/payments-v1-pilot-01/pilot.yaml --max-runs 2
+#
+# NOT APPROVED. It refuses to start until a person fills in the approval block. See plan.md.
+schema_version: "1"
+id: payments-v1-pilot-01
+description: >-
+  Calibration of Baselines A and B. Not a comparison; no number from it is published.
+environment:
+  path: ../../environments/payments-v1
+  version: 0.2.0
+  grader_version: 0.2.0
+agent:
+  provider: claude_code
+  model: claude-haiku-5-5
+  image: weave/payments-v1-agent:0.2.0-claude
+  # Watched for the `database_lost` label. Started by the image before the agent.
+  service_check:
+    name: database
+    command: [pg_isready, --quiet, --timeout=3]
+    # oom_kill counts every process the kernel killed in the sandbox for memory, not only the server.
+    evidence_command:
+      - sh
+      - -c
+      - grep -w oom_kill /sys/fs/cgroup/memory.events; tail -n 20 /tmp/postgres/server.log
+  network: provider_only
+  options:
+    effort: medium
+    autocompact_tokens: 100000
+  # USD per million tokens for prompts up to 100K tokens (plan.md, cost estimate).
+  base_rates: { input: 0.10, output: 0.50, cache_write: 0.125, cache_read: 0.01 }
+configurations:
+  baseline-a:
+    per_agent: { cost_usd: 0.75, tool_calls: 2400, max_turns: 2400, wall_clock_s: 5400 }
+  baseline-b:
+    per_agent: { cost_usd: 0.25, tool_calls: 800, max_turns: 800, wall_clock_s: 5400 }
+grading_seeds: [11, 23, 37]
+success_threshold: 0.8
+budget:
+  equivalence: total
+  # Requested in plan.md for the canary and the pilot together.
+  ceiling_usd: 5
+  shares_ceiling_with: [payments-v1-pilot-01-canary]
+max_invalid_runs: 1
+runs: [baseline-a, baseline-b, baseline-b, baseline-a, baseline-a, baseline-b]
+approval:
+  approved_ceiling_usd: null
+  approved_by: null
+  date: null

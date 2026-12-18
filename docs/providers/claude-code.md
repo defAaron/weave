@@ -206,8 +206,10 @@ A follow-up user message then ran to `success` in the same process (`result_inde
 
 **Caveat:** the spend limit is checked after each API call, so a run can overshoot it by one
 call. The adapter passes `--max-turns` from `AgentLaunchSpec.max_turns` and `--max-budget-usd`
-from `extra["max_budget_usd"]`. A provider-enforced stop exits 1, so the session records
-`error`. The trace's `error` event names the cause (`error_max_turns`, `error_max_budget_usd`).
+from `extra["max_budget_usd"]`. A provider-enforced stop exits 1. The session records
+`budget_exhausted` with the detail `provider:max_turns` or `provider:max_budget_usd`. Other stops are
+recorded as `error` with their `terminal_reason`, for example `provider:rapid_refill_breaker`. An
+`api_error` is an `environment_failure`, unless the API refused the request itself (status 400 or 413).
 
 ## Reasoning effort
 

@@ -7,6 +7,10 @@
 # weave/agent-sandbox:0.1.0-claude) is built only when named. A missing base image is built first.
 set -euo pipefail
 
+# Docker's default attestation gives every build a new image id, even if nothing changed, and
+# weave-eval refuses to continue an experiment whose image id changed.
+export BUILDX_NO_DEFAULT_ATTESTATIONS=1
+
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 env_dir="$(cd "$here/../.." && pwd)"
 base_build="$(cd "$env_dir/../.." && pwd)/packages/weave_core/docker/build.sh"

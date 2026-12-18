@@ -117,7 +117,7 @@ Tags: `orchestration` `branch`. Integration branch `stage/3-harness`.
 
 **Exit:** two instances of one provider run in separate sandboxed worktrees on `payments-v1`; traces are normalized into the run directory; isolation tests pass; capability matrix documented from verified behavior.
 
-**Status:** done. Isolation tests pass against real Docker (they found and fixed two sandbox holes). The Claude Code adapter spike verified all eight capabilities from real runs, including mid-run injection via stream-json input, for USD 0.0024 of an approved USD 5 budget; see [providers/claude-code.md](providers/claude-code.md). Two sandboxed Claude Code agents ran concurrently with normalized traces, snapshots, and a finalized run directory. Follow-ups: attach stdin in the sandbox runner for mid-run delivery (needed by Stage 8), and map provider-side limit exits to `budget_exhausted`.
+**Status:** done. Isolation tests pass against real Docker (they found and fixed two sandbox holes). The Claude Code adapter spike verified all eight capabilities from real runs, including mid-run injection via stream-json input, for USD 0.0024 of an approved USD 5 budget; see [providers/claude-code.md](providers/claude-code.md). Two sandboxed Claude Code agents ran concurrently with normalized traces, snapshots, and a finalized run directory. Follow-up: attach stdin in the sandbox runner for mid-run delivery (needed by Stage 8). Provider-side limit exits are mapped to `budget_exhausted` since Stage 5.
 
 ## P1: Grader validation, baselines, traces, failure analysis
 
@@ -147,6 +147,8 @@ Tags: `orchestration` (sequential: runner, then pilot, then runs)
 4. Baseline A, B, and C runs at the agreed repeat count. 💳
 
 **Exit:** reproducible baseline runs with all artifacts stored; re-grading stored artifacts reproduces the grade results.
+
+**Status:** step 1 is implemented: `weave-eval run` takes an experiment file to stored, graded runs of Baselines A, B, and C, proven with scripted agents only (`experiments/scripted-pipeline/`). No paid run has been made. Step 2 waits for approval of the [pilot](../experiments/payments-v1-pilot-01/plan.md); its reasoning effort is set to medium.
 
 ### Stage 6: Metrics & failure analysis
 

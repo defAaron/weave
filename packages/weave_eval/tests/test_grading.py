@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -199,3 +200,31 @@ class TestTraceability:
         report = check_traceability(env_dir)
         assert not report.ok
         assert any(fragment in e for e in report.errors), report.errors
+
+
+def test_grader_that_reports_its_own_failure_gives_no_grade(env_dir: Path, artifact: Path) -> None:
+    """payments-v1's grader catches its own crash and still writes output: every check failed."""
+    entry = env_dir / "hidden" / "grader" / "grade.py"
+    source = entry.read_text()
+    assert '"notes": [' in source
+    entry.write_text(source.replace('"notes": [', '"notes": ["grader error: Boom: x",'))
+    with pytest.raises(GradingError, match="grader error: Boom"):
+        grade(env_dir, artifact)
+
+
+def test_relative_paths_give_the_same_grade(
+    env_dir: Path, artifact: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The grader runs in the environment directory, so a relative path would mean another place."""
+    entry = env_dir / "hidden" / "grader" / "grade.py"
+    source = entry.read_text()
+    opened = '    if (args.artifact / "CRASH").exists():'
+    assert opened in source
+    # Like payments-v1's grader, which reads its compose file there.
+    check = "    assert (args.env_dir / 'manifest.yaml').is_file(), 'no manifest in --env-dir'\n"
+    entry.write_text(source.replace(opened, check + opened))
+    expected = grade(env_dir, artifact)
+    monkeypatch.chdir(env_dir.parent)
+    result = grade(Path(env_dir.name), Path(os.path.relpath(artifact)))
+    assert result.composite == expected.composite == 1.0
+    assert result.artifact_hash == expected.artifact_hash

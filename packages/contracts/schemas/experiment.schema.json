@@ -1,0 +1,297 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.weave.dev/experiment.schema.json",
+  "title": "Experiment",
+  "description": "Definition of one experiment, read by `weave-eval run` (experiments/<id>/*.yaml).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1",
+      "description": "Version of this schema. Bumped on breaking changes."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "description": "Lowercase identifier: letters, digits, '.', '_', '-'.",
+      "maxLength": 80
+    },
+    "description": {
+      "type": "string"
+    },
+    "environment": {
+      "title": "ExperimentEnvironment",
+      "description": "The run is refused if the environment on disk has other versions.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Environment directory, relative to the experiment file."
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+          "description": "Semantic version (MAJOR.MINOR.PATCH, optional pre-release)."
+        },
+        "grader_version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+          "description": "Semantic version (MAJOR.MINOR.PATCH, optional pre-release)."
+        }
+      },
+      "required": ["path", "version", "grader_version"]
+    },
+    "agent": {
+      "title": "ExperimentAgent",
+      "description": "Used for every agent of every run.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Sandbox image. There is no default. It must exist locally; its id is recorded for every run."
+        },
+        "service_check": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ServiceProbe"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A service that the image starts before the agent's command, to be watched during the run. Null: not watched."
+        },
+        "network": {
+          "type": "string",
+          "enum": ["none", "provider_only"],
+          "title": "AgentNetwork"
+        },
+        "options": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "Provider options. Null marks a value nobody has chosen yet: a paid run refuses to start."
+        },
+        "base_rates": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/definitions/TokenRates"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Prices below the provider's long-prompt step, for the price-step check. Null: not checked."
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "image",
+        "service_check",
+        "network",
+        "options",
+        "base_rates"
+      ]
+    },
+    "configurations": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/ExperimentConfiguration"
+      },
+      "minProperties": 1,
+      "description": "By configuration id from the environment manifest."
+    },
+    "grading_seeds": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 1
+    },
+    "success_threshold": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Must equal the environment's threshold."
+    },
+    "budget": {
+      "title": "ExperimentBudget",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "equivalence": {
+          "type": "string",
+          "enum": ["total", "per_agent"],
+          "title": "ExperimentEquivalence",
+          "description": "What every configuration gets the same amount of (EVALUATION.md \u00a77). Checked when the file is loaded."
+        },
+        "ceiling_usd": {
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0,
+          "description": "Limit on everything the experiment spends. Required for a paid provider."
+        },
+        "shares_ceiling_with": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+          },
+          "default": [],
+          "description": "Other experiment ids whose stored spend counts toward this ceiling."
+        }
+      },
+      "required": ["equivalence", "ceiling_usd"]
+    },
+    "max_invalid_runs": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "No further run starts once more than this many stored runs are invalid."
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._-]*$",
+        "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+      },
+      "minItems": 1,
+      "description": "Configuration ids in the order they run. Append to add runs; never reorder after the first run."
+    },
+    "approval": {
+      "$ref": "common.schema.json#/definitions/SpendApproval"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "description",
+    "environment",
+    "agent",
+    "configurations",
+    "grading_seeds",
+    "success_threshold",
+    "budget",
+    "max_invalid_runs",
+    "runs",
+    "approval"
+  ],
+  "definitions": {
+    "ExperimentConfiguration": {
+      "title": "ExperimentConfiguration",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "per_agent": {
+          "$ref": "#/definitions/AgentLimits"
+        },
+        "programs": {
+          "type": ["object", "null"],
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Scripted provider only: JSON program per agent id, relative to the experiment file."
+        }
+      },
+      "required": ["per_agent"]
+    },
+    "AgentLimits": {
+      "title": "AgentLimits",
+      "description": "Limits of each agent in a configuration. Null means no limit.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cost_usd": {
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0,
+          "description": "Spending cap of each agent, also given to the provider's own limit. Required for a paid provider."
+        },
+        "tool_calls": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "max_turns": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "The provider's own turn limit."
+        },
+        "wall_clock_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": ["cost_usd", "tool_calls", "max_turns", "wall_clock_s"]
+    },
+    "ServiceProbe": {
+      "title": "ServiceProbe",
+      "description": "Both commands run inside the sandbox, as the agent's user. Their output never reaches the agent.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "description": "Exits 0 if the service accepts connections. It must limit its own run time to a few seconds."
+        },
+        "evidence_command": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Run once, after the first confirmed outage. Its output is stored, cut off at 4000 bytes."
+        }
+      },
+      "required": ["name", "command", "evidence_command"]
+    }
+  }
+}

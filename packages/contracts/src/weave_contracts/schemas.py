@@ -25,6 +25,8 @@ SCHEMA_NAMES: Final = (
     "run-manifest",
     "grader-output",
     "traceability",
+    "experiment",
+    "run-summary",
 )
 
 

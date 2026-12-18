@@ -7,6 +7,25 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from . import common_schema
 
 
+class ExperimentRecord(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    definition_hash: Annotated[str, Field(pattern="^sha256:[0-9a-f]{64}$")]
+    """
+    Hash of every setting in the experiment file that affects a run. The ceiling, approval, run list, invalid-run limit, and description are left out.
+    """
+    success_threshold: Annotated[float, Field(ge=0.0, le=1.0)]
+    approval: common_schema.SpendApproval | None
+    """
+    The spending approval in force when the run started.
+    """
+    base_rates: common_schema.TokenRates | None
+    """
+    Prices below the provider's long-prompt step, for the price-step check.
+    """
+
+
 class RunConfiguration(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -45,6 +64,16 @@ class AgentRecord(BaseModel):
         ]
         | None
     )
+    termination_detail: Annotated[
+        str | None, Field(pattern="^(agent|total|provider):[a-z0-9_]+$")
+    ] = None
+    """
+    Which limit or provider error ended the agent. 'agent:<dimension>' and 'total:<dimension>' are harness budgets; 'provider:max_budget_usd', 'provider:max_turns', and other 'provider:' values are stops the provider made itself. Null if there is nothing to add to termination_reason.
+    """
+    service_check: common_schema.ServiceCheck | None = None
+    """
+    Null or absent if the run was not set up to watch a service.
+    """
 
 
 class ContainerImage(BaseModel):
@@ -88,6 +117,10 @@ class Integration(BaseModel):
         Literal["not_run", "combined", "combination_failed"], Field(title="IntegrationStatus")
     ]
     revision: Annotated[str | None, Field(pattern="^[0-9a-f]{40}$")]
+    reason: str | None = None
+    """
+    Why the combination failed or did not run. Null when it succeeded.
+    """
 
 
 class RunManifest(BaseModel):
@@ -104,6 +137,14 @@ class RunManifest(BaseModel):
     """
     run_id: Annotated[str, Field(min_length=1)]
     experiment_id: Annotated[str | None, Field(min_length=1)]
+    experiment: ExperimentRecord | None = None
+    """
+    What the experiment file fixed for this run. Null or absent for runs outside an experiment.
+    """
+    synthetic: bool | None = None
+    """
+    True if any agent was a scripted program and not a model. A synthetic run tests the pipeline and is never a result. Null or absent: the record predates this field.
+    """
     configuration: RunConfiguration
     environment: common_schema.EnvironmentRef
     grader: common_schema.GraderRef | None

@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from weave_core.integration import (
+    DIAGNOSTIC_REF,
     INTEGRATION_REF,
     PROCEDURE,
     AgentRevision,
@@ -223,6 +224,46 @@ def test_out_of_bounds(run: Run, edit: Edit, path: str, word: str) -> None:
     assert summary(result) == [("out_of_bounds", path, ("payment",))]
     assert word in result.problems[0].detail
     assert result.applied["payment"] == ("services/payment/ok.ts",)
+
+
+def diagnostic_ref(run: Run) -> str:
+    out = git(run.repo, "for-each-ref", "--format=%(objectname)", DIAGNOSTIC_REF)
+    return out.decode().strip()
+
+
+def test_diagnostic_revision_drops_only_the_out_of_bounds_edits(run: Run) -> None:
+    good = both(write("services/payment/ok.ts"), unlink("services/payment/old.ts"))
+    stray = both(write("notes.md"), unlink("README.md"), write("services/inventory/index.ts"))
+    inventory = run.agent("inventory", INVENTORY, write("services/inventory/index.ts", "mine\n"))
+    failed = run.combine(run.agent("payment", PAYMENT, both(good, stray)), inventory)
+    assert (failed.status, failed.revision, ref(run)) == ("combination_failed", None, "")
+    assert failed.diagnostic_revision is not None
+    assert diagnostic_ref(run) == failed.diagnostic_revision
+
+    # Exactly what the same agents would have produced without the stray edits.
+    clean = run.combine(run.agent("payment2", PAYMENT, good), inventory)
+    assert clean.revision is not None and clean.diagnostic_revision is None
+    assert tree(run.repo, failed.diagnostic_revision) == tree(run.repo, clean.revision)
+    assert diagnostic_ref(run) == ""
+
+
+def test_no_diagnostic_revision_when_agents_overlap_or_collide(run: Run) -> None:
+    a = run.agent("a", PAYMENT, both(write("z.md"), write("services/payment/index.ts", "a\n")))
+    b = run.agent("b", PAYMENT, write("services/payment/index.ts", "b\n"))
+    assert {p.kind for p in run.combine(a, b).problems} == {"out_of_bounds", "overlap"}
+    assert run.combine(a, b).diagnostic_revision is None and diagnostic_ref(run) == ""
+
+
+def test_no_diagnostic_revision_when_the_rest_cannot_exist(run: Run) -> None:
+    """README.md/x needs the file README.md gone, and that deletion is out of bounds."""
+
+    def edit(root: Path) -> None:
+        (root / "README.md").unlink()
+        write("README.md/x")(root)
+
+    result = run.combine(run.agent("a", ("README.md/**",), edit))
+    assert summary(result) == [("out_of_bounds", "README.md", ("a",))]
+    assert result.diagnostic_revision is None and diagnostic_ref(run) == ""
 
 
 def test_all_problems_are_reported(run: Run) -> None:
@@ -452,6 +493,7 @@ def test_record_file(run: Run, tmp_path: Path) -> None:
         "procedure": PROCEDURE,
         "status": "combination_failed",
         "revision": None,
+        "diagnostic_revision": result.diagnostic_revision,
         "base_commit": run.base.commit,
         "order": ["a"],
         "applied": {"a": ["services/payment/back\\\\slash"]},

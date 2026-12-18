@@ -1,0 +1,50 @@
+# One Baseline B run in which the payment agent edits a file of the inventory role.
+# No model, no cost. The programs read nothing but the public repository, so grades are low. They are
+# evidence that the pipeline works, never results.
+#
+#   uv run weave-eval run experiments/scripted-pipeline/out-of-bounds.yaml
+#
+# Needs Docker and the sandbox image: environments/payments-v1/runtime/agent/build.sh
+schema_version: "1"
+id: scripted-out-of-bounds
+description: >-
+  Pipeline test: the combination must fail, and the run must stay valid, unsuccessful, and ungraded.
+environment:
+  path: ../../environments/payments-v1
+  version: 0.2.0
+  grader_version: 0.2.0
+agent:
+  provider: scripted
+  model: scripted
+  image: weave/payments-v1-agent:0.2.0
+  # Watched for the `database_lost` label. Started by the image before the agent.
+  service_check:
+    name: database
+    command: [pg_isready, --quiet, --timeout=3]
+    # oom_kill counts every process the kernel killed in the sandbox for memory, not only the server.
+    evidence_command:
+      - sh
+      - -c
+      - grep -w oom_kill /sys/fs/cgroup/memory.events; tail -n 20 /tmp/postgres/server.log
+  network: none
+  options: {}
+  base_rates: null
+configurations:
+  baseline-b:
+    per_agent: { cost_usd: null, tool_calls: 20, max_turns: null, wall_clock_s: 900 }
+    programs:
+      payment: programs/payment-out-of-bounds.json
+      inventory: programs/inventory.json
+      events: programs/events.json
+grading_seeds: [11, 23, 37]
+success_threshold: 0.8
+budget:
+  equivalence: total
+  ceiling_usd: null
+max_invalid_runs: 0
+runs: [baseline-b]
+# Scripted runs spend nothing and need no approval.
+approval:
+  approved_ceiling_usd: null
+  approved_by: null
+  date: null

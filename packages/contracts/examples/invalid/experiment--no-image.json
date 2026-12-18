@@ -1,0 +1,80 @@
+{
+  "schema_version": "1",
+  "id": "example-01",
+  "description": "Format example. Not a real experiment.",
+  "environment": {
+    "path": "../../environments/example-env",
+    "version": "0.1.0",
+    "grader_version": "0.1.0"
+  },
+  "agent": {
+    "provider": "example-provider",
+    "model": "example-model",
+    "network": "provider_only",
+    "options": {
+      "effort": null,
+      "autocompact_tokens": 100000
+    },
+    "base_rates": {
+      "input": 1.0,
+      "output": 2.0,
+      "cache_write": 1.5,
+      "cache_read": 0.5
+    },
+    "service_check": {
+      "name": "database",
+      "command": [
+        "pg_isready",
+        "--quiet",
+        "--timeout=3"
+      ],
+      "evidence_command": [
+        "tail",
+        "-n",
+        "20",
+        "/tmp/server.log"
+      ]
+    }
+  },
+  "configurations": {
+    "baseline-a": {
+      "per_agent": {
+        "cost_usd": 0.75,
+        "tool_calls": 300,
+        "max_turns": 300,
+        "wall_clock_s": 600
+      }
+    },
+    "baseline-b": {
+      "per_agent": {
+        "cost_usd": 0.25,
+        "tool_calls": 100,
+        "max_turns": 100,
+        "wall_clock_s": 600
+      },
+      "programs": null
+    }
+  },
+  "grading_seeds": [
+    1,
+    2
+  ],
+  "success_threshold": 0.8,
+  "budget": {
+    "equivalence": "total",
+    "ceiling_usd": 2.0,
+    "shares_ceiling_with": [
+      "example-canary"
+    ]
+  },
+  "max_invalid_runs": 1,
+  "runs": [
+    "baseline-a",
+    "baseline-b"
+  ],
+  "approval": {
+    "approved_ceiling_usd": null,
+    "approved_by": null,
+    "date": null
+  }
+}

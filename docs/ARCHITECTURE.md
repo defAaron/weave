@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the intended architecture; treat it as a design to validate. **Implemented so far:** the repository layout below, the common schemas (`packages/contracts`), and environment manifest validation (`weave-eval validate-env`). Everything else is planned.
+This describes the intended architecture; treat it as a design to validate. **Implemented so far:** the repository layout below, the common schemas (`packages/contracts`), environment validation and hidden grading, the execution core (sandbox, worktrees, traces, budgets, run store, sessions), and the experiment runner for Baselines A, B, and C (`weave-eval run`). The coordination engine, metrics and reports, and the workspace are planned.
 
 Weave has two interconnected systems on one shared execution core:
 
@@ -117,7 +117,7 @@ Agents work in a worktree of the **environment's** repository, never in the Weav
 
 | Actor | Can read | Can write | Cannot reach |
 |---|---|---|---|
-| Agent sandbox | Its own worktree, visible tests, task instructions, shared context (Baseline C+) | Its own worktree | Other worktrees (except via shared context), `hidden/`, `reference/`, `mutants/`, grader output, host secrets, open internet |
+| Agent sandbox | Its own worktree, visible tests, task instructions, shared context (Baseline C+) | Its own worktree, shared context (Baseline C+) | Other worktrees (except via shared context), `hidden/`, `reference/`, `mutants/`, grader output, host secrets, open internet |
 | Coordination engine | All agent worktrees, environment public view, visible-test results, shared context | Conflict reports, intervention proposals | Hidden view, grader output during a run |
 | Integration validation | Combined revision, visible tests | Its own validation worktree | Hidden tests |
 | Hidden grader | Final artifact snapshot (read-only copy), hidden view | Grade result | Running agents; it starts only after all agents terminate |
@@ -144,13 +144,51 @@ Git worktrees provide source isolation, not security. All execution isolation co
 3. Sandbox runner starts agents with the configuration's instructions, tools, and budgets. The coordination engine is enabled or disabled per the configuration's toggles.
 4. Trace normalizer streams events to the run directory. Change capture snapshots worktrees.
 5. Agents terminate (done, budget, timeout, or error). The termination reason is recorded.
-6. The final per-agent revisions are combined into an integration revision using a fixed, recorded procedure. A failed combination (textual conflict) is itself an outcome and is graded as such.
-7. The hidden grader runs on a snapshot copy and writes the grade result.
+6. The final per-agent revisions are combined into an integration revision using a fixed, recorded procedure (`weave_core.integration`), before the run becomes read-only. A single agent's work goes through the same step. An agent that stopped at a limit is combined like any other. A failed combination is an outcome: the run is valid and unsuccessful, and there is nothing to grade.
+7. The hidden grader runs on a snapshot copy and writes the grade result. If the grader or its setup fails, the run is ungraded and grading can be retried.
 8. Metrics and failure analysis read the run directory.
+
+### The experiment runner
+
+`weave-eval run <experiment file>` does steps 1 to 7 for each run in the file, one at a time.
+
+- **The file holds every choice:** model, options, limits, run order, ceiling, and approval. Examples are in [`experiments/`](../experiments).
+- **The run directories are the only state.** Run ids are fixed by the file (`<experiment>-<nn>-<configuration>`). Starting again skips finished runs, retries missing grades, and never overwrites. A crashed run is kept as invalid; to replace it, append a run to the file.
+- **Approval gate:** a paid provider is refused, before any container starts, unless the approval block is complete, the ceiling is within it, every agent has a spending cap, and no option is left undecided.
+- **Ceiling:** a run starts only if the spend so far plus that run's full cap fits. An unknown cost counts as the agent's full cap here, and is shown as unavailable everywhere else.
+- **Invalid runs** (environment failures, provider outages, crashes) are left out of success rates but not out of spend.
+- **Scripted runs** are marked `synthetic` in `run.json` and in their summary. They are never results.
+- **Configurations that need the coordination engine are refused** until Stage 8.
+
+**A broken grading setup is never a score** (`weave_eval.grader_setup`). Graders report "does not build" whether the code or the setup is at fault, and they are frozen, so the runner settles it around them.
+
+- Before a run starts and before grading, Docker must answer and the images the runtime starts from must be present locally. Their digests are stored per attempt in `grading-attempts.jsonl` and must not change while grading. They are recorded, not compared between runs.
+- After a build failure, the untouched starting repository is built without the layer cache and started. If that fails, there is no grade. If it works, the code is graded a second time and that grade counts.
+- `weave-eval grade` follows the same rules. `grader-qa` does not.
+
+**Edits outside an agent's owned paths** fail the combination: the run is valid, unsuccessful, and has no score. If they are the only problem, a second revision without them is stored (`diagnostic_revision` in `combination.json`) and graded into `diagnostic-grade.json`. That grade is for diagnosis only. The run summary lists the edits and shows the diagnostic grade in a field of its own. Overlapping changes get none.
+
+**Baseline C's decision log** is one file, mounted read-write into the sandboxes of that run's agents and stored as `decision-log.md`. A bind mount cannot enforce append-only. An agent cannot delete or replace the file, but it can overwrite its content. The harness checks every 2 seconds whether earlier text changed and records how often in `decision-log.json`. A change made between two checks is missed.
+
+**Sandbox image.** The experiment file must name it; there is no default. A run is refused before anything starts if the image does not exist locally. The image id is stored with every run, and all runs of an experiment must use the same one: if the tag was rebuilt in between, the next run is refused. Do not rebuild it during an experiment: a fully cached `build.sh` keeps the id, but a build that repeats any step changes it. Stored runs stay valid and can still be graded.
+
+**Lost database.** Nothing restarts a service that the image started, such as the agent's PostgreSQL. If an agent deletes `/tmp/*` or stops the server, that is the agent's own behavior: the run stays valid and is graded. It gets a label of its own, `service_check` per agent in `run.json` and in the summary, next to the termination reason and not part of it:
+
+| `status` | Meaning |
+|---|---|
+| `lost` | The server did not accept connections in the last checks before the agent ended |
+| `not_lost` | The last check succeeded, at most 15 seconds before the agent ended |
+| `unavailable` | Neither was seen, for example because no check could run |
+
+- The harness runs a probe in the sandbox with `docker exec` every 5 seconds, during the run, because the container is gone once the agent ends. The command comes from the experiment file. Two failures in a row, one second apart, count as an outage.
+- `outages` counts them. More than zero with `not_lost` means that the server was down for a while and came back.
+- An outage that begins after the last check is missed. `last_check_age_s` says how old that check was.
+- If the server's files are deleted, PostgreSQL accepts connections for up to about a minute longer, until it notices and shuts down.
+- The label does not say who or what stopped the server. `evidence` holds the last lines of the server log and the sandbox's count of processes killed for lack of memory, read when the first outage was confirmed. The agent can change that log.
 
 ## Common schemas (defined in Stage 1)
 
-Implemented as JSON Schemas in [`packages/contracts/schemas`](../packages/contracts/schemas) with generated Pydantic and TypeScript types. Additions made while implementing: a `frozen` flag and `grader_only_paths` on the environment manifest, an `unavailable` field list on trace events, a `status` on conflict reports, and an `integration` record on run manifests.
+Implemented as JSON Schemas in [`packages/contracts/schemas`](../packages/contracts/schemas) with generated Pydantic and TypeScript types. Additions made while implementing: a `frozen` flag and `grader_only_paths` on the environment manifest, an `unavailable` field list on trace events, a `status` on conflict reports, and an `integration` record, a `synthetic` marker, the experiment's fixed settings, and a `termination_detail` and `service_check` per agent on run manifests.
 
 | Schema | Key fields |
 |---|---|
@@ -159,6 +197,8 @@ Implemented as JSON Schemas in [`packages/contracts/schemas`](../packages/contra
 | Conflict report | revisions, conflict type, evidence (files, symbols, excerpts), confidence, deterministic or LLM origin, proposed instructions |
 | Grade result | environment version, grader version and hash, artifact hash, per-test outcomes, per-criterion scores, composite score, hard-fail flags and reasons, tamper flags, timing; RL-ready `reward` field |
 | Run manifest | configuration, seeds, model and harness versions, container image digests, budgets, approval policy, start and end times, outcome |
+| Experiment | environment and grader version, provider, model, sandbox image, watched service, options, limits per configuration, run order, seeds, success threshold, ceiling, approval |
+| Run summary | derived from one run directory, not stored: validity, outcome, success, scores, hard fails, combination, and per agent and per run the four token counts, cost, tool calls, compactions, wall clock, termination, watched service, and unavailable fields |
 
 ## Detection pipeline
 

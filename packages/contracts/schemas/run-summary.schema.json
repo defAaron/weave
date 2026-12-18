@@ -1,0 +1,364 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.weave.dev/run-summary.schema.json",
+  "title": "RunSummary",
+  "description": "One run, derived only from its stored files. Aggregation across runs is a separate step.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1",
+      "description": "Version of this schema. Bumped on breaking changes."
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "experiment_id": {
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "configuration": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+    },
+    "synthetic": {
+      "type": ["boolean", "null"],
+      "description": "True: scripted agents, a pipeline test and never a result. Null: unknown."
+    },
+    "valid": {
+      "type": "boolean",
+      "description": "False for environment failures and for aborted, killed, or crashed runs. Invalid runs are left out of success rates, not out of spend."
+    },
+    "invalid_reason": {
+      "type": ["string", "null"]
+    },
+    "outcome": {
+      "type": "string",
+      "enum": ["graded", "ungraded", "combination_failed", "invalid"],
+      "title": "SummaryOutcome",
+      "description": "'ungraded' is neither success nor failure: grading has not finished and can be retried."
+    },
+    "success": {
+      "type": ["boolean", "null"],
+      "description": "No hard failure and composite at or above the experiment's threshold. False when the combination failed. Null when ungraded or invalid."
+    },
+    "success_threshold": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "composite": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Before hard failures."
+    },
+    "reward": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Composite, or 0 on a hard failure."
+    },
+    "criteria": {
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "description": "Score per criterion."
+    },
+    "hard_fails": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string"
+      },
+      "description": "Rules broken; empty if none."
+    },
+    "grading_error": {
+      "type": ["string", "null"],
+      "description": "Why the last grading attempt gave no grade, such as a broken grading setup. It is never a score. Null once graded, or if grading was not tried."
+    },
+    "out_of_area_edits": {
+      "type": ["array", "null"],
+      "items": {
+        "title": "OutOfAreaEdit",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "change": {
+            "type": "string"
+          }
+        },
+        "required": ["agent_id", "path", "change"]
+      },
+      "description": "Edits outside the agent's owned paths. Any of them fails the combination. Null if the work was not compared with the owned paths."
+    },
+    "diagnostic_grade": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/DiagnosticGrade"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "combination": {
+      "title": "CombinationSummary",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["not_run", "combined", "combination_failed"],
+          "title": "CombinationStatus"
+        },
+        "reason": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["status", "reason"]
+    },
+    "capped": {
+      "type": "boolean",
+      "description": "Some agent stopped on a budget (cost, turns, tool calls, or tokens). Show this next to every cost. Timeouts are not included."
+    },
+    "agents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AgentSummary"
+      }
+    },
+    "totals": {
+      "$ref": "#/definitions/UsageTotals"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "experiment_id",
+    "configuration",
+    "synthetic",
+    "valid",
+    "invalid_reason",
+    "outcome",
+    "success",
+    "success_threshold",
+    "composite",
+    "reward",
+    "criteria",
+    "hard_fails",
+    "grading_error",
+    "out_of_area_edits",
+    "diagnostic_grade",
+    "combination",
+    "capped",
+    "agents",
+    "totals"
+  ],
+  "definitions": {
+    "DiagnosticGrade": {
+      "title": "DiagnosticGrade",
+      "description": "Grade of the work without its out-of-area edits, when those were the only reason the combination failed. Never a result: the run stays unsuccessful, and these numbers are left out of every comparison.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "composite": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "criteria": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "hard_fails": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["composite", "criteria", "hard_fails"]
+    },
+    "TokenCounts": {
+      "title": "TokenCounts",
+      "description": "Four separate counts. They are never added up: their prices differ by up to 50 times.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "output": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "cache_write": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "cache_read": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        }
+      },
+      "required": ["input", "output", "cache_write", "cache_read"]
+    },
+    "AgentSummary": {
+      "title": "AgentSummary",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "termination_reason": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/definitions/TerminationReason"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "termination_detail": {
+          "type": ["string", "null"]
+        },
+        "service_check": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/definitions/ServiceCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null if the run was not set up to watch a service."
+        },
+        "capped": {
+          "type": "boolean"
+        },
+        "price_step": {
+          "type": ["string", "null"],
+          "enum": ["not_crossed", "mismatch", null],
+          "description": "'not_crossed': the reported cost equals the base rates times the tokens, so no request was priced above the step. 'mismatch': it does not, which a request above the step would cause. Null: cannot be computed."
+        },
+        "tokens": {
+          "$ref": "#/definitions/TokenCounts"
+        },
+        "cost_usd": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "As reported by the provider's CLI (list price, not an invoice)."
+        },
+        "tool_calls": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "compactions": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "wall_clock_s": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "From the launch of the run. For a run: until its last agent ended."
+        },
+        "unavailable": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Names of the values above that are null because they are unknown."
+        }
+      },
+      "required": [
+        "agent_id",
+        "role",
+        "provider",
+        "model",
+        "termination_reason",
+        "termination_detail",
+        "service_check",
+        "capped",
+        "price_step",
+        "tokens",
+        "cost_usd",
+        "tool_calls",
+        "compactions",
+        "wall_clock_s",
+        "unavailable"
+      ]
+    },
+    "UsageTotals": {
+      "title": "UsageTotals",
+      "description": "Sums over the run's agents. A total is null if any agent's value is.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tokens": {
+          "$ref": "#/definitions/TokenCounts"
+        },
+        "cost_usd": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "As reported by the provider's CLI (list price, not an invoice)."
+        },
+        "tool_calls": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "compactions": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "wall_clock_s": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "From the launch of the run. For a run: until its last agent ended."
+        },
+        "unavailable": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Names of the values above that are null because they are unknown."
+        }
+      },
+      "required": ["tokens", "cost_usd", "tool_calls", "compactions", "wall_clock_s", "unavailable"]
+    }
+  }
+}

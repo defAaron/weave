@@ -12,9 +12,11 @@ from pydantic import BaseModel, ValidationError
 from weave_contracts.models import (
     ConflictReport,
     EnvironmentManifest,
+    Experiment,
     GradeResult,
     GraderOutput,
     RunManifest,
+    RunSummary,
     Traceability,
     TraceEvent,
 )
@@ -29,6 +31,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "run-manifest": RunManifest,
     "grader-output": GraderOutput,
     "traceability": Traceability,
+    "experiment": Experiment,
+    "run-summary": RunSummary,
 }
 VALID = sorted((EXAMPLES / "valid").glob("*.json"))
 INVALID = sorted((EXAMPLES / "invalid").glob("*.json"))
@@ -76,6 +80,16 @@ def test_run_manifest_without_provider_settings_is_still_valid() -> None:
     del data["agents"][0]["provider_settings"]
     validate("run-manifest", data)
     assert RunManifest.model_validate(data).agents[0].provider_settings == {}
+
+
+def test_run_manifest_without_experiment_fields_is_still_valid() -> None:
+    """Run records written before the experiment runner existed."""
+    data = _load(EXAMPLES / "valid" / "run-manifest.json")
+    del data["experiment"], data["synthetic"]
+    del data["agents"][0]["termination_detail"], data["integration"]["reason"]
+    validate("run-manifest", data)
+    manifest = RunManifest.model_validate(data)
+    assert manifest.experiment is None and manifest.synthetic is None
 
 
 def test_validation_error_is_readable() -> None:

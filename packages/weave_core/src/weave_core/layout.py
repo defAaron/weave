@@ -12,8 +12,15 @@
         audit.jsonl                  sandbox audit records (launch spec, mounts, denials, exit)
         snapshots.jsonl              {"seq", "ts", "commit", "files_changed"} per snapshot
         final.patch                  diff from the base commit to the final snapshot
-      integration/                   combined revision (Stage 5)
+      integration/combination.json   how the agents' revisions were combined (its commit, if any, is
+                                     in repo.git); absent if the run was not combined
+      decision-log.md                the agents' shared log; only in runs that had one
+      decision-log.json              its size, hash, and detected rewrites
+      grading-attempts.jsonl         one line per grading attempt: what was checked, image digests,
+                                     and why it gave no grade, if it did not
       grade.json                     GradeResult (written after grading)
+      diagnostic-grade.json          GradeResult without the out-of-bounds edits that failed the
+                                     combination; never a result, and never next to grade.json
       FINALIZED                      marker; afterwards the directory is read-only
 
 Run directories are never committed (``runs/`` is git-ignored) and never mounted into sandboxes.
@@ -95,8 +102,24 @@ class RunLayout:
         return self.root / "integration"
 
     @property
+    def decision_log(self) -> Path:
+        return self.root / "decision-log.md"
+
+    @property
+    def decision_log_record(self) -> Path:
+        return self.root / "decision-log.json"
+
+    @property
     def grade(self) -> Path:
         return self.root / "grade.json"
+
+    @property
+    def diagnostic_grade(self) -> Path:
+        return self.root / "diagnostic-grade.json"
+
+    @property
+    def grading_attempts(self) -> Path:
+        return self.root / "grading-attempts.jsonl"
 
     @property
     def finalized_marker(self) -> Path:

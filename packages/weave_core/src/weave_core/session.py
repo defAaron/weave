@@ -25,7 +25,8 @@ Flow of :meth:`Session.run`:
    finalization of each agent as it exits.
 7. **Per exited agent**: final snapshot, ``final.patch``, a ``termination`` trace event and the
    termination reason in ``run.json``.
-8. :meth:`RunStore.finalize <weave_core.runstore.RunStore.finalize>`, then :meth:`Session.cleanup`.
+8. **Combination**, and the decision log is stored, if the configuration asks for them (below).
+9. :meth:`RunStore.finalize <weave_core.runstore.RunStore.finalize>`, then :meth:`Session.cleanup`.
 
 Policies:
 
@@ -36,11 +37,26 @@ Policies:
   event recorded) if the container cannot be paused while it is still running. The final snapshot
   is taken after the container has exited. ``snapshots.jsonl`` and the run repository are the
   authoritative record; refs inside the clone are never trusted.
+- **Combination.** If :attr:`SessionConfig.owned_paths` is set, the agents' final snapshots are
+  combined (:mod:`weave_core.integration`) after the last agent stops and before the run becomes
+  read-only. The result goes to ``integration/combination.json`` and the manifest's ``integration``
+  field. Agents that stopped early are combined like any other. An agent without a final snapshot
+  has no revision to combine, so the combination fails. A failed combination is an ordinary outcome
+  of a ``completed`` run; a crash of the combining code is an ``environment_failure``.
+- **Decision log.** If :attr:`SessionConfig.decision_log` is set, every agent of the run gets the
+  same log file (:mod:`weave_core.decision_log`). It is copied into the run directory at the end.
+- **Watched service.** If :attr:`SessionConfig.service_probe` is set, the harness checks during the
+  run whether a service of the image, such as the agent's database, still accepts connections
+  (:mod:`weave_core.service_check`). The result is a label of its own, ``service_check`` in the
+  agent's record. Losing the service never changes the termination reason or the run outcome, and
+  nothing restarts it.
 - **Termination reasons.** A budget or wall-clock violation (``budget_exhausted``/``timeout``) or a
-  session stop (``killed``) wins over the exit code. Otherwise exit code 0 is ``completed``, 125
+  session stop (``killed``) wins over the exit code. Next comes a stop the provider reported itself
+  (its own cost or turn limit, or an API failure). Otherwise exit code 0 is ``completed``, 125
   (``docker run`` itself failed) is ``environment_failure``, anything else is ``error``. A sandbox
   that cannot be started (refused spec, missing credential, Docker failure) is
-  ``environment_failure``. Wall-clock time is measured from the launch of the session.
+  ``environment_failure``. ``termination_detail`` names the limit or provider error. Wall-clock
+  time is measured from the launch of the session.
 - **Startup failure of one agent.** Default ``on_startup_failure="continue"``: the other agents
   run to completion; ``"abort"`` kills them (``killed``). Either way the run outcome is
   ``environment_failure``.
@@ -72,11 +88,13 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, Protocol
 
 from weave_contracts.generated.run_manifest_schema import (
     ApprovalPolicy,
+    ExperimentRecord,
     RunBudgets,
     RunConfiguration,
 )
@@ -90,16 +108,26 @@ from weave_contracts.models import (
 from weave_core import __version__
 from weave_core.adapters.base import (
     INPUT_DIR,
+    PROVIDER_STOP,
     WORKSPACE,
     AgentLaunchSpec,
     LaunchCommand,
     ProviderAdapter,
 )
+from weave_core.adapters.scripted import ScriptedAdapter
 from weave_core.budget.base import TerminationReason
 from weave_core.budget.enforcer import AgentBudget, BudgetLimits, SharedBudget, Violation
 from weave_core.capabilities import CapabilityMatrix
+from weave_core.decision_log import LOG_ENV, LOG_TARGET, DecisionLog
+from weave_core.integration import (
+    PROCEDURE,
+    AgentRevision,
+    CombinationResult,
+    combine,
+    write_record,
+)
 from weave_core.layout import AGENT_ID_RE, RUN_ID_RE, AgentLayout, RunLayout, check_id
-from weave_core.runstore import FinalOutcome, RunStore
+from weave_core.runstore import FinalOutcome, RunStore, write_json_atomic
 from weave_core.sandbox.base import (
     Mount,
     NetworkPolicy,
@@ -114,6 +142,7 @@ from weave_core.sandbox.docker import (
     ImageInfo,
     SandboxOptions,
 )
+from weave_core.service_check import ServiceMonitor, ServiceProbe, unchecked
 from weave_core.trace.recorder import TraceRecorder
 from weave_core.worktrees.base import AgentCopy, BaseRepo, Snapshot
 from weave_core.worktrees.git import GitWorktreeManager, append_snapshot_record
@@ -126,6 +155,9 @@ DOCKER_RUN_FAILED = 125
 
 PAUSE_FAILURE_EXIT_GRACE_S = 5.0
 """Seconds to let an exiting container finish when ``docker pause`` fails during a snapshot."""
+
+LOG_CHECK_INTERVAL_S = 2.0
+"""Seconds between checks of the decision log for rewritten entries."""
 
 PROMPT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 ROLE_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
@@ -223,7 +255,16 @@ class SessionConfig:
     network: NetworkPolicy = field(default_factory=NetworkPolicy)
     snapshot_interval_s: float | None = 60.0
     """Seconds between periodic snapshots; ``None`` takes only the final snapshot."""
+    owned_paths: Mapping[str, Sequence[str]] | None = None
+    """Globs each agent may change, by agent id. Set: combine the agents' revisions into one after
+    they stop. ``None``: leave the run uncombined."""
+    decision_log: bool = False
+    """Give all agents of the run one shared log file, with its path in ``WEAVE_DECISION_LOG``."""
+    service_probe: ServiceProbe | None = None
+    """How to check the service that the image starts for each agent. ``None``: not watched."""
     experiment_id: str | None = None
+    experiment: ExperimentRecord | None = None
+    """What the experiment file fixed for this run, recorded in the manifest."""
     seeds: Sequence[int] = ()
     approval_policy: ApprovalPolicy = field(default_factory=default_approval_policy)
     grader: GraderRef | None = None
@@ -254,6 +295,7 @@ class AgentResult:
     final_patch: Path | None
     """``agents/<id>/final.patch``, or ``None`` if the final snapshot failed."""
     error: str | None = None
+    termination_detail: str | None = None
 
 
 @dataclass(frozen=True)
@@ -264,6 +306,7 @@ class SessionResult:
     base_commit: str | None
     agents: Mapping[str, AgentResult]
     error: str | None = None
+    combination: CombinationResult | None = None
 
 
 # --------------------------------------------------------------------------------------------
@@ -280,6 +323,11 @@ def agent_work_dirs(work_root: Path, run_id: str, agent_id: str) -> tuple[Path, 
     """``(clone, input)`` directories for one agent."""
     base = work_root / run_id / agent_id
     return base / "repo", base / "input"
+
+
+def shared_log_path(work_root: Path, run_id: str) -> Path:
+    """The run's decision log on the host. No agent id starts with ``_``, so it cannot collide."""
+    return work_root / run_id / "_shared" / LOG_TARGET.name
 
 
 def forbidden_roots(
@@ -314,9 +362,11 @@ def build_sandbox_spec(
     image: str,
     network: NetworkPolicy,
     labels: Mapping[str, str] | None = None,
+    decision_log: Path | None = None,
 ) -> SandboxSpec:
     """The agent's sandbox: own clone rw at /workspace, staged prompt ro at /weave/input, adapter
-    support files ro. Credentials and the egress allowlist come from the adapter's command."""
+    support files ro, and the run's shared decision log (if any) rw.
+    Credentials and the egress allowlist come from the adapter's command."""
     command = launch_command(agent)
     mounts = [
         Mount(clone, WORKSPACE, read_only=False),
@@ -326,6 +376,10 @@ def build_sandbox_spec(
             for target, host in sorted(agent.adapter.support_files().items())
         ),
     ]
+    env = dict(command.env)
+    if decision_log is not None:
+        mounts.append(Mount(decision_log, LOG_TARGET, read_only=False))
+        env[LOG_ENV] = str(LOG_TARGET)
     if network.mode == "provider_only":
         hosts = tuple(dict.fromkeys([*network.allowed_hosts, *command.allowed_hosts]))
         network = NetworkPolicy("provider_only", hosts)
@@ -335,7 +389,7 @@ def build_sandbox_spec(
         argv=list(command.argv),
         workdir=WORKSPACE,
         mounts=mounts,
-        env=dict(command.env),
+        env=env,
         credential_env=list(command.credential_env),
         network=network,
         resources=agent.resources,
@@ -347,6 +401,34 @@ def base_commit_message(ref: EnvironmentRef) -> str:
     """Commit message of the materialized base commit. The commit hash depends on it, so anything
     that pins ``repo.commit`` in a manifest must materialize with this message."""
     return f"{ref.id} {ref.version} initial repository"
+
+
+def combine_agents(
+    run_repo: Path,
+    base_commit: str,
+    finals: Mapping[str, str | None],
+    owned_paths: Mapping[str, Sequence[str]],
+) -> tuple[CombinationResult | None, str | None]:
+    """Combine final snapshots, in the order of ``finals`` (agent id to commit). Returns the result
+    and why it failed. Without every commit there is nothing to apply, and so no result."""
+    missing = [agent_id for agent_id, commit in finals.items() if commit is None]
+    if missing:
+        return None, f"no final snapshot of: {', '.join(missing)}"
+    revisions = [
+        AgentRevision(agent_id, tuple(owned_paths[agent_id]), commit)
+        for agent_id, commit in finals.items()
+        if commit is not None
+    ]
+    result = combine(run_repo, base_commit, revisions)
+    if result.status == "combined":
+        return result, None
+    shown = [
+        f"{p.kind} {p.path} ({', '.join(p.agent_ids)}): {p.detail}" for p in result.problems[:5]
+    ]
+    if len(result.problems) > len(shown):
+        shown.append(f"and {len(result.problems) - len(shown)} more")
+    # Paths are bytes to git; the manifest is UTF-8.
+    return result, "; ".join(shown).encode("utf-8", "backslashreplace").decode("utf-8")
 
 
 def termination_for_exit(exit_code: int | None) -> TerminationReason:
@@ -366,6 +448,8 @@ class SessionProcess(SandboxProcess, Protocol):
     def pause(self) -> bool: ...
 
     def unpause(self) -> None: ...
+
+    def run_inside(self, argv: Sequence[str], timeout: float) -> str | None: ...
 
     def close(self) -> None: ...
 
@@ -403,9 +487,12 @@ class _Agent:
     stop_reason: TerminationReason | None = None
     kill_sent_at: float | None = None
     forced: bool = False
+    provider_stop: Mapping[str, Any] | None = None
+    monitor: ServiceMonitor | None = None
     next_snapshot_at: float = 0.0
     snapshots: list[Snapshot] = field(default_factory=list)
     final_patch: Path | None = None
+    final_commit: str | None = None
     errors: list[str] = field(default_factory=list)
     result: AgentResult | None = None
 
@@ -449,6 +536,9 @@ class Session:
             raise SessionError(str(exc)) from exc
         self.work_dir = config.work_root / config.run_id
         self.base: BaseRepo | None = None
+        self._log: DecisionLog | None = None
+        self._log_checked_at = 0.0
+        self._combination: CombinationResult | None = None
         self._agents: dict[str, _Agent] = {}
         self._stop_all: TerminationReason | None = None
         self._stop_lock = threading.Lock()
@@ -512,6 +602,10 @@ class Session:
             raise SessionError("a session needs at least one agent")
         if len(set(ids)) != len(ids):
             raise SessionError(f"duplicate agent ids: {ids}")
+        if cfg.owned_paths is not None and set(cfg.owned_paths) != set(ids):
+            raise SessionError(
+                f"owned_paths is for {sorted(cfg.owned_paths)}, the agents are {sorted(ids)}"
+            )
         if cfg.snapshot_interval_s is not None and cfg.snapshot_interval_s <= 0:
             raise SessionError("snapshot_interval_s must be > 0 or None")
         for a in cfg.agents:
@@ -569,6 +663,10 @@ class Session:
                     "schema_version": "1",
                     "run_id": cfg.run_id,
                     "experiment_id": cfg.experiment_id,
+                    "experiment": (
+                        cfg.experiment.model_dump(mode="json") if cfg.experiment else None
+                    ),
+                    "synthetic": any(a.adapter.name == ScriptedAdapter.name for a in cfg.agents),
                     "configuration": cfg.configuration.model_dump(mode="json"),
                     "environment": env.ref.model_dump(mode="json"),
                     "grader": cfg.grader.model_dump(mode="json") if cfg.grader else None,
@@ -583,6 +681,11 @@ class Session:
                             "provider_settings": dict(settings[a.agent_id]),
                             "budget": (a.budget or per_agent).model_dump(mode="json"),
                             "termination_reason": None,
+                            "service_check": (
+                                unchecked(cfg.service_probe).model_dump(mode="json")
+                                if cfg.service_probe
+                                else None
+                            ),
                         }
                         for a in cfg.agents
                     ],
@@ -644,6 +747,8 @@ class Session:
             raise SessionError(
                 f"base commit {self.base.commit} does not match pinned {env.expected_commit}"
             )
+        if cfg.decision_log:
+            self._log = DecisionLog(shared_log_path(cfg.work_root, cfg.run_id))
         for agent in self._agents.values():
             agent.input_dir.mkdir(parents=True)
             shutil.copyfile(agent.spec.prompt_file, agent.input_dir / agent.spec.prompt_file.name)
@@ -664,6 +769,7 @@ class Session:
                 image=cfg.image,
                 network=cfg.network,
                 labels=cfg.labels,
+                decision_log=self._log.path if self._log else None,
             )
             agent.runner = self._runner_factory(forbidden)
 
@@ -747,9 +853,22 @@ class Session:
         interval = self.config.snapshot_interval_s
         agent.next_snapshot_at = time.monotonic() + (interval or 0.0)
         agent.proc = proc
+        monitor: ServiceMonitor | None = None
+        if self.config.service_probe is not None:
+            monitor = ServiceMonitor(
+                self.config.service_probe,
+                proc.run_inside,
+                notify=partial(agent.recorder.record_harness, "message"),
+            )
+            monitor.start()
+            agent.monitor = monitor
         try:
             for line in proc.stdout_lines():
+                if monitor is not None:
+                    monitor.agent_started()
                 for recorded in agent.recorder.record_line(line):
+                    if PROVIDER_STOP in recorded.parsed.payload:
+                        agent.provider_stop = recorded.parsed.payload[PROVIDER_STOP]
                     try:
                         reason = agent.budget.observe(recorded.parsed)
                     except ValueError as exc:
@@ -762,6 +881,9 @@ class Session:
             agent.exit_code = proc.wait()
         except Exception as exc:
             agent.reader_error = f"{type(exc).__name__}: {exc}"
+        finally:
+            if monitor is not None:
+                monitor.end()
 
     # -- supervision ----------------------------------------------------------------------
 
@@ -771,6 +893,9 @@ class Session:
             pending = [a for a in self._agents.values() if a.result is None]
             if not pending:
                 return
+            if self._log and time.monotonic() - self._log_checked_at >= LOG_CHECK_INTERVAL_S:
+                self._log.check()
+                self._log_checked_at = time.monotonic()
             for agent in pending:
                 now = time.monotonic()
                 assert agent.thread is not None and agent.budget is not None
@@ -806,6 +931,8 @@ class Session:
                 f"{reason}: {violation.scope} {violation.dimension} "
                 f"{violation.used:g} > {violation.limit:g}"
             )
+        if agent.monitor is not None:
+            agent.monitor.end()  # the kill stops the service too, which is not a loss
         agent.proc.kill(detail)
 
     def _snapshot(self, agent: _Agent, *, final: bool) -> Snapshot | None:
@@ -885,11 +1012,15 @@ class Session:
             patch = self.worktrees.final_patch(agent.copy, final)
             agent.layout.final_patch.write_text(patch, encoding="utf-8", errors="surrogateescape")
             agent.final_patch = agent.layout.final_patch
+            agent.final_commit = final.commit
 
         now = time.monotonic()
+        service = agent.monitor.result() if agent.monitor is not None else None
         violation = agent.budget.last_violation
+        detail = self._termination_detail(agent, reason)
         payload: dict[str, Any] = {
             "reason": reason,
+            "detail": detail,
             "violation": violation.as_dict() if violation else None,
             "budget": agent.budget.snapshot(now),
             "snapshots": len(agent.snapshots),
@@ -901,7 +1032,7 @@ class Session:
             payload["exit_code"] = agent.exit_code
         agent.recorder.record_harness("termination", payload, unavailable)
         agent.recorder.close()
-        self.store.record_termination(self.layout, agent.spec.agent_id, reason)
+        self.store.record_termination(self.layout, agent.spec.agent_id, reason, detail, service)
         error = (
             agent.start_error or agent.reader_error or (agent.errors[0] if agent.errors else None)
         )
@@ -913,6 +1044,7 @@ class Session:
             snapshots=tuple(agent.snapshots),
             final_patch=agent.final_patch,
             error=error,
+            termination_detail=detail,
         )
         if (
             agent.start_error is not None
@@ -936,7 +1068,22 @@ class Session:
             return violation.reason  # exceeded on its last events, exited before the kill
         if agent.reader_error is not None:
             return "error"
+        if agent.provider_stop is not None:
+            provider_reason: TerminationReason = agent.provider_stop["reason"]
+            return provider_reason
         return termination_for_exit(agent.exit_code)
+
+    @staticmethod
+    def _termination_detail(agent: _Agent, reason: TerminationReason) -> str | None:
+        """Which limit or provider error ``reason`` stands for. The provider's own limit is named
+        first: its last report can also push the same total over the harness's limit."""
+        stop = agent.provider_stop
+        if stop is not None and stop["reason"] == reason:
+            return f"provider:{stop['detail']}"
+        violation = agent.budget.last_violation if agent.budget else None
+        if violation is not None and violation.reason == reason:
+            return f"{violation.scope}:{violation.dimension}"
+        return None
 
     # -- finalization ---------------------------------------------------------------------
 
@@ -960,6 +1107,8 @@ class Session:
                 with contextlib.suppress(Exception):
                     self.store.record_termination(self.layout, agent.spec.agent_id, "killed")
         with contextlib.suppress(Exception):
+            self._store_log()
+        with contextlib.suppress(Exception):
             self.store.finalize(self.layout, "aborted", self._clock())
 
     def _finalize_run(self) -> SessionResult:
@@ -967,8 +1116,43 @@ class Session:
         outcome: FinalOutcome = (
             "environment_failure" if "environment_failure" in reasons else "completed"
         )
+        error: str | None = None
+        try:
+            self._store_log()
+            if self.config.owned_paths is not None:
+                self._combine(self.config.owned_paths, skip=outcome != "completed")
+        except Exception as exc:  # the harness failed, not the agents
+            outcome, error = "environment_failure", f"{type(exc).__name__}: {exc}"
+            self._record_integration("not_run", None, f"harness error: {error}"[:2000])
         self.store.finalize(self.layout, outcome, self._clock())
-        return self._result(outcome, None)
+        return self._result(outcome, error)
+
+    def _store_log(self) -> None:
+        if self._log is not None:
+            record = self._log.store(self.layout.decision_log)
+            write_json_atomic(self.layout.decision_log_record, record)
+
+    def _combine(self, owned_paths: Mapping[str, Sequence[str]], *, skip: bool) -> None:
+        if skip:
+            self._record_integration("not_run", None, "the run ended in an environment failure")
+            return
+        assert self.base is not None
+        finals = {agent_id: agent.final_commit for agent_id, agent in self._agents.items()}
+        result, reason = combine_agents(self.layout.repo, self.base.commit, finals, owned_paths)
+        if result is not None:
+            write_record(self.layout.integration, result)
+            self._combination = result
+        status = result.status if result is not None else "combination_failed"
+        self._record_integration(status, result.revision if result else None, reason)
+
+    def _record_integration(self, status: str, revision: str | None, reason: str | None) -> None:
+        integration = {
+            "procedure": PROCEDURE,
+            "status": status,
+            "revision": revision,
+            "reason": reason,
+        }
+        self.store.update_manifest(self.layout, integration=integration)
 
     def _result(self, outcome: FinalOutcome, error: str | None) -> SessionResult:
         return SessionResult(
@@ -978,19 +1162,25 @@ class Session:
             base_commit=self.base.commit if self.base else None,
             agents={k: a.result for k, a in self._agents.items() if a.result is not None},
             error=error,
+            combination=self._combination,
         )
 
     def _sweep_docker(self) -> None:
-        label = f"label=weave.run={self.config.run_id}"
-        try:
-            ids = self._cli.run("ps", "-aq", "--filter", label, check=False).stdout.split()
-            if ids:
-                self._cli.run("rm", "-f", *ids, check=False)
-            nets = self._cli.run("network", "ls", "-q", "--filter", label, check=False)
-            for net in nets.stdout.split():
-                self._cli.run("network", "rm", net, check=False)
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+        remove_run_containers(self.config.run_id, self._cli)
+
+
+def remove_run_containers(run_id: str, cli: DockerCli | None = None) -> None:
+    """Remove every container and network labelled with this run id. Also for a run whose harness
+    process died: its agents may still be working, and spending."""
+    cli = cli or DockerCli()
+    label = f"label=weave.run={run_id}"
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        ids = cli.run("ps", "-aq", "--filter", label, check=False).stdout.split()
+        if ids:
+            cli.run("rm", "-f", *ids, check=False)
+        nets = cli.run("network", "ls", "-q", "--filter", label, check=False)
+        for net in nets.stdout.split():
+            cli.run("network", "rm", net, check=False)
 
 
 def run_session(config: SessionConfig, **kwargs: Any) -> SessionResult:

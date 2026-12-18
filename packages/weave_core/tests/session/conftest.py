@@ -214,11 +214,12 @@ class LocalProcess:
     """Runs the sandbox argv on the host with sandbox paths mapped back to their mount sources.
     Not isolated at all: used only to test session supervision without Docker."""
 
-    def __init__(self, argv: list[str], cwd: Path, stderr: Path) -> None:
+    def __init__(self, argv: list[str], cwd: Path, stderr: Path, env: Mapping[str, str]) -> None:
         self._stderr = stderr.open("ab")
         self._popen = subprocess.Popen(
             argv,
             cwd=cwd,
+            env={**os.environ, **env},
             stdout=subprocess.PIPE,
             stderr=self._stderr,
             stdin=subprocess.DEVNULL,
@@ -257,6 +258,9 @@ class LocalProcess:
         if self._popen.poll() is None:
             os.killpg(self._popen.pid, signal.SIGCONT)
 
+    def run_inside(self, argv: Sequence[str], timeout: float) -> str | None:
+        return None
+
     def close(self) -> None:
         if self._popen.poll() is None:
             self.kill("closed")
@@ -278,19 +282,21 @@ class LocalRunner:
         if spec.labels["agent"] in self.refuse_for:
             raise SandboxRefused("refused by test runner")
         by_target = {m.target: m.source for m in spec.mounts}
-        argv: list[str] = []
-        for arg in spec.argv:
+
+        def on_host(arg: str) -> str:
             path = PurePosixPath(arg)
-            mapped = arg
             for target, source in by_target.items():
                 if path == target or target in path.parents:
-                    mapped = str(source / path.relative_to(target))
-            argv.append(mapped)
+                    return str(source / path.relative_to(target))
+            return arg
+
+        argv = [on_host(arg) for arg in spec.argv]
+        env = {name: on_host(value) for name, value in spec.env.items()}
         if argv and argv[0] == "python3":
             argv[0] = sys.executable
         audit_log.parent.mkdir(parents=True, exist_ok=True)
         audit_log.write_text(json.dumps({"event": "launch", "local": True}) + "\n")
-        proc = LocalProcess(argv, by_target[PurePosixPath("/workspace")], stderr_log)
+        proc = LocalProcess(argv, by_target[PurePosixPath("/workspace")], stderr_log, env)
         self.procs.append(proc)
         return proc
 
