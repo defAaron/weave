@@ -1,0 +1,443 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.weave.dev/experiment-metrics.schema.json",
+  "title": "ExperimentMetrics",
+  "description": "Per-configuration metrics computed only from stored run directories. weave-eval report reads only this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1",
+      "description": "Version of this schema. Bumped on breaking changes."
+    },
+    "experiment_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "synthetic": {
+      "type": "boolean",
+      "description": "True if any run is scripted. Such a file is a pipeline test and never a result."
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Run ids read, in order."
+    },
+    "bootstrap": {
+      "title": "BootstrapSettings",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resamples": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "confidence": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "method": {
+          "type": "string",
+          "const": "percentile"
+        }
+      },
+      "required": ["resamples", "seed", "confidence", "method"]
+    },
+    "configurations": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/ConfigurationMetrics"
+      }
+    },
+    "token_ratios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/TokenRatio"
+      }
+    },
+    "comparisons": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Comparison"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "experiment_ids",
+    "generated_at",
+    "synthetic",
+    "runs",
+    "bootstrap",
+    "configurations",
+    "token_ratios",
+    "comparisons"
+  ],
+  "definitions": {
+    "Estimate": {
+      "title": "Estimate",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": ["number", "null"],
+          "description": "Point estimate (a mean or a rate). Null when unavailable or undefined."
+        },
+        "ci_low": {
+          "type": ["number", "null"]
+        },
+        "ci_high": {
+          "type": ["number", "null"]
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Runs (or pairs) the value is computed from."
+        },
+        "missing": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Runs in scope whose value was unavailable and therefore left out. Never estimated."
+        },
+        "unavailable_reason": {
+          "type": ["string", "null"],
+          "description": "Why value is null: e.g. 'no valid runs', 'undefined: no successful run', 'provider does not report it'."
+        }
+      },
+      "required": ["value", "ci_low", "ci_high", "n", "missing", "unavailable_reason"],
+      "description": "A value with its bootstrap confidence interval. ci_low/ci_high are null when n < 2 or the value is null."
+    },
+    "TokenEstimates": {
+      "title": "TokenEstimates",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "output": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "cache_write": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "cache_read": {
+          "$ref": "#/definitions/Estimate"
+        }
+      },
+      "required": ["input", "output", "cache_write", "cache_read"],
+      "description": "Mean per run, one per token type. There is deliberately no combined total."
+    },
+    "TokenRatio": {
+      "title": "TokenRatio",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "numerator": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+        },
+        "denominator": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+        },
+        "input": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "output": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "cache_write": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "cache_read": {
+          "$ref": "#/definitions/Estimate"
+        }
+      },
+      "required": ["numerator", "denominator", "input", "output", "cache_write", "cache_read"],
+      "description": "Mean numerator tokens / mean denominator tokens, per type, with a bootstrap CI (unpaired resampling within each configuration)."
+    },
+    "CostPerSuccess": {
+      "title": "CostPerSuccess",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": ["number", "null"]
+        },
+        "total_cost_usd": {
+          "type": ["number", "null"]
+        },
+        "successful_runs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unavailable_reason": {
+          "type": ["string", "null"],
+          "description": "'undefined: no successful run', or 'cost unavailable for N valid runs'."
+        }
+      },
+      "required": ["value", "total_cost_usd", "successful_runs", "unavailable_reason"],
+      "description": "Total cost of all valid runs, failures included, divided by successful runs. No CI."
+    },
+    "CoordinationOverhead": {
+      "title": "CoordinationOverhead",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tokens": {
+          "$ref": "#/definitions/TokenEstimates"
+        },
+        "cost_usd": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "wall_clock_s": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "reference_configuration": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Reported against this configuration (Baseline C)."
+        }
+      },
+      "required": ["tokens", "cost_usd", "wall_clock_s", "reference_configuration"],
+      "description": "Coordination-engine usage per run, its own line, never mixed into agent tokens."
+    },
+    "CoordinationMetrics": {
+      "title": "CoordinationMetrics",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runs_labeled": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Valid runs with conflict ground-truth labels made before detector output was seen."
+        },
+        "reports": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "true_conflicts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "precision": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "recall": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "detection_latency_s": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "overhead": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CoordinationOverhead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kappa": {
+          "$ref": "#/definitions/Estimate",
+          "description": "Cohen's kappa on double-labeled runs (true conflict or not, per candidate change pair)."
+        }
+      },
+      "required": [
+        "runs_labeled",
+        "reports",
+        "true_conflicts",
+        "precision",
+        "recall",
+        "detection_latency_s",
+        "overhead",
+        "kappa"
+      ],
+      "description": "Null for configurations without a coordination engine."
+    },
+    "ConfigurationMetrics": {
+      "title": "ConfigurationMetrics",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "configuration": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+        },
+        "runs_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runs_valid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runs_invalid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runs_ungraded": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Valid but not yet graded. Left out of success and score until graded."
+        },
+        "invalid_reasons": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "environment_failure_rate": {
+          "$ref": "#/definitions/Estimate",
+          "description": "Runs ended by infrastructure faults / all runs."
+        },
+        "success_rate": {
+          "$ref": "#/definitions/Estimate",
+          "description": "Successful runs / valid graded-or-combination-failed runs."
+        },
+        "reward": {
+          "$ref": "#/definitions/Estimate",
+          "description": "Mean reward over valid runs. A failed combination counts as 0."
+        },
+        "reward_sd": {
+          "type": ["number", "null"]
+        },
+        "criteria": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Estimate"
+          },
+          "description": "Mean per-criterion score over graded valid runs."
+        },
+        "hard_fail_runs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "combination_failed_runs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "out_of_area_runs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Valid runs with edits outside an agent's area. Their diagnostic grades are not in any field of this file."
+        },
+        "lost_database_runs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "$ref": "#/definitions/TokenEstimates"
+        },
+        "cost_per_run_usd": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "cost_total_usd": {
+          "type": ["number", "null"],
+          "description": "All runs, invalid included. Null if any run's cost is unavailable."
+        },
+        "cost_per_successful_run_usd": {
+          "$ref": "#/definitions/CostPerSuccess"
+        },
+        "capped_runs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Show next to every cost figure."
+        },
+        "tool_calls": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "wall_clock_s": {
+          "$ref": "#/definitions/Estimate"
+        },
+        "coordination": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CoordinationMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "configuration",
+        "runs_total",
+        "runs_valid",
+        "runs_invalid",
+        "runs_ungraded",
+        "invalid_reasons",
+        "environment_failure_rate",
+        "success_rate",
+        "reward",
+        "reward_sd",
+        "criteria",
+        "hard_fail_runs",
+        "combination_failed_runs",
+        "out_of_area_runs",
+        "lost_database_runs",
+        "tokens",
+        "cost_per_run_usd",
+        "cost_total_usd",
+        "cost_per_successful_run_usd",
+        "capped_runs",
+        "tool_calls",
+        "wall_clock_s",
+        "coordination"
+      ]
+    },
+    "Comparison": {
+      "title": "Comparison",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "type": "string",
+          "enum": ["success_rate", "reward", "cost_per_run_usd"]
+        },
+        "a": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+        },
+        "b": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+        },
+        "difference": {
+          "$ref": "#/definitions/Estimate",
+          "description": "b minus a."
+        },
+        "paired_by_seed": {
+          "type": "boolean"
+        }
+      },
+      "required": ["metric", "a", "b", "difference", "paired_by_seed"],
+      "description": "Bootstrap CI of the difference. Paired by seed when both configurations have runs for the same seeds."
+    }
+  }
+}

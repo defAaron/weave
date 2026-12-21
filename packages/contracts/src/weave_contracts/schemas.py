@@ -27,6 +27,8 @@ SCHEMA_NAMES: Final = (
     "traceability",
     "experiment",
     "run-summary",
+    "experiment-metrics",
+    "run-labels",
 )
 
 
