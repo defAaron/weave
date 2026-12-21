@@ -655,6 +655,7 @@ def render_markdown(
     labels: Mapping[str, Sequence[RunLabels]] | None = None,
     title: str | None = None,
 ) -> str:
+    """The report as Markdown. ``labels`` maps a configuration id to its runs' label files."""
     out: list[str] = []
     for b in _blocks(metrics, labels, title):
         match b:
