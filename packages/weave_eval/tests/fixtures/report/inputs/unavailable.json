@@ -1,0 +1,354 @@
+{
+  "schema_version": "1",
+  "experiment_ids": [
+    "fixture-unavailable"
+  ],
+  "generated_at": "2026-12-21T12:00:00Z",
+  "synthetic": false,
+  "runs": [
+    "exp-m-a1",
+    "exp-m-a2",
+    "exp-m-a3",
+    "exp-m-a4",
+    "exp-m-b1",
+    "exp-m-b2",
+    "exp-m-b3",
+    "exp-m-b4"
+  ],
+  "bootstrap": {
+    "resamples": 500,
+    "seed": 11,
+    "confidence": 0.95,
+    "method": "percentile"
+  },
+  "configurations": {
+    "baseline-a": {
+      "configuration": "baseline-a",
+      "runs_total": 4,
+      "runs_valid": 3,
+      "runs_invalid": 1,
+      "runs_ungraded": 0,
+      "invalid_reasons": {
+        "environment_failure": 1
+      },
+      "environment_failure_rate": {
+        "value": 0.25,
+        "ci_low": 0.0,
+        "ci_high": 0.75,
+        "n": 4,
+        "missing": 0,
+        "unavailable_reason": null
+      },
+      "success_rate": {
+        "value": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null
+      },
+      "reward": {
+        "value": 0.3333333333333333,
+        "ci_low": 0.0,
+        "ci_high": 0.5,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null
+      },
+      "reward_sd": 0.2886751345948129,
+      "criteria": {
+        "functional": {
+          "value": 0.7999999999999999,
+          "ci_low": 0.6,
+          "ci_high": 1.0,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null
+        },
+        "integration": {
+          "value": 0.7333333333333334,
+          "ci_low": 0.6,
+          "ci_high": 0.8000000000000002,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null
+        }
+      },
+      "hard_fail_runs": 1,
+      "combination_failed_runs": 0,
+      "out_of_area_runs": 0,
+      "lost_database_runs": 0,
+      "tokens": {
+        "input": {
+          "value": 150.0,
+          "ci_low": 100.0,
+          "ci_high": 200.0,
+          "n": 2,
+          "missing": 1,
+          "unavailable_reason": null
+        },
+        "output": {
+          "value": 15.0,
+          "ci_low": 10.0,
+          "ci_high": 20.0,
+          "n": 2,
+          "missing": 1,
+          "unavailable_reason": null
+        },
+        "cache_write": {
+          "value": 30.0,
+          "ci_low": 20.0,
+          "ci_high": 40.0,
+          "n": 2,
+          "missing": 1,
+          "unavailable_reason": null
+        },
+        "cache_read": {
+          "value": 300.0,
+          "ci_low": 200.0,
+          "ci_high": 400.0,
+          "n": 2,
+          "missing": 1,
+          "unavailable_reason": null
+        }
+      },
+      "cost_per_run_usd": {
+        "value": 1.5,
+        "ci_low": 1.0,
+        "ci_high": 2.0,
+        "n": 2,
+        "missing": 1,
+        "unavailable_reason": null
+      },
+      "cost_total_usd": null,
+      "cost_per_successful_run_usd": {
+        "value": null,
+        "total_cost_usd": null,
+        "successful_runs": 0,
+        "unavailable_reason": "undefined: no successful run"
+      },
+      "capped_runs": 1,
+      "tool_calls": {
+        "value": 20.0,
+        "ci_low": 10.0,
+        "ci_high": 30.0,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null
+      },
+      "wall_clock_s": {
+        "value": 200.0,
+        "ci_low": 100.0,
+        "ci_high": 300.0,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null
+      },
+      "coordination": null
+    },
+    "baseline-b": {
+      "configuration": "baseline-b",
+      "runs_total": 4,
+      "runs_valid": 4,
+      "runs_invalid": 0,
+      "runs_ungraded": 1,
+      "invalid_reasons": {},
+      "environment_failure_rate": {
+        "value": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "n": 4,
+        "missing": 0,
+        "unavailable_reason": null
+      },
+      "success_rate": {
+        "value": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null
+      },
+      "reward": {
+        "value": 0.3333333333333333,
+        "ci_low": 0.0,
+        "ci_high": 0.5,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null
+      },
+      "reward_sd": 0.2886751345948129,
+      "criteria": {
+        "functional": {
+          "value": 0.75,
+          "ci_low": 0.5,
+          "ci_high": 1.0,
+          "n": 2,
+          "missing": 0,
+          "unavailable_reason": null
+        },
+        "integration": {
+          "value": 0.75,
+          "ci_low": 0.5,
+          "ci_high": 1.0,
+          "n": 2,
+          "missing": 0,
+          "unavailable_reason": null
+        }
+      },
+      "hard_fail_runs": 0,
+      "combination_failed_runs": 1,
+      "out_of_area_runs": 1,
+      "lost_database_runs": 1,
+      "tokens": {
+        "input": {
+          "value": 333.3333333333333,
+          "ci_low": 100.0,
+          "ci_high": 500.0,
+          "n": 3,
+          "missing": 1,
+          "unavailable_reason": null
+        },
+        "output": {
+          "value": 33.333333333333336,
+          "ci_low": 10.0,
+          "ci_high": 50.0,
+          "n": 3,
+          "missing": 1,
+          "unavailable_reason": null
+        },
+        "cache_write": {
+          "value": 66.66666666666667,
+          "ci_low": 20.0,
+          "ci_high": 100.0,
+          "n": 3,
+          "missing": 1,
+          "unavailable_reason": null
+        },
+        "cache_read": {
+          "value": null,
+          "ci_low": null,
+          "ci_high": null,
+          "n": 0,
+          "missing": 4,
+          "unavailable_reason": "unavailable for all 4 runs"
+        }
+      },
+      "cost_per_run_usd": {
+        "value": 3.0,
+        "ci_low": 1.0,
+        "ci_high": 5.0,
+        "n": 2,
+        "missing": 2,
+        "unavailable_reason": null
+      },
+      "cost_total_usd": null,
+      "cost_per_successful_run_usd": {
+        "value": null,
+        "total_cost_usd": null,
+        "successful_runs": 0,
+        "unavailable_reason": "undefined: no successful run"
+      },
+      "capped_runs": 0,
+      "tool_calls": {
+        "value": 5.0,
+        "ci_low": 5.0,
+        "ci_high": 5.0,
+        "n": 4,
+        "missing": 0,
+        "unavailable_reason": null
+      },
+      "wall_clock_s": {
+        "value": null,
+        "ci_low": null,
+        "ci_high": null,
+        "n": 0,
+        "missing": 4,
+        "unavailable_reason": "unavailable for all 4 runs"
+      },
+      "coordination": null
+    }
+  },
+  "token_ratios": [
+    {
+      "numerator": "baseline-b",
+      "denominator": "baseline-a",
+      "input": {
+        "value": 2.222222222222222,
+        "ci_low": 0.6666666666666666,
+        "ci_high": 4.666666666666667,
+        "n": 3,
+        "missing": 1,
+        "unavailable_reason": null
+      },
+      "output": {
+        "value": 2.2222222222222223,
+        "ci_low": 0.6666666666666666,
+        "ci_high": 4.666666666666666,
+        "n": 3,
+        "missing": 1,
+        "unavailable_reason": null
+      },
+      "cache_write": {
+        "value": 2.2222222222222223,
+        "ci_low": 0.6666666666666666,
+        "ci_high": 4.666666666666666,
+        "n": 3,
+        "missing": 1,
+        "unavailable_reason": null
+      },
+      "cache_read": {
+        "value": null,
+        "ci_low": null,
+        "ci_high": null,
+        "n": 0,
+        "missing": 4,
+        "unavailable_reason": "numerator tokens unavailable"
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "metric": "success_rate",
+      "a": "baseline-a",
+      "b": "baseline-b",
+      "difference": {
+        "value": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null
+      },
+      "paired_by_seed": true
+    },
+    {
+      "metric": "reward",
+      "a": "baseline-a",
+      "b": "baseline-b",
+      "difference": {
+        "value": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null
+      },
+      "paired_by_seed": true
+    },
+    {
+      "metric": "cost_per_run_usd",
+      "a": "baseline-a",
+      "b": "baseline-b",
+      "difference": {
+        "value": 1.5,
+        "ci_low": -1.0,
+        "ci_high": 4.0,
+        "n": 4,
+        "missing": 3,
+        "unavailable_reason": null
+      },
+      "paired_by_seed": false
+    }
+  ]
+}
