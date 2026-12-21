@@ -57,7 +57,8 @@
           "const": "percentile"
         }
       },
-      "required": ["resamples", "seed", "confidence", "method"]
+      "required": ["resamples", "seed", "confidence", "method"],
+      "description": "Settings of every bootstrap_percentile interval. Rates and differences of rates do not use the bootstrap."
     },
     "configurations": {
       "type": "object",
@@ -118,10 +119,28 @@
         "unavailable_reason": {
           "type": ["string", "null"],
           "description": "Why value is null: e.g. 'no valid runs', 'undefined: no successful run', 'provider does not report it'."
+        },
+        "interval": {
+          "type": ["string", "null"],
+          "enum": ["bootstrap_percentile", "wilson", "newcombe", "newcombe_paired", null],
+          "description": "How ci_low/ci_high were computed. wilson: Wilson score interval of a rate. newcombe / newcombe_paired: Newcombe's score interval of a difference of rates, unpaired or paired by seed. bootstrap_percentile: everything else. Null when there is no interval."
+        },
+        "unreliable_interval": {
+          "type": "boolean",
+          "description": "True for a bootstrap interval from fewer than 5 runs (in the smaller sample, for a difference or ratio): too few for a percentile bootstrap to be trusted. Never true for wilson or newcombe intervals."
         }
       },
-      "required": ["value", "ci_low", "ci_high", "n", "missing", "unavailable_reason"],
-      "description": "A value with its bootstrap confidence interval. ci_low/ci_high are null when n < 2 or the value is null."
+      "required": [
+        "value",
+        "ci_low",
+        "ci_high",
+        "n",
+        "missing",
+        "unavailable_reason",
+        "interval",
+        "unreliable_interval"
+      ],
+      "description": "A value with its confidence interval. Rates and their differences use score intervals (wilson, newcombe); other values a seeded percentile bootstrap. ci_low/ci_high are null when the value is null, or for a bootstrap from fewer than 2 runs."
     },
     "TokenEstimates": {
       "title": "TokenEstimates",
@@ -192,11 +211,11 @@
         },
         "unavailable_reason": {
           "type": ["string", "null"],
-          "description": "'undefined: no successful run', or 'cost unavailable for N valid runs'."
+          "description": "'unavailable: N valid runs not graded yet', 'undefined: no successful run', or 'cost unavailable for N valid runs', checked in that order."
         }
       },
       "required": ["value", "total_cost_usd", "successful_runs", "unavailable_reason"],
-      "description": "Total cost of all valid runs, failures included, divided by successful runs. No CI."
+      "description": "Total cost of all valid runs, failures included, divided by successful runs. No CI. Unavailable while any valid run is ungraded, since its success is not known."
     },
     "CoordinationOverhead": {
       "title": "CoordinationOverhead",
@@ -437,7 +456,7 @@
         }
       },
       "required": ["metric", "a", "b", "difference", "paired_by_seed"],
-      "description": "Bootstrap CI of the difference. Paired by seed when both configurations have runs for the same seeds."
+      "description": "Difference b - a with its confidence interval. Paired by seed when both configurations have runs for the same seeds."
     }
   }
 }

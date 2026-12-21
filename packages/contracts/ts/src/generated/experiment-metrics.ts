@@ -28,6 +28,9 @@ export interface ExperimentMetrics {
   token_ratios: TokenRatio[];
   comparisons: Comparison[];
 }
+/**
+ * Settings of every bootstrap_percentile interval. Rates and differences of rates do not use the bootstrap.
+ */
 export interface BootstrapSettings {
   resamples: number;
   seed: number;
@@ -103,6 +106,14 @@ export interface Estimate {
    * Why value is null: e.g. 'no valid runs', 'undefined: no successful run', 'provider does not report it'.
    */
   unavailable_reason: string | null;
+  /**
+   * How ci_low/ci_high were computed. wilson: Wilson score interval of a rate. newcombe / newcombe_paired: Newcombe's score interval of a difference of rates, unpaired or paired by seed. bootstrap_percentile: everything else. Null when there is no interval.
+   */
+  interval: "bootstrap_percentile" | "wilson" | "newcombe" | "newcombe_paired" | null;
+  /**
+   * True for a bootstrap interval from fewer than 5 runs (in the smaller sample, for a difference or ratio): too few for a percentile bootstrap to be trusted. Never true for wilson or newcombe intervals.
+   */
+  unreliable_interval: boolean;
 }
 /**
  * Successful runs / valid graded-or-combination-failed runs.
@@ -126,6 +137,14 @@ export interface Estimate1 {
    * Why value is null: e.g. 'no valid runs', 'undefined: no successful run', 'provider does not report it'.
    */
   unavailable_reason: string | null;
+  /**
+   * How ci_low/ci_high were computed. wilson: Wilson score interval of a rate. newcombe / newcombe_paired: Newcombe's score interval of a difference of rates, unpaired or paired by seed. bootstrap_percentile: everything else. Null when there is no interval.
+   */
+  interval: "bootstrap_percentile" | "wilson" | "newcombe" | "newcombe_paired" | null;
+  /**
+   * True for a bootstrap interval from fewer than 5 runs (in the smaller sample, for a difference or ratio): too few for a percentile bootstrap to be trusted. Never true for wilson or newcombe intervals.
+   */
+  unreliable_interval: boolean;
 }
 /**
  * Mean reward over valid runs. A failed combination counts as 0.
@@ -149,9 +168,17 @@ export interface Estimate2 {
    * Why value is null: e.g. 'no valid runs', 'undefined: no successful run', 'provider does not report it'.
    */
   unavailable_reason: string | null;
+  /**
+   * How ci_low/ci_high were computed. wilson: Wilson score interval of a rate. newcombe / newcombe_paired: Newcombe's score interval of a difference of rates, unpaired or paired by seed. bootstrap_percentile: everything else. Null when there is no interval.
+   */
+  interval: "bootstrap_percentile" | "wilson" | "newcombe" | "newcombe_paired" | null;
+  /**
+   * True for a bootstrap interval from fewer than 5 runs (in the smaller sample, for a difference or ratio): too few for a percentile bootstrap to be trusted. Never true for wilson or newcombe intervals.
+   */
+  unreliable_interval: boolean;
 }
 /**
- * A value with its bootstrap confidence interval. ci_low/ci_high are null when n < 2 or the value is null.
+ * A value with its confidence interval. Rates and their differences use score intervals (wilson, newcombe); other values a seeded percentile bootstrap. ci_low/ci_high are null when the value is null, or for a bootstrap from fewer than 2 runs.
  */
 export interface Estimate3 {
   /**
@@ -172,6 +199,14 @@ export interface Estimate3 {
    * Why value is null: e.g. 'no valid runs', 'undefined: no successful run', 'provider does not report it'.
    */
   unavailable_reason: string | null;
+  /**
+   * How ci_low/ci_high were computed. wilson: Wilson score interval of a rate. newcombe / newcombe_paired: Newcombe's score interval of a difference of rates, unpaired or paired by seed. bootstrap_percentile: everything else. Null when there is no interval.
+   */
+  interval: "bootstrap_percentile" | "wilson" | "newcombe" | "newcombe_paired" | null;
+  /**
+   * True for a bootstrap interval from fewer than 5 runs (in the smaller sample, for a difference or ratio): too few for a percentile bootstrap to be trusted. Never true for wilson or newcombe intervals.
+   */
+  unreliable_interval: boolean;
 }
 /**
  * Mean per run, one per token type. There is deliberately no combined total.
@@ -183,14 +218,14 @@ export interface TokenEstimates {
   cache_read: Estimate3;
 }
 /**
- * Total cost of all valid runs, failures included, divided by successful runs. No CI.
+ * Total cost of all valid runs, failures included, divided by successful runs. No CI. Unavailable while any valid run is ungraded, since its success is not known.
  */
 export interface CostPerSuccess {
   value: number | null;
   total_cost_usd: number | null;
   successful_runs: number;
   /**
-   * 'undefined: no successful run', or 'cost unavailable for N valid runs'.
+   * 'unavailable: N valid runs not graded yet', 'undefined: no successful run', or 'cost unavailable for N valid runs', checked in that order.
    */
   unavailable_reason: string | null;
 }
@@ -223,7 +258,7 @@ export interface CoordinationOverhead {
   reference_configuration: string;
 }
 /**
- * A value with its bootstrap confidence interval. ci_low/ci_high are null when n < 2 or the value is null.
+ * A value with its confidence interval. Rates and their differences use score intervals (wilson, newcombe); other values a seeded percentile bootstrap. ci_low/ci_high are null when the value is null, or for a bootstrap from fewer than 2 runs.
  */
 export interface Estimate4 {
   /**
@@ -244,6 +279,14 @@ export interface Estimate4 {
    * Why value is null: e.g. 'no valid runs', 'undefined: no successful run', 'provider does not report it'.
    */
   unavailable_reason: string | null;
+  /**
+   * How ci_low/ci_high were computed. wilson: Wilson score interval of a rate. newcombe / newcombe_paired: Newcombe's score interval of a difference of rates, unpaired or paired by seed. bootstrap_percentile: everything else. Null when there is no interval.
+   */
+  interval: "bootstrap_percentile" | "wilson" | "newcombe" | "newcombe_paired" | null;
+  /**
+   * True for a bootstrap interval from fewer than 5 runs (in the smaller sample, for a difference or ratio): too few for a percentile bootstrap to be trusted. Never true for wilson or newcombe intervals.
+   */
+  unreliable_interval: boolean;
 }
 /**
  * Mean numerator tokens / mean denominator tokens, per type, with a bootstrap CI (unpaired resampling within each configuration).
@@ -263,7 +306,7 @@ export interface TokenRatio {
   cache_read: Estimate3;
 }
 /**
- * Bootstrap CI of the difference. Paired by seed when both configurations have runs for the same seeds.
+ * Difference b - a with its confidence interval. Paired by seed when both configurations have runs for the same seeds.
  */
 export interface Comparison {
   metric: "success_rate" | "reward" | "cost_per_run_usd";
@@ -279,7 +322,7 @@ export interface Comparison {
   paired_by_seed: boolean;
 }
 /**
- * A value with its bootstrap confidence interval. ci_low/ci_high are null when n < 2 or the value is null.
+ * A value with its confidence interval. Rates and their differences use score intervals (wilson, newcombe); other values a seeded percentile bootstrap. ci_low/ci_high are null when the value is null, or for a bootstrap from fewer than 2 runs.
  */
 export interface Estimate5 {
   /**
@@ -300,4 +343,12 @@ export interface Estimate5 {
    * Why value is null: e.g. 'no valid runs', 'undefined: no successful run', 'provider does not report it'.
    */
   unavailable_reason: string | null;
+  /**
+   * How ci_low/ci_high were computed. wilson: Wilson score interval of a rate. newcombe / newcombe_paired: Newcombe's score interval of a difference of rates, unpaired or paired by seed. bootstrap_percentile: everything else. Null when there is no interval.
+   */
+  interval: "bootstrap_percentile" | "wilson" | "newcombe" | "newcombe_paired" | null;
+  /**
+   * True for a bootstrap interval from fewer than 5 runs (in the smaller sample, for a difference or ratio): too few for a percentile bootstrap to be trusted. Never true for wilson or newcombe intervals.
+   */
+  unreliable_interval: boolean;
 }

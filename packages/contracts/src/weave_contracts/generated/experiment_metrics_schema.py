@@ -14,6 +14,10 @@ Run = TypeAliasType("Run", Annotated[str, Field(min_length=1)])
 
 
 class BootstrapSettings(BaseModel):
+    """
+    Settings of every bootstrap_percentile interval. Rates and differences of rates do not use the bootstrap.
+    """
+
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -25,7 +29,7 @@ class BootstrapSettings(BaseModel):
 
 class Estimate(BaseModel):
     """
-    A value with its bootstrap confidence interval. ci_low/ci_high are null when n < 2 or the value is null.
+    A value with its confidence interval. Rates and their differences use score intervals (wilson, newcombe); other values a seeded percentile bootstrap. ci_low/ci_high are null when the value is null, or for a bootstrap from fewer than 2 runs.
     """
 
     model_config = ConfigDict(
@@ -48,6 +52,14 @@ class Estimate(BaseModel):
     unavailable_reason: str | None
     """
     Why value is null: e.g. 'no valid runs', 'undefined: no successful run', 'provider does not report it'.
+    """
+    interval: Literal["bootstrap_percentile", "wilson", "newcombe", "newcombe_paired"] | None
+    """
+    How ci_low/ci_high were computed. wilson: Wilson score interval of a rate. newcombe / newcombe_paired: Newcombe's score interval of a difference of rates, unpaired or paired by seed. bootstrap_percentile: everything else. Null when there is no interval.
+    """
+    unreliable_interval: bool
+    """
+    True for a bootstrap interval from fewer than 5 runs (in the smaller sample, for a difference or ratio): too few for a percentile bootstrap to be trusted. Never true for wilson or newcombe intervals.
     """
 
 
@@ -89,7 +101,7 @@ class TokenRatio(BaseModel):
 
 class CostPerSuccess(BaseModel):
     """
-    Total cost of all valid runs, failures included, divided by successful runs. No CI.
+    Total cost of all valid runs, failures included, divided by successful runs. No CI. Unavailable while any valid run is ungraded, since its success is not known.
     """
 
     model_config = ConfigDict(
@@ -100,7 +112,7 @@ class CostPerSuccess(BaseModel):
     successful_runs: Annotated[int, Field(ge=0)]
     unavailable_reason: str | None
     """
-    'undefined: no successful run', or 'cost unavailable for N valid runs'.
+    'unavailable: N valid runs not graded yet', 'undefined: no successful run', or 'cost unavailable for N valid runs', checked in that order.
     """
 
 
@@ -208,7 +220,7 @@ class ConfigurationMetrics(BaseModel):
 
 class Comparison(BaseModel):
     """
-    Bootstrap CI of the difference. Paired by seed when both configurations have runs for the same seeds.
+    Difference b - a with its confidence interval. Paired by seed when both configurations have runs for the same seeds.
     """
 
     model_config = ConfigDict(
@@ -253,6 +265,9 @@ class ExperimentMetrics(BaseModel):
     Run ids read, in order.
     """
     bootstrap: Annotated[BootstrapSettings, Field(title="BootstrapSettings")]
+    """
+    Settings of every bootstrap_percentile interval. Rates and differences of rates do not use the bootstrap.
+    """
     configurations: dict[str, ConfigurationMetrics]
     token_ratios: list[TokenRatio]
     comparisons: list[Comparison]

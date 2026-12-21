@@ -29,7 +29,9 @@
         "ci_high": 0.0,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "wilson",
+        "unreliable_interval": false
       },
       "success_rate": {
         "value": 0.0,
@@ -37,7 +39,9 @@
         "ci_high": 0.0,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "wilson",
+        "unreliable_interval": false
       },
       "reward": {
         "value": 0.2766,
@@ -45,7 +49,9 @@
         "ci_high": 0.2766,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "reward_sd": 0.0,
       "criteria": {
@@ -55,7 +61,9 @@
           "ci_high": 0.1429,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
         },
         "integration": {
           "value": 0.375,
@@ -63,7 +71,9 @@
           "ci_high": 0.375,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
         }
       },
       "hard_fail_runs": 0,
@@ -77,7 +87,9 @@
           "ci_high": null,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
         },
         "output": {
           "value": 1500,
@@ -85,7 +97,9 @@
           "ci_high": null,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
         },
         "cache_write": {
           "value": 10940,
@@ -93,7 +107,9 @@
           "ci_high": null,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
         },
         "cache_read": {
           "value": 308217,
@@ -101,7 +117,9 @@
           "ci_high": null,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
         }
       },
       "cost_per_run_usd": {
@@ -110,7 +128,9 @@
         "ci_high": 0.44,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "cost_total_usd": 1.26,
       "cost_per_successful_run_usd": {
@@ -126,7 +146,9 @@
         "ci_high": 140,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "wall_clock_s": {
         "value": 900,
@@ -134,7 +156,9 @@
         "ci_high": 950,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "coordination": null
     },
@@ -151,7 +175,9 @@
         "ci_high": 0.0,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "wilson",
+        "unreliable_interval": false
       },
       "success_rate": {
         "value": 0.0,
@@ -159,7 +185,9 @@
         "ci_high": 0.0,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "wilson",
+        "unreliable_interval": false
       },
       "reward": {
         "value": 0.2766,
@@ -167,7 +195,9 @@
         "ci_high": 0.2766,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "reward_sd": 0.0,
       "criteria": {
@@ -177,7 +207,9 @@
           "ci_high": 0.1429,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
         },
         "integration": {
           "value": 0.375,
@@ -185,7 +217,9 @@
           "ci_high": 0.375,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
         }
       },
       "hard_fail_runs": 0,
@@ -199,7 +233,9 @@
           "ci_high": null,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
         },
         "output": {
           "value": 1500,
@@ -207,7 +243,9 @@
           "ci_high": null,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
         },
         "cache_write": {
           "value": 10940,
@@ -215,7 +253,9 @@
           "ci_high": null,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
         },
         "cache_read": {
           "value": 308217,
@@ -223,7 +263,9 @@
           "ci_high": null,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
         }
       },
       "cost_per_run_usd": {
@@ -232,7 +274,9 @@
         "ci_high": 0.44,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "cost_total_usd": 1.26,
       "cost_per_successful_run_usd": {
@@ -248,7 +292,9 @@
         "ci_high": 140,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "wall_clock_s": {
         "value": 900,
@@ -256,7 +302,9 @@
         "ci_high": 950,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "coordination": {
         "runs_labeled": 3,
@@ -268,7 +316,9 @@
           "ci_high": 0.75,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
         },
         "recall": {
           "value": 1.0,
@@ -276,7 +326,9 @@
           "ci_high": 1.0,
           "n": 3,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
         },
         "detection_latency_s": {
           "value": 42.0,
@@ -284,7 +336,9 @@
           "ci_high": 60.0,
           "n": 2,
           "missing": 0,
-          "unavailable_reason": null
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
         },
         "overhead": null,
         "kappa": {
@@ -293,7 +347,9 @@
           "ci_high": null,
           "n": 0,
           "missing": 0,
-          "unavailable_reason": "no double-labeled runs"
+          "unavailable_reason": "no double-labeled runs",
+          "interval": null,
+          "unreliable_interval": false
         }
       }
     }
@@ -308,7 +364,9 @@
         "ci_high": 1.1,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "output": {
         "value": 1.0,
@@ -316,7 +374,9 @@
         "ci_high": 1.1,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "cache_write": {
         "value": 1.0,
@@ -324,7 +384,9 @@
         "ci_high": 1.1,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "cache_read": {
         "value": 1.0,
@@ -332,7 +394,9 @@
         "ci_high": 1.1,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       }
     }
   ],
@@ -347,7 +411,9 @@
         "ci_high": 0.0,
         "n": 3,
         "missing": 0,
-        "unavailable_reason": null
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
       },
       "paired_by_seed": true
     }
