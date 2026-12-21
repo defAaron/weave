@@ -35,9 +35,11 @@ from weave_contracts.models import (
 )
 
 __all__ = [
+    "INTERVAL_NOTE",
     "OVERHEAD_NOT_RECORDED",
     "ROUNDING_NOTE",
     "SYNTHETIC_BANNER",
+    "UNRELIABLE_FLAG",
     "FailureLabelRow",
     "failure_label_table",
     "render_html",
@@ -46,6 +48,7 @@ __all__ = [
 
 SYNTHETIC_BANNER: Final = "SYNTHETIC: scripted runs. A pipeline test, not a result."
 OVERHEAD_NOT_RECORDED: Final = "not recorded (Stage 8)"
+UNRELIABLE_FLAG: Final = "interval unreliable: under five runs"
 ROUNDING_NOTE: Final = (
     "Every number comes from the metrics file and is only rounded: rates as percentages and rate "
     "differences as percentage points (pp) to one decimal, rewards, scores and kappa to three "
@@ -53,6 +56,14 @@ ROUNDING_NOTE: Final = (
     "thousands separators, seconds and tool calls to one decimal. An estimate reads "
     "value [CI low, CI high] (n=runs, missing=runs without the value); no brackets means no "
     "interval. Counts of runs read and of labels are counted from the inputs."
+)
+INTERVAL_NOTE: Final = (
+    "Intervals: success and environment-failure rates use the Wilson score interval, and "
+    "differences in success rate use Newcombe's score interval (paired by seed where marked), so "
+    "a sample of all successes or all failures still gets an interval of nonzero width. Every "
+    f"other interval is a percentile bootstrap. {UNRELIABLE_FLAG}: a bootstrap interval from "
+    "fewer than five runs (in the smaller sample, for a difference or ratio), too few for the "
+    "bootstrap to be trusted."
 )
 CAPPED_CAUTION: Final = (
     "Caution: capped runs stopped on their budget, so their cost understates what finishing "
@@ -118,6 +129,8 @@ def dec1(v: float) -> str:
 def estimate(e: Estimate, fmt: Fmt) -> str:
     """``value [ci_low, ci_high] (n=…, missing=…)``, or ``unavailable: <reason>`` verbatim."""
     counts = f"n={e.n}" + (f", missing={e.missing}" if e.missing > 0 else "")
+    if e.unreliable_interval:
+        counts += f"; {UNRELIABLE_FLAG}"
     if e.value is None:
         reason = e.unavailable_reason or "no reason recorded"
         return f"unavailable: {reason} ({counts})"
@@ -230,6 +243,7 @@ def _header(m: ExperimentMetrics, title: str | None) -> list[Block]:
             )
         ),
         Para(ROUNDING_NOTE),
+        Para(INTERVAL_NOTE),
     ]
     return blocks
 
