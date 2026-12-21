@@ -1,0 +1,396 @@
+{
+  "projects": ["tsconfig.json"],
+  "files": [
+    { "path": "src/decorators.ts", "project": "tsconfig.json", "parse_errors": [] },
+    { "path": "src/animals.ts", "project": "tsconfig.json", "parse_errors": [] },
+    { "path": "src/merge.ts", "project": "tsconfig.json", "parse_errors": [] }
+  ],
+  "symbols": [
+    {
+      "id": "src/decorators.ts#sealed",
+      "kind": "function",
+      "exported": true,
+      "start_line": 1,
+      "end_line": 1
+    },
+    {
+      "id": "src/decorators.ts#logged",
+      "kind": "function",
+      "exported": true,
+      "start_line": 3,
+      "end_line": 3
+    },
+    {
+      "id": "src/animals.ts#Named",
+      "kind": "interface",
+      "exported": true,
+      "start_line": 3,
+      "end_line": 5,
+      "signature": "Named"
+    },
+    {
+      "id": "src/animals.ts#Named.name",
+      "kind": "property",
+      "exported": true,
+      "start_line": 4,
+      "end_line": 4,
+      "signature": "string"
+    },
+    {
+      "id": "src/animals.ts#Speaker",
+      "kind": "interface",
+      "exported": true,
+      "start_line": 7,
+      "end_line": 9,
+      "signature": "Speaker"
+    },
+    {
+      "id": "src/animals.ts#Speaker.speak",
+      "kind": "method",
+      "exported": true,
+      "start_line": 8,
+      "end_line": 8,
+      "signature": "() => string"
+    },
+    {
+      "id": "src/animals.ts#Animal",
+      "kind": "class",
+      "exported": true,
+      "start_line": 11,
+      "end_line": 17,
+      "signature": "new (name: string) => Animal"
+    },
+    {
+      "id": "src/animals.ts#Animal.constructor",
+      "kind": "method",
+      "exported": true,
+      "start_line": 12,
+      "end_line": 12,
+      "signature": "new (name: string) => Animal"
+    },
+    {
+      "id": "src/animals.ts#Animal.name",
+      "kind": "property",
+      "exported": true,
+      "start_line": 12,
+      "end_line": 12,
+      "signature": "string"
+    },
+    {
+      "id": "src/animals.ts#Animal.describe",
+      "kind": "method",
+      "exported": true,
+      "start_line": 14,
+      "end_line": 16,
+      "signature": "() => string"
+    },
+    {
+      "id": "src/animals.ts#Dog",
+      "kind": "class",
+      "exported": true,
+      "start_line": 19,
+      "end_line": 36,
+      "signature": "new (name: string) => Dog"
+    },
+    {
+      "id": "src/animals.ts#Dog.tricks",
+      "kind": "property",
+      "exported": false,
+      "start_line": 21,
+      "end_line": 21,
+      "signature": "number"
+    },
+    {
+      "id": "src/animals.ts#Dog.#secret",
+      "kind": "property",
+      "exported": false,
+      "start_line": 22,
+      "end_line": 22,
+      "signature": "string"
+    },
+    {
+      "id": "src/animals.ts#Dog.owner",
+      "kind": "property",
+      "exported": true,
+      "start_line": 23,
+      "end_line": 23,
+      "signature": "string"
+    },
+    {
+      "id": "src/animals.ts#Dog.count",
+      "kind": "property",
+      "exported": true,
+      "start_line": 24,
+      "end_line": 24,
+      "signature": "number"
+    },
+    {
+      "id": "src/animals.ts#Dog.constructor",
+      "kind": "method",
+      "exported": true,
+      "start_line": 26,
+      "end_line": 29,
+      "signature": "new (name: string) => Dog"
+    },
+    {
+      "id": "src/animals.ts#Dog.speak",
+      "kind": "method",
+      "exported": true,
+      "start_line": 31,
+      "end_line": 35,
+      "signature": "() => string"
+    },
+    {
+      "id": "src/animals.ts#Plain",
+      "kind": "class",
+      "exported": true,
+      "start_line": 38,
+      "end_line": 40,
+      "signature": "new () => Plain"
+    },
+    {
+      "id": "src/animals.ts#Plain.value",
+      "kind": "property",
+      "exported": true,
+      "start_line": 39,
+      "end_line": 39,
+      "signature": "number"
+    },
+    {
+      "id": "src/animals.ts#makePlain",
+      "kind": "function",
+      "exported": true,
+      "start_line": 42,
+      "end_line": 44,
+      "signature": "() => Plain"
+    },
+    {
+      "id": "src/animals.ts#Local",
+      "kind": "class",
+      "exported": false,
+      "start_line": 46,
+      "end_line": 48,
+      "signature": "new () => Local"
+    },
+    {
+      "id": "src/animals.ts#Local.run",
+      "kind": "method",
+      "exported": false,
+      "start_line": 47,
+      "end_line": 47,
+      "signature": "() => void"
+    },
+    {
+      "id": "src/animals.ts#make",
+      "kind": "function",
+      "exported": true,
+      "start_line": 50,
+      "end_line": 53,
+      "signature": "() => Speaker"
+    },
+    {
+      "id": "src/merge.ts#format",
+      "kind": "function",
+      "exported": true,
+      "start_line": 1,
+      "end_line": 5
+    },
+    {
+      "id": "src/merge.ts#Box",
+      "kind": "interface",
+      "exported": true,
+      "start_line": 7,
+      "end_line": 13,
+      "signature": "Box"
+    },
+    {
+      "id": "src/merge.ts#Box.width",
+      "kind": "property",
+      "exported": true,
+      "start_line": 8,
+      "end_line": 8,
+      "signature": "number"
+    },
+    {
+      "id": "src/merge.ts#Box.height",
+      "kind": "property",
+      "exported": true,
+      "start_line": 12,
+      "end_line": 12,
+      "signature": "number"
+    },
+    {
+      "id": "src/merge.ts#greet",
+      "kind": "function",
+      "exported": true,
+      "start_line": 15,
+      "end_line": 21
+    },
+    {
+      "id": "src/merge.ts#greet.prefix",
+      "kind": "variable",
+      "exported": true,
+      "start_line": 20,
+      "end_line": 20,
+      "signature": "string"
+    },
+    {
+      "id": "src/merge.ts#greeting",
+      "kind": "variable",
+      "exported": true,
+      "start_line": 23,
+      "end_line": 23,
+      "signature": "string"
+    },
+    {
+      "id": "src/merge.ts#Counter",
+      "kind": "class",
+      "exported": true,
+      "start_line": 25,
+      "end_line": 29,
+      "signature": "new () => Counter"
+    },
+    {
+      "id": "src/merge.ts#Counter.add",
+      "kind": "method",
+      "exported": true,
+      "start_line": 26,
+      "end_line": 28
+    }
+  ],
+  "edges": [
+    {
+      "source": "file:src/animals.ts",
+      "target": "file:src/decorators.ts",
+      "kind": "imports",
+      "line": 1
+    },
+    {
+      "source": "src/animals.ts#Speaker",
+      "target": "src/animals.ts#Named",
+      "kind": "extends",
+      "line": 7
+    },
+    {
+      "source": "src/animals.ts#Animal.describe",
+      "target": "src/animals.ts#Animal.name",
+      "kind": "references",
+      "line": 15
+    },
+    {
+      "source": "src/animals.ts#Dog",
+      "target": "src/decorators.ts#sealed",
+      "kind": "calls",
+      "line": 19
+    },
+    {
+      "source": "src/animals.ts#Dog",
+      "target": "src/animals.ts#Animal",
+      "kind": "extends",
+      "line": 20
+    },
+    {
+      "source": "src/animals.ts#Dog",
+      "target": "src/animals.ts#Speaker",
+      "kind": "implements",
+      "line": 20
+    },
+    {
+      "source": "src/animals.ts#Dog.constructor",
+      "target": "src/animals.ts#Animal.constructor",
+      "kind": "calls",
+      "line": 27
+    },
+    {
+      "source": "src/animals.ts#Dog.constructor",
+      "target": "src/animals.ts#Dog",
+      "kind": "references",
+      "line": 28
+    },
+    {
+      "source": "src/animals.ts#Dog.constructor",
+      "target": "src/animals.ts#Dog.count",
+      "kind": "references",
+      "line": 28
+    },
+    {
+      "source": "src/animals.ts#Dog.speak",
+      "target": "src/decorators.ts#logged",
+      "kind": "calls",
+      "line": 31
+    },
+    {
+      "source": "src/animals.ts#Dog.speak",
+      "target": "src/animals.ts#Dog.tricks",
+      "kind": "references",
+      "line": 33
+    },
+    {
+      "source": "src/animals.ts#Dog.speak",
+      "target": "src/animals.ts#Dog.#secret",
+      "kind": "references",
+      "line": 34
+    },
+    {
+      "source": "src/animals.ts#Dog.speak",
+      "target": "src/animals.ts#Animal.describe",
+      "kind": "calls",
+      "line": 34
+    },
+    {
+      "source": "src/animals.ts#makePlain",
+      "target": "src/animals.ts#Plain",
+      "kind": "type_reference",
+      "line": 42
+    },
+    {
+      "source": "src/animals.ts#makePlain",
+      "target": "src/animals.ts#Plain",
+      "kind": "calls",
+      "line": 43
+    },
+    {
+      "source": "src/animals.ts#make",
+      "target": "src/animals.ts#Speaker",
+      "kind": "type_reference",
+      "line": 50
+    },
+    {
+      "source": "src/animals.ts#make",
+      "target": "src/animals.ts#Local",
+      "kind": "calls",
+      "line": 51
+    },
+    {
+      "source": "src/animals.ts#make",
+      "target": "src/animals.ts#Local.run",
+      "kind": "calls",
+      "line": 51
+    },
+    {
+      "source": "src/animals.ts#make",
+      "target": "src/animals.ts#Dog.constructor",
+      "kind": "calls",
+      "line": 52
+    },
+    {
+      "source": "src/merge.ts#greeting",
+      "target": "src/merge.ts#greet",
+      "kind": "references",
+      "line": 23
+    },
+    {
+      "source": "src/merge.ts#greeting",
+      "target": "src/merge.ts#greet.prefix",
+      "kind": "references",
+      "line": 23
+    },
+    {
+      "source": "src/merge.ts#greeting",
+      "target": "src/merge.ts#greet",
+      "kind": "calls",
+      "line": 23
+    }
+  ],
+  "unresolved": []
+}
