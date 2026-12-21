@@ -186,6 +186,16 @@ Git worktrees provide source isolation, not security. All execution isolation co
 - If the server's files are deleted, PostgreSQL accepts connections for up to about a minute longer, until it notices and shuts down.
 - The label does not say who or what stopped the server. `evidence` holds the last lines of the server log and the sandbox's count of processes killed for lack of memory, read when the first outage was confirmed. The agent can change that log.
 
+### Analysis (Stage 6)
+
+Numbers come only from run directories. Three steps, each a `weave-eval` command:
+
+1. **`label`**: a person labels a finished run. `label show` prints the timeline and, for each failed hidden check, the files each agent changed. It never shows conflict reports or the payload of interventions, so true conflicts can be labeled before detector output is seen. `label draft` prefills only what the trace shows directly (budget stops, environment failures). `label write` validates and stores the file in `runs/_labels/<run_id>/<labeler>.json`, beside the sealed run, and never overwrites one. A correction is a new labeler id.
+2. **`metrics`**: per configuration, success rate, mean reward (a failed combination counts as 0), the four token types, cost per run and per successful run, capped runs, and coordination precision, recall and latency. It also gives paired-by-seed comparisons, token ratios, and Cohen's kappa between two labelers. Each value comes with a seeded percentile-bootstrap interval. Unknown values are counted as missing, never estimated. Diagnostic grades never enter any number.
+3. **`report`**: renders the metrics file, and one labeler's failure labels per run, as Markdown or self-contained HTML. Its only input is that file and those labels, and a test checks that every number in the output comes from them. A run set with any scripted run gets a "SYNTHETIC" banner first.
+
+Coordination overhead stays empty until Stage 8 records the engine's usage. Applying a counterfactual patch and grading it again (`analysis/counterfactual`) is not built: it supports none of the planned comparisons and needs Docker grading. Until it exists, a failure cause is confirmed only when the trace shows it.
+
 ## Common schemas (defined in Stage 1)
 
 Implemented as JSON Schemas in [`packages/contracts/schemas`](../packages/contracts/schemas) with generated Pydantic and TypeScript types. Additions made while implementing: a `frozen` flag and `grader_only_paths` on the environment manifest, an `unavailable` field list on trace events, a `status` on conflict reports, and an `integration` record, a `synthetic` marker, the experiment's fixed settings, and a `termination_detail` and `service_check` per agent on run manifests.
@@ -198,6 +208,8 @@ Implemented as JSON Schemas in [`packages/contracts/schemas`](../packages/contra
 | Grade result | environment version, grader version and hash, artifact hash, per-test outcomes, per-criterion scores, composite score, hard-fail flags and reasons, tamper flags, timing; RL-ready `reward` field |
 | Run manifest | configuration, seeds, model and harness versions, container image digests, budgets, approval policy, start and end times, outcome |
 | Experiment | environment and grader version, provider, model, sandbox image, watched service, options, limits per configuration, run order, seeds, success threshold, ceiling, approval |
+| Experiment metrics | per configuration: run counts, estimates with bootstrap intervals for success, reward, each token type, cost, tool calls, wall clock; cost per successful run; capped runs; coordination precision, recall, latency, kappa; pairwise comparisons and token ratios. What `weave-eval report` reads |
+| Run labels | one labeler, one run: failure labels (category, primary or contributing, confirmed or plausible, earliest event, origin) and true conflicts (changes by two or more agents, basis, failed checks), and whether detector output existed or was seen |
 | Run summary | derived from one run directory, not stored: validity, outcome, success, scores, hard fails, combination, and per agent and per run the four token counts, cost, tool calls, compactions, wall clock, termination, watched service, and unavailable fields |
 
 ## Detection pipeline
