@@ -210,6 +210,15 @@ Implemented as JSON Schemas in [`packages/contracts/schemas`](../packages/contra
 6. **Intervene** with a structured report: evidence, affected files, proposed instructions.
 7. **Validate** a combined candidate revision with type checks and **visible** integration tests.
 
+**Code intelligence (Stage 7)** covers steps 2 and 3, in `weave_coord.intel`:
+
+- A TypeScript extractor (`packages/weave_coord/extractor`, Node, the TypeScript compiler API) writes a `symbol-index`: files with hashes, symbols with printed signatures, and edges (imports, calls, references, extends, implements, type references). It reads only inside the given root and records imports it cannot resolve instead of guessing.
+- `CodeGraph` (networkx) holds symbols and files with their owners, from the environment's ownership globs, and answers dependents, dependencies, cross-owner edges and impacted owners.
+- `IncrementalIndexer` takes changed paths from git and re-extracts the changed files plus everything that depends on them, transitively: an inferred type can change in a file that only reaches the edit through another file. Config files, `.d.ts`, `node_modules` and files that declare globals force a full rebuild. The returned delta lists added, removed and changed symbols and edges.
+- Every root and file passes `intel.paths`, which refuses any path inside an environment's `hidden`, `reference` or `mutants`, through symlinks too.
+
+Limits: gitignored `.ts` files are indexed by a full build but not seen by git change capture; JSON and JS that TypeScript resolves are ignored; detecting files that declare globals is a heuristic.
+
 Initial taxonomy coverage: **type incompatibility, interface mismatch, schema mismatch.** Architectural divergence, duplicate implementation, constraint violation, and behavioral conflicts are later research targets. The first environment's hardest failures are behavioral (retry and delivery semantics), so early coordination may not help with them. That is a result to measure, not to hide.
 
 ## Deployment
