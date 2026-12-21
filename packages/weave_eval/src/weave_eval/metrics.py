@@ -29,7 +29,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from weave_contracts.models import (
     BootstrapSettings,
@@ -54,6 +54,7 @@ from weave_eval.summary import summarize
 
 __all__ = [
     "DEFAULT_REFERENCE",
+    "MIN_BOOTSTRAP_RUNS",
     "TOKEN_TYPES",
     "RunInput",
     "compute_metrics",
@@ -65,6 +66,8 @@ TOKEN_TYPES: Final = ("input", "output", "cache_write", "cache_read")
 DEFAULT_REFERENCE: Final = "baseline-a"
 COMPARED: Final = ("success_rate", "reward", "cost_per_run_usd")
 NEVER_FINISHED_PREFIX: Final = "the run never finished"
+MIN_BOOTSTRAP_RUNS: Final = 5
+"""A bootstrap interval from fewer runs than this (in the smaller sample) is marked unreliable."""
 
 
 @dataclass(frozen=True)
@@ -100,6 +103,14 @@ class _Boot:
         ci = stats.mean_ci(values, **self.kw)
         return _est(stats.mean(values), ci, n=len(values), missing=missing)
 
+    def rate(self, outcomes: Sequence[bool], *, empty: str) -> Estimate:
+        """Proportion with its Wilson score interval: never [1, 1] for all successes."""
+        if not outcomes:
+            return _null(empty)
+        k, n = sum(outcomes), len(outcomes)
+        ci = stats.wilson_interval(k, n, self.kw["confidence"])
+        return _est(k / n, ci, n=n, interval="wilson")
+
     def over(self, values: Sequence[float | None]) -> Estimate:
         """Mean of the known values; unknown ones are counted as missing."""
         known, missing = _split(values)
@@ -113,11 +124,28 @@ def _est(
     n: int,
     missing: int = 0,
     reason: str | None = None,
+    interval: IntervalMethod = "bootstrap_percentile",
+    units: int | None = None,
 ) -> Estimate:
-    lo, hi = ci if (ci is not None and value is not None and n >= 2) else (None, None)
+    """``units`` is how many runs the bootstrap resampled, in the smaller sample when there are
+    two; it defaults to ``n``. Score intervals (wilson, newcombe) are kept for any ``n``."""
+    bootstrap = interval == "bootstrap_percentile"
+    keep = ci is not None and value is not None and (n >= 2 or not bootstrap)
+    lo, hi = ci if (keep and ci is not None) else (None, None)
+    resampled = n if units is None else units
     return Estimate(
-        value=value, ci_low=lo, ci_high=hi, n=n, missing=missing, unavailable_reason=reason
+        value=value,
+        ci_low=lo,
+        ci_high=hi,
+        n=n,
+        missing=missing,
+        unavailable_reason=reason,
+        interval=interval if keep else None,
+        unreliable_interval=keep and bootstrap and resampled < MIN_BOOTSTRAP_RUNS,
     )
+
+
+IntervalMethod = Literal["bootstrap_percentile", "wilson", "newcombe", "newcombe_paired"]
 
 
 def _null(reason: str, *, n: int = 0, missing: int = 0) -> Estimate:
@@ -174,13 +202,19 @@ def _lost_database(run: RunInput) -> bool:
 
 
 def _cost_per_success(valid: Sequence[RunInput]) -> CostPerSuccess:
-    """Total cost of all valid runs / successful runs. No successful run takes precedence over
-    unknown cost: the ratio is undefined either way."""
+    """Total cost of all valid runs / successful runs.
+
+    Unavailable while any valid run is ungraded: its success is unknown, so the denominator is
+    too. Then no successful run takes precedence over unknown cost: the ratio is undefined
+    either way."""
     successes = sum(r.summary.success is True for r in valid)
+    ungraded = sum(r.summary.outcome == "ungraded" for r in valid)
     costs, unknown = _split([_cost(r) for r in valid])
     total = sum(costs) if not unknown else None
-    if successes == 0:
-        reason: str | None = "undefined: no successful run"
+    if ungraded:
+        reason: str | None = f"unavailable: {ungraded} valid runs not graded yet"
+    elif successes == 0:
+        reason = "undefined: no successful run"
     elif unknown:
         reason = f"cost unavailable for {unknown} valid runs"
     else:
@@ -213,10 +247,10 @@ def _configuration(config: str, runs: Sequence[RunInput], boot: _Boot) -> Config
         invalid_reasons=dict(
             sorted(Counter(_invalid_key(r) for r in runs if not r.summary.valid).items())
         ),
-        environment_failure_rate=boot.estimate(
-            [1.0 if r.env_failure else 0.0 for r in runs], empty="no runs"
+        environment_failure_rate=boot.rate([r.env_failure for r in runs], empty="no runs"),
+        success_rate=boot.rate(
+            [r.summary.success is True for r in scored], empty="no valid graded runs"
         ),
-        success_rate=boot.estimate([_success(r) for r in scored], empty="no valid graded runs"),
         reward=boot.estimate(rewards, missing=reward_missing, empty="no valid graded runs"),
         reward_sd=stats.sample_sd(rewards),
         criteria=criteria,
@@ -339,7 +373,7 @@ def _kappa(valid: Sequence[RunInput], boot: _Boot) -> Estimate:
     if value is None:
         return _null("undefined: every unit got the same label from both labelers", n=units)
     ci = stats.bootstrap_ci(double, _kappa_of, **boot.kw) if len(double) >= 2 else None
-    return _est(value, ci, n=units)
+    return _est(value, ci, n=units, units=len(double))
 
 
 def _ground_truth(run: RunInput) -> list[TrueConflict] | None:
@@ -372,7 +406,7 @@ def _coordination(runs: Sequence[RunInput], boot: _Boot) -> CoordinationMetrics 
         value = stat(detections)
         if value is None:
             return _null(empty, n=n)
-        return _est(value, stats.bootstrap_ci(detections, stat, **boot.kw), n=n)
+        return _est(value, stats.bootstrap_ci(detections, stat, **boot.kw), n=n, units=n)
 
     latencies = [v for d in detections for v in d.latencies]
     latency_missing = sum(d.latency_missing for d in detections)
@@ -382,6 +416,7 @@ def _coordination(runs: Sequence[RunInput], boot: _Boot) -> CoordinationMetrics 
             stats.bootstrap_ci(detections, _mean_latency, **boot.kw),
             n=len(latencies),
             missing=latency_missing,
+            units=sum(bool(d.latencies) for d in detections),
         )
     else:
         latency = _null("no matched true conflict with a known time", missing=latency_missing)
@@ -415,7 +450,13 @@ def _token_ratio(
     if den_mean == 0:
         return _null("undefined: reference mean is 0", n=len(num), missing=num_missing)
     ci = stats.ratio_of_means_ci(num, den, **boot.kw)
-    return _est(stats.mean(num) / den_mean, ci, n=len(num), missing=num_missing)
+    return _est(
+        stats.mean(num) / den_mean,
+        ci,
+        n=len(num),
+        missing=num_missing,
+        units=min(len(num), len(den)),
+    )
 
 
 def _metric_sample(runs: Sequence[RunInput], metric: str) -> tuple[list[tuple[Any, float]], int]:
@@ -451,8 +492,28 @@ def _comparison(
     sb, miss_b = _metric_sample(by_config[b], metric)
     missing = miss_a + miss_b
     paired = _pairable(sa, sb)
+    confidence = boot.kw["confidence"]
     if not sa or not sb:
         diff = _null("no runs to compare", n=len(sa) + len(sb), missing=missing)
+    elif metric == "success_rate" and paired:
+        oa = [v == 1.0 for _, v in sorted(sa)]
+        ob = [v == 1.0 for _, v in sorted(sb)]
+        diff = _est(
+            (sum(ob) - sum(oa)) / len(oa),
+            stats.newcombe_paired(oa, ob, confidence),
+            n=len(oa),
+            missing=missing,
+            interval="newcombe_paired",
+        )
+    elif metric == "success_rate":
+        ka, kb = sum(v == 1.0 for _, v in sa), sum(v == 1.0 for _, v in sb)
+        diff = _est(
+            kb / len(sb) - ka / len(sa),
+            stats.newcombe_unpaired(ka, len(sa), kb, len(sb), confidence),
+            n=len(sa) + len(sb),
+            missing=missing,
+            interval="newcombe",
+        )
     elif paired:
         va = [v for _, v in sorted(sa)]
         vb = [v for _, v in sorted(sb)]
@@ -471,6 +532,7 @@ def _comparison(
             stats.unpaired_difference_ci(va, vb, **boot.kw),
             n=len(va) + len(vb),
             missing=missing,
+            units=min(len(va), len(vb)),
         )
     return Comparison(metric=metric, a=a, b=b, difference=diff, paired_by_seed=paired)
 
