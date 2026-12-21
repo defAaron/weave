@@ -547,3 +547,11 @@ def test_load_runs_and_compute_from_store(store: RunStore) -> None:
     assert value(config.environment_failure_rate) == 0.5
     assert config.coordination is not None
     assert out.synthetic is True
+
+
+def test_report_matches_a_conflict_whatever_the_path_spelling() -> None:
+    from weave_eval.metrics import _norm
+
+    assert _norm("./services/a//b.ts") == _norm("services/a/b.ts") == "services/a/b.ts"
+    assert _norm("/services/a/b.ts") == "services/a/b.ts"
+    assert _norm("services/x/../a/b.ts") == "services/a/b.ts"

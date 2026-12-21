@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import posixpath
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -243,11 +244,16 @@ def _report_agents(report: ConflictReport) -> set[str]:
     return {r.agent_id for r in report.revisions} | {e.agent_id for e in report.evidence}
 
 
+def _norm(path: str) -> str:
+    """One spelling per repository path: './a//b' and 'a/b' are the same file."""
+    return posixpath.normpath(path.replace("\\", "/")).lstrip("/")
+
+
 def _matches(report: ConflictReport, conflict: TrueConflict) -> bool:
     """The report involves at least two of the conflict's agents and shares a file with it."""
     agents = {c.agent_id for c in conflict.changes}
-    paths = {c.path for c in conflict.changes}
-    files = {e.file for e in report.evidence}
+    paths = {_norm(c.path) for c in conflict.changes}
+    files = {_norm(e.file) for e in report.evidence}
     return len(_report_agents(report) & agents) >= 2 and bool(files & paths)
 
 
