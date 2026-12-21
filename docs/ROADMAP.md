@@ -163,7 +163,7 @@ Tags: `orchestration` `branch`
 
 **Exit:** baseline report generated from stored runs only, including failure labels and reliability metrics.
 
-**Status:** metrics, labeling and report are implemented (`weave-eval metrics`, `label`, `report`) and tested on synthetic run directories only. No real baseline run exists yet, so the exit is not met. `analysis/counterfactual` is not built: it supports none of the planned comparisons and needs Docker grading. The report covers run-to-run variance and environment failure rate. Grader consistency and false positive and negative rates stay in the grader QA report ([qa/payments-v1-grader-0.2.0.md](qa/payments-v1-grader-0.2.0.md)).
+**Status:** metrics, labeling and report are implemented (`weave-eval metrics`, `label`, `report`) and tested on synthetic run directories only. No real baseline run exists yet, so the exit is not met. `analysis/counterfactual` is deferred and documented as a limitation in EVALUATION.md §10: it supports none of the planned comparisons and needs Docker grading. The report covers run-to-run variance and environment failure rate. Grader consistency and false positive and negative rates stay in the grader QA report ([qa/payments-v1-grader-0.2.0.md](qa/payments-v1-grader-0.2.0.md)).
 
 ## P2: Intelligent coordination and controlled coordination experiments
 

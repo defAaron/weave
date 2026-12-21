@@ -276,14 +276,22 @@ Each failed or partially failed run gets labels from this taxonomy (one primary,
 
 **Confirmed vs plausible.** A cause is *confirmed* when a minimal counterfactual patch addressing only that cause makes the failing hidden checks pass, or when the trace shows it directly (for example, a termination reason of `budget_exhausted`). Otherwise it is *plausible*. Both are reported, separately.
 
-**Tooling:** timeline view per run, mapping from failed checks to changed files, and a labeling CLI that writes labels into the run directory. LLM-assisted triage may propose labels; a human confirms them, and the label records its origin.
+**Limitation (deferred):** the counterfactual route is not built. Grading a minimal patch needs the Docker grader per candidate cause and supports none of the planned comparisons, so it was deferred. Until it exists, a cause is confirmed only when the trace shows it directly, and every other cause is reported as plausible. Reports therefore understate how many causes could be confirmed.
+
+**Tooling:** timeline view per run, mapping from failed checks to changed files, and a labeling CLI (`weave-eval label`) that writes labels beside the run directory, in `runs/_labels/<run_id>/<labeler>.json`, because a graded run directory is sealed read-only. LLM-assisted triage may propose labels; a human confirms them, and the label records its origin.
 
 ## 11. Reproducibility and reporting
 
 - Every run directory records the environment version and hash, grader version and hash, model IDs, harness versions, image digests, seeds, budgets, approval policy, and configuration.
 - Artifacts (final revisions, snapshots, traces, grade results) are stored so any grade can be recomputed.
 - Hypotheses, the primary metrics, the budget-equivalence choice, the success threshold, and the analysis plan are written down **before** the experiment runs.
-- The number of repeats per configuration is chosen from pilot variance, not assumed. Report means with bootstrap confidence intervals; comparisons are paired by seed where possible.
+- The number of repeats per configuration is chosen from pilot variance, not assumed. Comparisons are paired by seed where possible.
+- **Intervals** (95% unless the metrics file says otherwise; each estimate records its method):
+  - Success rate and environment-failure rate: **Wilson score interval**. A percentile bootstrap gives [1, 1] for 3 of 3 successes and [0, 0] for 0 of 3, which claims certainty that small samples cannot give.
+  - Difference in success rate between two configurations: **Newcombe's score interval** (method 10 in Newcombe 1998), built from the two Wilson intervals. Paired by seed, it uses his paired form with the correlation of the two outcomes. Both stay inside [-1, 1] and have nonzero width when either sample is all successes or all failures.
+  - Every other value (reward, tokens, cost, tool calls, wall clock, differences in reward and cost, token ratios, detection precision, recall, latency, kappa): seeded **percentile bootstrap**. An interval from fewer than 5 runs (in the smaller sample, for a difference or ratio) is marked `unreliable_interval` and flagged in the report as "interval unreliable: under five runs".
+- **Mean reward** counts a run whose agents' work could not be combined as 0, and the report shows how many such runs there were. Invalid runs are left out and counted by reason.
+- **Cost per successful run** is the total cost of all valid runs, failures included, divided by the number of successful runs. It is reported as unavailable, with the reason, while any valid run is ungraded, when no run succeeded, or when any valid run's cost is unknown, checked in that order.
 - Report false positives, missed conflicts, negative results, environment failures, and coordination overhead alongside any improvement.
 - Keep the demo fixture separate from experimental claims.
 - Never fabricate, extrapolate, or "fill in" results.
