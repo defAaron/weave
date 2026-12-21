@@ -430,3 +430,13 @@ def test_json_is_node_link(graph: CodeGraph) -> None:
     assert g2.number_of_edges() == graph.graph.number_of_edges()
     with pytest.raises(ValueError):
         CodeGraph.from_json(json.dumps({"graph": {}}))
+
+
+def test_reapplying_an_unchanged_file_reports_no_change(graph: CodeGraph) -> None:
+    """REFUND calls into another file. Its edges are rebuilt, but nothing changed: found when
+    re-applying real extractor output for payments-v1 reported the callee as added."""
+    before = CodeGraph.from_json(graph.to_json())
+    for path in sorted({f.path for f in full_index().files}):
+        delta = graph.apply(subset(full_index(), [path]))
+        assert delta.empty, (path, delta)
+    assert graph.equivalent(before)

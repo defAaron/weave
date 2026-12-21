@@ -222,7 +222,9 @@ class CodeGraph:
                 self._set_node(n, **self._placeholder_attrs(n))
 
         new_syms = {n: a for n in touched if n in g for a in [g.nodes[n]] if _is_symbol(a)}
-        new_syms = {n: a for n, a in new_syms.items() if not a["missing"]}
+        # Only the replaced files' own symbols can be added, removed or changed. Edge targets in
+        # other files are touched too, but nothing about them changed.
+        new_syms = {n: a for n, a in new_syms.items() if not a["missing"] and a["file"] in affected}
         now_missing = set(self.missing_targets())
         return GraphDelta(
             added_symbols=sorted(new_syms.keys() - old_syms.keys()),
