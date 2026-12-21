@@ -104,3 +104,59 @@ def test_cohen_kappa_undefined() -> None:
     assert stats.cohen_kappa([False, False], [False, False]) is None
     with pytest.raises(ValueError):
         stats.cohen_kappa([True], [True, False])
+
+
+# -- proportions: checked against published values ----------------------------------------------
+
+
+def test_wilson_matches_newcombe_1998() -> None:
+    # Newcombe (1998), Statistics in Medicine 17:857, example 81/263: 0.2553 to 0.3662.
+    low, high = stats.wilson_interval(81, 263, 0.95) or (0.0, 0.0)
+    assert (round(low, 4), round(high, 4)) == (0.2553, 0.3662)
+
+
+@pytest.mark.parametrize(("k", "n"), [(0, 3), (3, 3), (2, 3), (0, 1), (1, 1)])
+def test_wilson_stays_in_range_with_nonzero_width(k: int, n: int) -> None:
+    ci = stats.wilson_interval(k, n, 0.95)
+    assert ci is not None
+    low, high = ci
+    assert 0.0 <= low <= k / n <= high <= 1.0 and low < high
+    assert (low == 0.0) == (k == 0) and (high == 1.0) == (k == n)
+
+
+def test_wilson_is_none_without_runs_and_refuses_bad_counts() -> None:
+    assert stats.wilson_interval(0, 0, 0.95) is None
+    with pytest.raises(ValueError):
+        stats.wilson_interval(4, 3, 0.95)
+
+
+def test_newcombe_unpaired_matches_newcombe_1998() -> None:
+    # Newcombe (1998), Statistics in Medicine 17:873, 56/70 vs 48/80, method 10: 0.0524 to 0.3339
+    # for p1 - p2. This function returns p_b - p_a, so with a = 56/70 the signs flip.
+    ci = stats.newcombe_unpaired(56, 70, 48, 80, 0.95)
+    assert ci is not None
+    assert (round(ci[0], 4), round(ci[1], 4)) == (-0.3339, -0.0524)
+
+
+def test_newcombe_paired_matches_a_published_example() -> None:
+    # PHUSE CAMIS, "Confidence intervals for paired proportions" (SAS), MOVER-W / Newcombe
+    # square-and-add: both yes 20, active only 15, placebo only 6, neither 5 -> 0.002602, 0.369943.
+    a: list[bool] = []  # placebo
+    b: list[bool] = []  # active
+    for active, placebo, count in ((1, 1, 20), (1, 0, 15), (0, 1, 6), (0, 0, 5)):
+        b += [bool(active)] * count
+        a += [bool(placebo)] * count
+    ci = stats.newcombe_paired(a, b, 0.95)
+    assert ci is not None
+    assert (round(ci[0], 6), round(ci[1], 6)) == (0.002602, 0.369943)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [([True] * 3, [True] * 3), ([False] * 3, [False] * 3), ([False] * 3, [True] * 3)],
+)
+def test_newcombe_paired_has_width_at_the_extremes(a: list[bool], b: list[bool]) -> None:
+    ci = stats.newcombe_paired(a, b, 0.95)
+    assert ci is not None
+    d = (sum(b) - sum(a)) / len(a)
+    assert -1.0 <= ci[0] <= d <= ci[1] <= 1.0 and ci[0] < ci[1]

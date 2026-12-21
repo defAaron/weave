@@ -9,11 +9,13 @@
 
 Every number comes from the metrics file and is only rounded: rates as percentages and rate differences as percentage points (pp) to one decimal, rewards, scores and kappa to three decimals, token ratios to three decimals, USD to four decimals, tokens to whole numbers with thousands separators, seconds and tool calls to one decimal. An estimate reads value [CI low, CI high] (n=runs, missing=runs without the value); no brackets means no interval. Counts of runs read and of labels are counted from the inputs.
 
+Intervals: success and environment-failure rates use the Wilson score interval, and differences in success rate use Newcombe's score interval (paired by seed where marked), so a sample of all successes or all failures still gets an interval of nonzero width. Every other interval is a percentile bootstrap. interval unreliable: under five runs: a bootstrap interval from fewer than five runs (in the smaller sample, for a difference or ratio), too few for the bootstrap to be trusted.
+
 ## Runs
 
 | Configuration | Total | Valid | Invalid | Ungraded | Environment failure rate | Combination failed | Out of area | Lost database |
 |---|---|---|---|---|---|---|---|---|
-| coordinated | 4 | 3 | 1 | 0 | 0.0% [0.0%, 0.0%] (n=4) | 0 | 0 | 0 |
+| coordinated | 4 | 3 | 1 | 0 | 0.0% [0.0%, 49.0%] (n=4) | 0 | 0 | 0 |
 
 Invalid reasons (runs):
 
@@ -25,13 +27,13 @@ Out-of-area runs are valid runs with edits outside an agent's area. Their diagno
 
 | Configuration | Success rate | Mean reward | Reward sd | Hard-fail runs |
 |---|---|---|---|---|
-| coordinated | 100.0% [100.0%, 100.0%] (n=3) | 1.000 [1.000, 1.000] (n=3) | 0.000 | 0 |
+| coordinated | 100.0% [43.9%, 100.0%] (n=3) | 1.000 [1.000, 1.000] (n=3; interval unreliable: under five runs) | 0.000 | 0 |
 
 Mean score per criterion over graded valid runs:
 
 | Configuration | functional |
 |---|---|
-| coordinated | 1.000 [1.000, 1.000] (n=3) |
+| coordinated | 1.000 [1.000, 1.000] (n=3; interval unreliable: under five runs) |
 
 ## Comparisons
 
@@ -43,7 +45,7 @@ Cost is the main comparison; tokens explain it. Cost is the CLI's reported list 
 
 | Configuration | Capped runs | Cost per run (USD) | Total cost, all runs (USD) | Cost per successful run (USD) | Cost of valid runs (USD) | Successful runs |
 |---|---|---|---|---|---|---|
-| coordinated | 0 | 1.0000 [1.0000, 1.0000] (n=3) | 4.0000 | 1.0000 | 3.0000 | 3 |
+| coordinated | 0 | 1.0000 [1.0000, 1.0000] (n=3; interval unreliable: under five runs) | 4.0000 | 1.0000 | 3.0000 | 3 |
 
 Total cost includes invalid runs. Cost per successful run is the cost of all valid runs, failures included, divided by successful runs.
 
@@ -51,7 +53,7 @@ Mean tokens per run, one column per type. The four types are never added togethe
 
 | Configuration | Input | Output | Cache write | Cache read |
 |---|---|---|---|---|
-| coordinated | 1 [1, 1] (n=3) | 1 [1, 1] (n=3) | 1 [1, 1] (n=3) | 1 [1, 1] (n=3) |
+| coordinated | 1 [1, 1] (n=3; interval unreliable: under five runs) | 1 [1, 1] (n=3; interval unreliable: under five runs) | 1 [1, 1] (n=3; interval unreliable: under five runs) | 1 [1, 1] (n=3; interval unreliable: under five runs) |
 
 No token ratios: no reference configuration.
 
@@ -59,13 +61,13 @@ Wall clock and tool calls, mean per run:
 
 | Configuration | Wall clock (s) | Tool calls |
 |---|---|---|
-| coordinated | 1.0 [1.0, 1.0] (n=3) | 1.0 [1.0, 1.0] (n=3) |
+| coordinated | 1.0 [1.0, 1.0] (n=3; interval unreliable: under five runs) | 1.0 [1.0, 1.0] (n=3; interval unreliable: under five runs) |
 
 ## Coordination
 
 | Configuration | Runs labeled | Reports | True conflicts | Precision | Recall | Detection latency (s) | Kappa | Overhead |
 |---|---|---|---|---|---|---|---|---|
-| coordinated | 2 | 5 | 4 | 80.0% [66.7%, 100.0%] (n=2) | 75.0% [50.0%, 100.0%] (n=2) | 75.0 [30.0, 120.0] (n=2, missing=1) | 0.400 [0.400, 0.400] (n=6) | not recorded (Stage 8) |
+| coordinated | 2 | 5 | 4 | 80.0% [66.7%, 100.0%] (n=2; interval unreliable: under five runs) | 75.0% [50.0%, 100.0%] (n=2; interval unreliable: under five runs) | 75.0 [30.0, 120.0] (n=2, missing=1; interval unreliable: under five runs) | 0.400 [0.400, 0.400] (n=6; interval unreliable: under five runs) | not recorded (Stage 8) |
 
 Precision: reports matching a true conflict / all reports. Recall: true conflicts matched by a report / all true conflicts. Kappa: agreement of double-labeled runs.
 

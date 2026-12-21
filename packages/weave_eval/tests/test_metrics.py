@@ -6,7 +6,7 @@ import copy
 import json
 import os
 import stat
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -336,7 +336,8 @@ def test_cost(metrics: ExperimentMetrics) -> None:
         "value": None,
         "total_cost_usd": None,
         "successful_runs": 1,
-        "unavailable_reason": "cost unavailable for 1 valid runs",
+        # b4 is valid but ungraded: its success is unknown, so the denominator is too.
+        "unavailable_reason": "unavailable: 1 valid runs not graded yet",
     }
 
 
@@ -555,3 +556,124 @@ def test_report_matches_a_conflict_whatever_the_path_spelling() -> None:
     assert _norm("./services/a//b.ts") == _norm("services/a/b.ts") == "services/a/b.ts"
     assert _norm("/services/a/b.ts") == "services/a/b.ts"
     assert _norm("services/x/../a/b.ts") == "services/a/b.ts"
+
+
+# -- intervals for rates and small samples -------------------------------------------------------
+
+
+def _ci(e: Estimate) -> tuple[float, float]:
+    assert e.ci_low is not None and e.ci_high is not None
+    return (e.ci_low, e.ci_high)
+
+
+def _graded(run_id: str, config: str, seed: int, success: bool | None, **extra: Any) -> RunInput:
+    spec = {
+        "run_id": run_id,
+        "configuration": config,
+        "agents": ["solo"],
+        "outcome": "graded",
+        "success": success,
+        "composite": 0.9 if success else 0.3,
+        "reward": 0.9 if success else 0.3,
+        "criteria": {"functional": 1.0},
+        "hard_fails": [],
+        "tokens": [100, 10, 20, 200],
+        "cost_usd": 1.0,
+        "tool_calls": 10,
+        "wall_clock_s": 100.0,
+        **extra,
+    }
+    return RunInput(summary(spec, "exp-w"), (seed,), (), (), False)
+
+
+def _config(name: str, outcomes: Sequence[bool]) -> list[RunInput]:
+    return [_graded(f"{name}-{i}", name, i + 1, ok) for i, ok in enumerate(outcomes)]
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "rate", "low", "high"),
+    [
+        # Wilson score interval at 95%, z = 1.959964.
+        ((False, False, False), 0.0, 0.0, 0.561497),
+        ((True, True, True), 1.0, 0.438503, 1.0),
+        ((True, True, False), 2 / 3, 0.207660, 0.938508),
+    ],
+    ids=["0of3", "3of3", "2of3"],
+)
+def test_success_rate_uses_a_wilson_interval(
+    outcomes: tuple[bool, ...], rate: float, low: float, high: float
+) -> None:
+    est = compute(_config("baseline-a", outcomes), "exp-w").configurations["baseline-a"]
+    sr = est.success_rate
+    assert (sr.interval, sr.unreliable_interval, sr.n) == ("wilson", False, 3)
+    assert value(sr) == pytest.approx(rate)
+    assert _ci(sr) == pytest.approx((low, high), abs=1e-5)
+    assert _ci(sr)[0] < _ci(sr)[1]  # never zero width, unlike the bootstrap's [1, 1] for 3 of 3
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "low", "high"),
+    [
+        # Newcombe paired (method 10): with both samples constant, phi = 0 and each side is
+        # one Wilson half-width.
+        ((True, True, True), (True, True, True), -0.561497, 0.561497),
+        ((False, False, False), (False, False, False), -0.561497, 0.561497),
+        ((False, False, False), (True, True, True), 0.205923, 1.0),
+        ((True, True, False), (True, True, True), -0.290508, 0.792340),
+    ],
+    ids=["3v3", "0v0", "0v3", "2v3"],
+)
+def test_success_difference_handles_all_success_and_all_failure(
+    a: tuple[bool, ...], b: tuple[bool, ...], low: float, high: float
+) -> None:
+    runs = _config("baseline-a", a) + _config("baseline-b", b)
+    diff = next(c for c in compute(runs, "exp-w").comparisons if c.metric == "success_rate")
+    assert diff.paired_by_seed is True
+    d = diff.difference
+    assert (d.interval, d.unreliable_interval) == ("newcombe_paired", False)
+    assert value(d) == pytest.approx(sum(b) / 3 - sum(a) / 3)
+    assert _ci(d) == pytest.approx((low, high), abs=1e-5)
+    lo, hi = _ci(d)
+    assert lo < value(d) < hi or hi == 1.0
+
+
+def test_unpaired_success_difference_uses_newcombe() -> None:
+    runs = _config("baseline-a", (True, True, True)) + [
+        _graded(f"b-{i}", "baseline-b", 10 + i, True) for i in range(3)
+    ]
+    diff = next(c for c in compute(runs, "exp-w").comparisons if c.metric == "success_rate")
+    assert diff.paired_by_seed is False
+    d = diff.difference
+    assert d.interval == "newcombe" and value(d) == 0.0
+    assert _ci(d) == pytest.approx((-0.561497, 0.561497), abs=1e-5)
+
+
+def test_bootstrap_intervals_from_fewer_than_five_runs_are_unreliable() -> None:
+    from weave_eval.metrics import MIN_BOOTSTRAP_RUNS
+
+    assert MIN_BOOTSTRAP_RUNS == 5
+    four = compute(_config("baseline-a", (True, False, True, False)), "exp-w")
+    five = compute(_config("baseline-a", (True, False, True, False, True)), "exp-w")
+    small, large = four.configurations["baseline-a"], five.configurations["baseline-a"]
+    assert small.reward.interval == "bootstrap_percentile" and small.reward.unreliable_interval
+    assert large.reward.interval == "bootstrap_percentile" and not large.reward.unreliable_interval
+    assert small.success_rate.interval == "wilson" and not small.success_rate.unreliable_interval
+    # A difference is judged by its smaller sample: 4 vs 6 unpaired runs is unreliable.
+    runs = _config("baseline-a", (True, False, True, False)) + [
+        _graded(f"b-{i}", "baseline-b", 20 + i, i % 2 == 0) for i in range(6)
+    ]
+    reward = next(c for c in compute(runs, "exp-w").comparisons if c.metric == "reward")
+    assert reward.paired_by_seed is False and reward.difference.n == 10
+    assert reward.difference.unreliable_interval
+
+
+def test_cost_per_success_unavailable_while_a_valid_run_is_ungraded() -> None:
+    ungraded = _graded("a-u", "baseline-a", 9, None, outcome="ungraded", reward=None)
+    runs = [*_config("baseline-a", (True, True)), ungraded]
+    cps = compute(runs, "exp-w").configurations["baseline-a"].cost_per_successful_run_usd
+    assert cps.model_dump() == {
+        "value": None,
+        "total_cost_usd": 3.0,
+        "successful_runs": 2,
+        "unavailable_reason": "unavailable: 1 valid runs not graded yet",
+    }

@@ -10,6 +10,7 @@
 <h1>Experiment report: scripted-baselines-01</h1>
 <ul><li>Experiments: scripted-baselines-01</li><li>Generated at: 2026-12-21T12:00:00+00:00</li><li>Runs read (2): scripted-baselines-01-baseline-a, scripted-baselines-01-baseline-b</li><li>Bootstrap: 10000 resamples, seed 20261221, confidence 0.95, percentile method</li></ul>
 <p>Every number comes from the metrics file and is only rounded: rates as percentages and rate differences as percentage points (pp) to one decimal, rewards, scores and kappa to three decimals, token ratios to three decimals, USD to four decimals, tokens to whole numbers with thousands separators, seconds and tool calls to one decimal. An estimate reads value [CI low, CI high] (n=runs, missing=runs without the value); no brackets means no interval. Counts of runs read and of labels are counted from the inputs.</p>
+<p>Intervals: success and environment-failure rates use the Wilson score interval, and differences in success rate use Newcombe&#x27;s score interval (paired by seed where marked), so a sample of all successes or all failures still gets an interval of nonzero width. Every other interval is a percentile bootstrap. interval unreliable: under five runs: a bootstrap interval from fewer than five runs (in the smaller sample, for a difference or ratio), too few for the bootstrap to be trusted.</p>
 <h2>Runs</h2>
 <table>
 <tr><th>Configuration</th><th>Total</th><th>Valid</th><th>Invalid</th><th>Ungraded</th><th>Environment failure rate</th><th>Combination failed</th><th>Out of area</th><th>Lost database</th></tr>
@@ -22,27 +23,27 @@
 <h2>Task success</h2>
 <table>
 <tr><th>Configuration</th><th>Success rate</th><th>Mean reward</th><th>Reward sd</th><th>Hard-fail runs</th></tr>
-<tr><td>baseline-a</td><td>0.0% [0.0%, 0.0%] (n=3)</td><td>0.277 [0.277, 0.277] (n=3)</td><td>0.000</td><td>0</td></tr>
-<tr><td>baseline-b</td><td>0.0% [0.0%, 0.0%] (n=3)</td><td>0.277 [0.277, 0.277] (n=3)</td><td>0.000</td><td>0</td></tr>
+<tr><td>baseline-a</td><td>0.0% [0.0%, 0.0%] (n=3)</td><td>0.277 [0.277, 0.277] (n=3; interval unreliable: under five runs)</td><td>0.000</td><td>0</td></tr>
+<tr><td>baseline-b</td><td>0.0% [0.0%, 0.0%] (n=3)</td><td>0.277 [0.277, 0.277] (n=3; interval unreliable: under five runs)</td><td>0.000</td><td>0</td></tr>
 </table>
 <p>Mean score per criterion over graded valid runs:</p>
 <table>
 <tr><th>Configuration</th><th>functional</th><th>integration</th></tr>
-<tr><td>baseline-a</td><td>0.143 [0.143, 0.143] (n=3)</td><td>0.375 [0.375, 0.375] (n=3)</td></tr>
-<tr><td>baseline-b</td><td>0.143 [0.143, 0.143] (n=3)</td><td>0.375 [0.375, 0.375] (n=3)</td></tr>
+<tr><td>baseline-a</td><td>0.143 [0.143, 0.143] (n=3; interval unreliable: under five runs)</td><td>0.375 [0.375, 0.375] (n=3; interval unreliable: under five runs)</td></tr>
+<tr><td>baseline-b</td><td>0.143 [0.143, 0.143] (n=3; interval unreliable: under five runs)</td><td>0.375 [0.375, 0.375] (n=3; interval unreliable: under five runs)</td></tr>
 </table>
 <h2>Comparisons</h2>
 <table>
 <tr><th>A</th><th>B</th><th>Metric</th><th>Difference (B - A)</th><th>Paired by seed</th><th>Capped runs (A / B)</th></tr>
-<tr><td>baseline-a</td><td>baseline-b</td><td>Mean reward</td><td>0.000 [0.000, 0.000] (n=3)</td><td>yes</td><td>—</td></tr>
+<tr><td>baseline-a</td><td>baseline-b</td><td>Mean reward</td><td>0.000 [0.000, 0.000] (n=3; interval unreliable: under five runs)</td><td>yes</td><td>—</td></tr>
 </table>
 <p>n counts pairs when paired by seed, otherwise the runs of both configurations. Success-rate differences are in percentage points.</p>
 <h2>Cost and tokens</h2>
 <p>Cost is the main comparison; tokens explain it. Cost is the CLI&#x27;s reported list price, not an invoice.</p>
 <table>
 <tr><th>Configuration</th><th>Capped runs</th><th>Cost per run (USD)</th><th>Total cost, all runs (USD)</th><th>Cost per successful run (USD)</th><th>Cost of valid runs (USD)</th><th>Successful runs</th></tr>
-<tr><td>baseline-a</td><td>1</td><td>0.4200 [0.4000, 0.4400] (n=3)</td><td>1.2600</td><td>unavailable: undefined: no successful run</td><td>1.2600</td><td>0</td></tr>
-<tr><td>baseline-b</td><td>1</td><td>0.4200 [0.4000, 0.4400] (n=3)</td><td>1.2600</td><td>unavailable: undefined: no successful run</td><td>1.2600</td><td>0</td></tr>
+<tr><td>baseline-a</td><td>1</td><td>0.4200 [0.4000, 0.4400] (n=3; interval unreliable: under five runs)</td><td>1.2600</td><td>unavailable: undefined: no successful run</td><td>1.2600</td><td>0</td></tr>
+<tr><td>baseline-b</td><td>1</td><td>0.4200 [0.4000, 0.4400] (n=3; interval unreliable: under five runs)</td><td>1.2600</td><td>unavailable: undefined: no successful run</td><td>1.2600</td><td>0</td></tr>
 </table>
 <p>Total cost includes invalid runs. Cost per successful run is the cost of all valid runs, failures included, divided by successful runs.</p>
 <p>Caution: capped runs stopped on their budget, so their cost understates what finishing would have cost. Do not treat their cost as the cost of the task.</p>
@@ -55,18 +56,18 @@
 <p>Token ratio: mean tokens of the configuration / mean tokens of the reference, per type.</p>
 <table>
 <tr><th>Configuration</th><th>Reference</th><th>Input</th><th>Output</th><th>Cache write</th><th>Cache read</th></tr>
-<tr><td>baseline-b</td><td>baseline-a</td><td>1.000 [0.900, 1.100] (n=3)</td><td>1.000 [0.900, 1.100] (n=3)</td><td>1.000 [0.900, 1.100] (n=3)</td><td>1.000 [0.900, 1.100] (n=3)</td></tr>
+<tr><td>baseline-b</td><td>baseline-a</td><td>1.000 [0.900, 1.100] (n=3; interval unreliable: under five runs)</td><td>1.000 [0.900, 1.100] (n=3; interval unreliable: under five runs)</td><td>1.000 [0.900, 1.100] (n=3; interval unreliable: under five runs)</td><td>1.000 [0.900, 1.100] (n=3; interval unreliable: under five runs)</td></tr>
 </table>
 <p>Wall clock and tool calls, mean per run:</p>
 <table>
 <tr><th>Configuration</th><th>Wall clock (s)</th><th>Tool calls</th></tr>
-<tr><td>baseline-a</td><td>900.0 [850.0, 950.0] (n=3)</td><td>120.0 [100.0, 140.0] (n=3)</td></tr>
-<tr><td>baseline-b</td><td>900.0 [850.0, 950.0] (n=3)</td><td>120.0 [100.0, 140.0] (n=3)</td></tr>
+<tr><td>baseline-a</td><td>900.0 [850.0, 950.0] (n=3; interval unreliable: under five runs)</td><td>120.0 [100.0, 140.0] (n=3; interval unreliable: under five runs)</td></tr>
+<tr><td>baseline-b</td><td>900.0 [850.0, 950.0] (n=3; interval unreliable: under five runs)</td><td>120.0 [100.0, 140.0] (n=3; interval unreliable: under five runs)</td></tr>
 </table>
 <h2>Coordination</h2>
 <table>
 <tr><th>Configuration</th><th>Runs labeled</th><th>Reports</th><th>True conflicts</th><th>Precision</th><th>Recall</th><th>Detection latency (s)</th><th>Kappa</th><th>Overhead</th></tr>
-<tr><td>baseline-b</td><td>3</td><td>4</td><td>2</td><td>50.0% [25.0%, 75.0%] (n=3)</td><td>100.0% [100.0%, 100.0%] (n=3)</td><td>42.0 [30.0, 60.0] (n=2)</td><td>unavailable: no double-labeled runs (n=0)</td><td>not recorded (Stage 8)</td></tr>
+<tr><td>baseline-b</td><td>3</td><td>4</td><td>2</td><td>50.0% [25.0%, 75.0%] (n=3; interval unreliable: under five runs)</td><td>100.0% [100.0%, 100.0%] (n=3; interval unreliable: under five runs)</td><td>42.0 [30.0, 60.0] (n=2; interval unreliable: under five runs)</td><td>unavailable: no double-labeled runs (n=0)</td><td>not recorded (Stage 8)</td></tr>
 </table>
 <p>Precision: reports matching a true conflict / all reports. Recall: true conflicts matched by a report / all true conflicts. Kappa: agreement of double-labeled runs.</p>
 </body>

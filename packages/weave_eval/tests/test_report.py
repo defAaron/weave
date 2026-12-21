@@ -27,11 +27,14 @@ from weave_contracts.models import (
 )
 from weave_contracts.schemas import validate
 from weave_eval.report import (
+    INTERVAL_NOTE,
     OVERHEAD_NOT_RECORDED,
     SYNTHETIC_BANNER,
+    UNRELIABLE_FLAG,
     FailureLabelRow,
     estimate,
     failure_label_table,
+    pct,
     render_html,
     render_markdown,
     usd,
@@ -230,7 +233,16 @@ def test_four_token_columns_and_no_total(case: str) -> None:
 
 def test_overhead_rendered_with_capped_runs_when_present() -> None:
     m = load("coordination")
-    est = Estimate(value=0.25, ci_low=0.2, ci_high=0.3, n=3, missing=0, unavailable_reason=None)
+    est = Estimate(
+        value=0.25,
+        ci_low=0.2,
+        ci_high=0.3,
+        n=5,
+        missing=0,
+        unavailable_reason=None,
+        interval="bootstrap_percentile",
+        unreliable_interval=False,
+    )
     overhead = CoordinationOverhead(
         tokens=TokenEstimates(input=est, output=est, cache_write=est, cache_read=est),
         cost_usd=est,
@@ -245,21 +257,50 @@ def test_overhead_rendered_with_capped_runs_when_present() -> None:
     assert OVERHEAD_NOT_RECORDED not in md
     table = md_tables(md, "Coordination")[1]
     assert table[0][:4] == ["Configuration", "Reference", "Capped runs", "Cost (USD)"]
-    assert table[1][:4] == ["coordinated", "baseline-c", "0", "0.2500 [0.2000, 0.3000] (n=3)"]
+    assert table[1][:4] == ["coordinated", "baseline-c", "0", "0.2500 [0.2000, 0.3000] (n=5)"]
 
 
 # -- unavailable values ---------------------------------------------------------------------------
 
 
-def test_estimate_format() -> None:
-    e = Estimate(value=0.42, ci_low=0.4, ci_high=0.44, n=3, missing=1, unavailable_reason=None)
-    assert estimate(e, usd) == "0.4200 [0.4000, 0.4400] (n=3, missing=1)"
-    e = Estimate(value=0.42, ci_low=None, ci_high=None, n=1, missing=0, unavailable_reason=None)
-    assert estimate(e, usd) == "0.4200 (n=1)"
-    e = Estimate(
-        value=None, ci_low=None, ci_high=None, n=0, missing=2, unavailable_reason="Odd: <x> 7"
+def _e(value: float | None, ci: tuple[float, float] | None, n: int, **kw: Any) -> Estimate:
+    return Estimate(
+        value=value,
+        ci_low=ci[0] if ci else None,
+        ci_high=ci[1] if ci else None,
+        n=n,
+        missing=kw.get("missing", 0),
+        unavailable_reason=kw.get("reason"),
+        interval=kw.get("interval", "bootstrap_percentile" if ci else None),
+        unreliable_interval=kw.get("unreliable", False),
     )
+
+
+def test_estimate_format() -> None:
+    e = _e(0.42, (0.4, 0.44), 6, missing=1)
+    assert estimate(e, usd) == "0.4200 [0.4000, 0.4400] (n=6, missing=1)"
+    e = _e(0.42, None, 1)
+    assert estimate(e, usd) == "0.4200 (n=1)"
+    e = _e(None, None, 0, missing=2, reason="Odd: <x> 7")
     assert estimate(e, usd) == "unavailable: Odd: <x> 7 (n=0, missing=2)"
+
+
+def test_small_bootstrap_intervals_are_flagged_and_score_intervals_are_not() -> None:
+    e = _e(0.42, (0.4, 0.44), 3, unreliable=True)
+    assert estimate(e, usd) == f"0.4200 [0.4000, 0.4400] (n=3; {UNRELIABLE_FLAG})"
+    e = _e(1.0, (0.4385, 1.0), 3, interval="wilson")
+    assert estimate(e, pct) == "100.0% [43.9%, 100.0%] (n=3)"
+    md = render("example", "md")
+    assert INTERVAL_NOTE in md
+    m = load("example")
+    flagged = [
+        e
+        for c in m.configurations.values()
+        for e in (c.reward, c.cost_per_run_usd, c.tool_calls)
+        if e.unreliable_interval
+    ]
+    assert flagged, "the example has small bootstrap samples"
+    assert md.count(UNRELIABLE_FLAG) >= len(flagged)
 
 
 def test_null_values_show_their_reason_verbatim() -> None:
