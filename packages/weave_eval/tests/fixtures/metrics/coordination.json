@@ -1,0 +1,40 @@
+{
+  "note": "Synthetic, hand-made conflict labels and reports for testing weave_eval.metrics. Not results of any experiment.",
+  "experiment_id": "exp-c",
+  "agents": ["pay", "ledger", "refunds"],
+  "runs": [
+    {"run_id": "exp-c-1", "valid": true,
+     "labels": [
+       {"labeler": "alice", "seen": false, "conflicts": [
+         {"id": "t1", "changes": [["pay", "api.py"], ["ledger", "ledger.py"]], "visible": "2026-12-01T10:00:00Z"},
+         {"id": "t2", "changes": [["ledger", "schema.sql"], ["refunds", "refund.py"]], "visible": null}]},
+       {"labeler": "bob", "seen": false, "conflicts": [
+         {"id": "t1", "changes": [["pay", "api.py"], ["ledger", "ledger.py"]], "visible": "2026-12-01T10:00:00Z"}]}],
+     "reports": [
+       {"id": "r1", "created_at": "2026-12-01T10:00:30Z", "agents": ["pay", "ledger"], "files": [["pay", "api.py"]]},
+       {"id": "r2", "created_at": "2026-12-01T10:01:00Z", "agents": ["pay", "ledger"], "files": [["ledger", "api.py"]]},
+       {"id": "r3", "created_at": "2026-12-01T10:02:00Z", "agents": ["refunds", "pay"], "files": [["pay", "other.py"]]}]},
+    {"run_id": "exp-c-2", "valid": true,
+     "labels": [
+       {"labeler": "alice", "seen": false, "conflicts": [
+         {"id": "t3", "changes": [["ledger", "schema.sql"], ["refunds", "refund.py"]], "visible": "2026-12-01T11:00:00Z"},
+         {"id": "t4", "changes": [["pay", "x.py"], ["refunds", "x.py"]], "visible": null}]},
+       {"labeler": "bob", "seen": false, "conflicts": [
+         {"id": "t3", "changes": [["ledger", "schema.sql"], ["refunds", "refund.py"]], "visible": "2026-12-01T11:00:00Z"}]}],
+     "reports": [
+       {"id": "r4", "created_at": "2026-12-01T11:02:00Z", "agents": ["ledger", "refunds"], "files": [["refunds", "refund.py"]]},
+       {"id": "r5", "created_at": "2026-12-01T11:03:00Z", "agents": ["pay", "refunds"], "files": [["pay", "x.py"]]}]},
+    {"run_id": "exp-c-3", "valid": true,
+     "labels": [
+       {"labeler": "alice", "seen": true, "conflicts": [
+         {"id": "t5", "changes": [["pay", "api.py"], ["ledger", "ledger.py"]], "visible": "2026-12-01T12:00:00Z"}]}],
+     "reports": [
+       {"id": "r6", "created_at": "2026-12-01T12:00:10Z", "agents": ["pay", "ledger"], "files": [["pay", "api.py"]]}]},
+    {"run_id": "exp-c-4", "valid": false,
+     "labels": [
+       {"labeler": "alice", "seen": false, "conflicts": [
+         {"id": "t6", "changes": [["pay", "api.py"], ["ledger", "ledger.py"]], "visible": "2026-12-01T13:00:00Z"}]}],
+     "reports": [
+       {"id": "r7", "created_at": "2026-12-01T13:00:10Z", "agents": ["pay", "ledger"], "files": [["pay", "zzz.py"]]}]}
+  ]
+}
