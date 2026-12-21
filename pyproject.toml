@@ -21,6 +21,7 @@ dev = [
     "datamodel-code-generator>=0.102",
     "types-pyyaml",
     "types-jsonschema",
+    "types-networkx>=3.7.0.20261221",
 ]
 
 [tool.uv]

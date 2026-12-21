@@ -3,7 +3,11 @@ name = "weave-coord"
 version = "0.1.0"
 description = "Weave coordination engine (headless)."
 requires-python = ">=3.11"
-dependencies = ["weave-contracts", "weave-core"]
+dependencies = [
+    "networkx>=3.4",
+    "weave-contracts",
+    "weave-core",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]

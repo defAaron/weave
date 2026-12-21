@@ -1,0 +1,162 @@
+{
+  "projects": ["tsconfig.json"],
+  "files": [
+    { "path": "src/models.ts", "project": "tsconfig.json", "parse_errors": [] },
+    { "path": "src/store.ts", "project": "tsconfig.json", "parse_errors": [] },
+    { "path": "src/app.ts", "project": "tsconfig.json", "parse_errors": [] },
+    { "path": "src/lazy.ts", "project": "tsconfig.json", "parse_errors": [] }
+  ],
+  "symbols": [
+    {
+      "id": "src/models.ts#User",
+      "kind": "interface",
+      "exported": true,
+      "start_line": 1,
+      "end_line": 3,
+      "signature": "User"
+    },
+    {
+      "id": "src/models.ts#User.id",
+      "kind": "property",
+      "exported": true,
+      "start_line": 2,
+      "end_line": 2,
+      "signature": "number"
+    },
+    {
+      "id": "src/models.ts#Role",
+      "kind": "type_alias",
+      "exported": true,
+      "start_line": 5,
+      "end_line": 5,
+      "signature": "\"admin\" | \"user\""
+    },
+    {
+      "id": "src/store.ts#Store",
+      "kind": "class",
+      "exported": true,
+      "start_line": 3,
+      "end_line": 9,
+      "signature": "new () => Store"
+    },
+    {
+      "id": "src/store.ts#Store.users",
+      "kind": "property",
+      "exported": true,
+      "start_line": 4,
+      "end_line": 4
+    },
+    {
+      "id": "src/store.ts#Store.find",
+      "kind": "method",
+      "exported": true,
+      "start_line": 6,
+      "end_line": 8
+    },
+    {
+      "id": "src/store.ts#createStore",
+      "kind": "function",
+      "exported": true,
+      "start_line": 11,
+      "end_line": 13,
+      "signature": "() => Store"
+    },
+    {
+      "id": "src/app.ts#Admin",
+      "kind": "type_alias",
+      "exported": true,
+      "start_line": 7,
+      "end_line": 7,
+      "signature": "\"admin\" | \"user\""
+    },
+    {
+      "id": "src/app.ts#run",
+      "kind": "function",
+      "exported": true,
+      "start_line": 9,
+      "end_line": 14,
+      "signature": "() => number"
+    },
+    {
+      "id": "src/lazy.ts#lazy",
+      "kind": "variable",
+      "exported": true,
+      "start_line": 1,
+      "end_line": 1,
+      "signature": "number"
+    }
+  ],
+  "edges": [
+    { "source": "file:src/store.ts", "target": "file:src/models.ts", "kind": "imports", "line": 1 },
+    {
+      "source": "src/store.ts#Store.users",
+      "target": "src/models.ts#User",
+      "kind": "type_reference",
+      "line": 4
+    },
+    {
+      "source": "src/store.ts#Store.find",
+      "target": "src/models.ts#User",
+      "kind": "type_reference",
+      "line": 6
+    },
+    {
+      "source": "src/store.ts#Store.find",
+      "target": "src/store.ts#Store.users",
+      "kind": "references",
+      "line": 7
+    },
+    {
+      "source": "src/store.ts#Store.find",
+      "target": "src/models.ts#User.id",
+      "kind": "references",
+      "line": 7
+    },
+    {
+      "source": "src/store.ts#createStore",
+      "target": "src/store.ts#Store",
+      "kind": "type_reference",
+      "line": 11
+    },
+    {
+      "source": "src/store.ts#createStore",
+      "target": "src/store.ts#Store",
+      "kind": "calls",
+      "line": 12
+    },
+    { "source": "file:src/app.ts", "target": "file:src/store.ts", "kind": "imports", "line": 1 },
+    { "source": "file:src/app.ts", "target": "external:extpkg", "kind": "imports", "line": 2 },
+    { "source": "file:src/app.ts", "target": "file:src/models.ts", "kind": "imports", "line": 5 },
+    { "source": "file:src/app.ts", "target": "file:src/models.ts", "kind": "imports", "line": 7 },
+    {
+      "source": "src/app.ts#Admin",
+      "target": "src/models.ts#Role",
+      "kind": "type_reference",
+      "line": 7
+    },
+    {
+      "source": "src/app.ts#run",
+      "target": "src/store.ts#createStore",
+      "kind": "calls",
+      "line": 10
+    },
+    {
+      "source": "src/app.ts#run",
+      "target": "src/store.ts#Store.find",
+      "kind": "calls",
+      "line": 11
+    },
+    { "source": "src/app.ts#run", "target": "external:extpkg#helper", "kind": "calls", "line": 11 },
+    { "source": "file:src/app.ts", "target": "file:src/lazy.ts", "kind": "imports", "line": 12 },
+    {
+      "source": "src/app.ts#run",
+      "target": "src/models.ts#User.id",
+      "kind": "references",
+      "line": 13
+    }
+  ],
+  "unresolved": [
+    { "file": "src/app.ts", "line": 3, "specifier": "./ghost" },
+    { "file": "src/app.ts", "line": 4, "specifier": "./data.json" }
+  ]
+}

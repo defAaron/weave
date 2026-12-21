@@ -1,0 +1,78 @@
+{
+  "projects": ["a/tsconfig.json", "b/tsconfig.json"],
+  "files": [
+    { "path": "a/main.ts", "project": "a/tsconfig.json", "parse_errors": [] },
+    { "path": "b/main.ts", "project": "b/tsconfig.json", "parse_errors": [] },
+    {
+      "path": "b/broken.ts",
+      "project": "b/tsconfig.json",
+      "parse_errors": ["line 5: Expression expected."]
+    },
+    { "path": "shared/util.ts", "project": "a/tsconfig.json", "parse_errors": [] },
+    { "path": "loose.ts", "project": null, "parse_errors": [] }
+  ],
+  "symbols": [
+    {
+      "id": "a/main.ts#a",
+      "kind": "variable",
+      "exported": true,
+      "start_line": 3,
+      "end_line": 3,
+      "signature": "number"
+    },
+    {
+      "id": "b/main.ts#b",
+      "kind": "variable",
+      "exported": true,
+      "start_line": 3,
+      "end_line": 3,
+      "signature": "number"
+    },
+    {
+      "id": "b/main.ts#wrong",
+      "kind": "variable",
+      "exported": false,
+      "start_line": 4,
+      "end_line": 4,
+      "signature": "number"
+    },
+    {
+      "id": "b/broken.ts#ok",
+      "kind": "function",
+      "exported": true,
+      "start_line": 1,
+      "end_line": 3,
+      "signature": "() => number"
+    },
+    {
+      "id": "b/broken.ts#bad",
+      "kind": "variable",
+      "exported": true,
+      "start_line": 5,
+      "end_line": 5
+    },
+    {
+      "id": "shared/util.ts#twice",
+      "kind": "function",
+      "exported": true,
+      "start_line": 1,
+      "end_line": 3,
+      "signature": "(n: number) => number"
+    },
+    {
+      "id": "loose.ts#loose",
+      "kind": "function",
+      "exported": true,
+      "start_line": 1,
+      "end_line": 3,
+      "signature": "() => string"
+    }
+  ],
+  "edges": [
+    { "source": "file:a/main.ts", "target": "file:shared/util.ts", "kind": "imports", "line": 1 },
+    { "source": "a/main.ts#a", "target": "shared/util.ts#twice", "kind": "calls", "line": 3 },
+    { "source": "file:b/main.ts", "target": "file:shared/util.ts", "kind": "imports", "line": 1 },
+    { "source": "b/main.ts#b", "target": "shared/util.ts#twice", "kind": "calls", "line": 3 }
+  ],
+  "unresolved": []
+}
