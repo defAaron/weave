@@ -10,6 +10,11 @@ before it.
 A statistic may return None for a resample on which it is undefined (for example a ratio whose
 denominator resamples to 0). Such resamples are dropped; if every resample is dropped the interval
 is None. Intervals are None for fewer than two observations.
+
+Proportions are not bootstrapped: a sample of all successes resamples only to all successes, so
+the percentile interval of 3 of 3 is [1, 1]. Rates use the Wilson score interval, and differences
+of rates use Newcombe's score intervals built from it (unpaired, or paired by seed). All three
+stay inside [0, 1] or [-1, 1] and have nonzero width at 0 of n and n of n.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ from __future__ import annotations
 import math
 import random
 from collections.abc import Callable, Sequence
+from statistics import NormalDist
 from typing import TypeVar
 
 T = TypeVar("T")
@@ -165,3 +171,77 @@ def cohen_kappa(a: Sequence[bool], b: Sequence[bool]) -> float | None:
     if expected == 1:
         return None
     return (observed - expected) / (1 - expected)
+
+
+# -- proportions --------------------------------------------------------------------------------
+
+
+def _z(confidence: float) -> float:
+    if not 0 < confidence < 1:
+        raise ValueError("confidence must be between 0 and 1")
+    return NormalDist().inv_cdf((1 + confidence) / 2)
+
+
+def wilson_interval(successes: int, n: int, confidence: float) -> Interval | None:
+    """Wilson score interval for ``successes`` of ``n``. None when ``n`` is 0."""
+    if n < 0 or not 0 <= successes <= n:
+        raise ValueError("need 0 <= successes <= n")
+    if n == 0:
+        return None
+    z = _z(confidence)
+    p = successes / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    # Exact at the ends: rounding must not put 0 of n above 0 or n of n below 1.
+    low = 0.0 if successes == 0 else max(0.0, centre - half)
+    high = 1.0 if successes == n else min(1.0, centre + half)
+    return (low, high)
+
+
+def newcombe_unpaired(
+    successes_a: int, n_a: int, successes_b: int, n_b: int, confidence: float
+) -> Interval | None:
+    """Newcombe's hybrid score interval (his method 10, 1998) for p_b - p_a, from independent
+    samples. None when either sample is empty."""
+    wa = wilson_interval(successes_a, n_a, confidence)
+    wb = wilson_interval(successes_b, n_b, confidence)
+    if wa is None or wb is None:
+        return None
+    pa, pb = successes_a / n_a, successes_b / n_b
+    d = pb - pa
+    low = d - math.sqrt((pb - wb[0]) ** 2 + (wa[1] - pa) ** 2)
+    high = d + math.sqrt((wb[1] - pb) ** 2 + (pa - wa[0]) ** 2)
+    return (max(-1.0, low), min(1.0, high))
+
+
+def newcombe_paired(a: Sequence[bool], b: Sequence[bool], confidence: float) -> Interval | None:
+    """Newcombe's score interval for p_b - p_a from paired outcomes (his method 10 for paired
+    data, 1998), with the continuity-corrected correlation he recommends. None when empty."""
+    if len(a) != len(b):
+        raise ValueError("paired samples differ in length")
+    n = len(a)
+    if n == 0:
+        return None
+    # 2x2 table with b as the first measurement: e = both, f = b only, g = a only, h = neither.
+    e = sum(x and y for x, y in zip(a, b, strict=True))
+    f = sum(y and not x for x, y in zip(a, b, strict=True))
+    g = sum(x and not y for x, y in zip(a, b, strict=True))
+    h = n - e - f - g
+    w1 = wilson_interval(e + f, n, confidence)
+    w2 = wilson_interval(e + g, n, confidence)
+    assert w1 is not None and w2 is not None
+    p1, p2 = (e + f) / n, (e + g) / n
+    product = (e + f) * (g + h) * (e + g) * (f + h)
+    if product == 0:
+        phi = 0.0
+    else:
+        cross = e * h - f * g
+        numerator = max(cross - n / 2, 0.0) if cross > 0 else float(cross)
+        phi = numerator / math.sqrt(product)
+    d = p1 - p2
+    dl2 = (p1 - w1[0]) ** 2 - 2 * phi * (p1 - w1[0]) * (w2[1] - p2) + (w2[1] - p2) ** 2
+    du2 = (w1[1] - p1) ** 2 - 2 * phi * (w1[1] - p1) * (p2 - w2[0]) + (p2 - w2[0]) ** 2
+    low = d - math.sqrt(max(dl2, 0.0))
+    high = d + math.sqrt(max(du2, 0.0))
+    return (max(-1.0, low), min(1.0, high))
