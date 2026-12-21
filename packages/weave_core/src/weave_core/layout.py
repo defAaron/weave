@@ -22,6 +22,12 @@
       diagnostic-grade.json          GradeResult without the out-of-bounds edits that failed the
                                      combination; never a result, and never next to grade.json
       FINALIZED                      marker; afterwards the directory is read-only
+      coordination/reports/*.json    ConflictReport per file, written by the coordination engine
+                                     (Stage 8); absent in runs without one
+
+    runs/_labels/<run_id>/<labeler>.json
+                                     RunLabels (Stage 6), kept outside the sealed run directory.
+                                     '_labels' cannot be a run id. Never overwritten.
 
 Run directories are never committed (``runs/`` is git-ignored) and never mounted into sandboxes.
 """
@@ -124,3 +130,17 @@ class RunLayout:
     @property
     def finalized_marker(self) -> Path:
         return self.root / "FINALIZED"
+
+    @property
+    def conflict_reports(self) -> Path:
+        return self.root / "coordination" / "reports"
+
+
+LABELS_DIR = "_labels"
+
+
+def label_file(runs_dir: Path, run_id: str, labeler: str) -> Path:
+    """Where one labeler's RunLabels for one run live: beside the run, never inside it."""
+    check_id(run_id, RUN_ID_RE, "run id")
+    check_id(labeler, AGENT_ID_RE, "labeler")
+    return runs_dir / LABELS_DIR / run_id / f"{labeler}.json"
