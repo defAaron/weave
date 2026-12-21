@@ -1,0 +1,226 @@
+{
+  "schema_version": "1",
+  "scope": "full",
+  "revision": null,
+  "extractor": {
+    "name": "hand-written",
+    "version": "0",
+    "typescript_version": "5.9.3"
+  },
+  "projects": [
+    "services/payment-service/tsconfig.json",
+    "services/event-delivery/tsconfig.json",
+    "services/order-service/tsconfig.json"
+  ],
+  "files": [
+    {
+      "path": "services/event-delivery/src/publish.ts",
+      "sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "project": "services/event-delivery/tsconfig.json",
+      "parse_errors": []
+    },
+    {
+      "path": "services/payment-service/src/ledger.ts",
+      "sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "project": "services/payment-service/tsconfig.json",
+      "parse_errors": []
+    },
+    {
+      "path": "services/payment-service/src/refund.ts",
+      "sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "project": "services/payment-service/tsconfig.json",
+      "parse_errors": []
+    },
+    {
+      "path": "services/order-service/src/client.ts",
+      "sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+      "project": "services/order-service/tsconfig.json",
+      "parse_errors": []
+    }
+  ],
+  "symbols": [
+    {
+      "id": "services/event-delivery/src/publish.ts#Event",
+      "kind": "interface",
+      "name": "Event",
+      "qualified_name": "Event",
+      "file": "services/event-delivery/src/publish.ts",
+      "start_line": 1,
+      "end_line": 4,
+      "exported": true,
+      "signature": "{ type: string; orderId: string }",
+      "signature_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "services/event-delivery/src/publish.ts#publish",
+      "kind": "function",
+      "name": "publish",
+      "qualified_name": "publish",
+      "file": "services/event-delivery/src/publish.ts",
+      "start_line": 6,
+      "end_line": 12,
+      "exported": true,
+      "signature": "(event: Event) => Promise<void>",
+      "signature_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "id": "services/event-delivery/src/publish.ts#encode",
+      "kind": "function",
+      "name": "encode",
+      "qualified_name": "encode",
+      "file": "services/event-delivery/src/publish.ts",
+      "start_line": 14,
+      "end_line": 16,
+      "exported": false,
+      "signature": "(event: Event) => string",
+      "signature_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    {
+      "id": "services/payment-service/src/ledger.ts#postEntry",
+      "kind": "function",
+      "name": "postEntry",
+      "qualified_name": "postEntry",
+      "file": "services/payment-service/src/ledger.ts",
+      "start_line": 1,
+      "end_line": 5,
+      "exported": true,
+      "signature": "(amountCents: number) => Promise<void>",
+      "signature_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    {
+      "id": "services/payment-service/src/refund.ts#refund",
+      "kind": "function",
+      "name": "refund",
+      "qualified_name": "refund",
+      "file": "services/payment-service/src/refund.ts",
+      "start_line": 4,
+      "end_line": 14,
+      "exported": true,
+      "signature": "(orderId: string, amountCents: number) => Promise<void>",
+      "signature_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "id": "services/payment-service/src/refund.ts#RefundService",
+      "kind": "class",
+      "name": "RefundService",
+      "qualified_name": "RefundService",
+      "file": "services/payment-service/src/refund.ts",
+      "start_line": 16,
+      "end_line": 24,
+      "exported": true,
+      "signature": null,
+      "signature_hash": null
+    },
+    {
+      "id": "services/payment-service/src/refund.ts#RefundService.run",
+      "kind": "method",
+      "name": "run",
+      "qualified_name": "RefundService.run",
+      "file": "services/payment-service/src/refund.ts",
+      "start_line": 18,
+      "end_line": 22,
+      "exported": false,
+      "signature": "(orderId: string) => Promise<void>",
+      "signature_hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    {
+      "id": "services/order-service/src/client.ts#cancelOrder",
+      "kind": "function",
+      "name": "cancelOrder",
+      "qualified_name": "cancelOrder",
+      "file": "services/order-service/src/client.ts",
+      "start_line": 3,
+      "end_line": 9,
+      "exported": true,
+      "signature": "(orderId: string) => Promise<void>",
+      "signature_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "edges": [
+    {
+      "source": "file:services/payment-service/src/refund.ts",
+      "target": "file:services/event-delivery/src/publish.ts",
+      "kind": "imports",
+      "file": "services/payment-service/src/refund.ts",
+      "line": 1
+    },
+    {
+      "source": "file:services/payment-service/src/refund.ts",
+      "target": "file:services/payment-service/src/ledger.ts",
+      "kind": "imports",
+      "file": "services/payment-service/src/refund.ts",
+      "line": 2
+    },
+    {
+      "source": "services/payment-service/src/refund.ts#refund",
+      "target": "services/event-delivery/src/publish.ts#Event",
+      "kind": "type_reference",
+      "file": "services/payment-service/src/refund.ts",
+      "line": 5
+    },
+    {
+      "source": "services/payment-service/src/refund.ts#refund",
+      "target": "services/payment-service/src/ledger.ts#postEntry",
+      "kind": "calls",
+      "file": "services/payment-service/src/refund.ts",
+      "line": 8
+    },
+    {
+      "source": "services/payment-service/src/refund.ts#refund",
+      "target": "services/event-delivery/src/publish.ts#publish",
+      "kind": "calls",
+      "file": "services/payment-service/src/refund.ts",
+      "line": 11
+    },
+    {
+      "source": "services/payment-service/src/refund.ts#refund",
+      "target": "services/event-delivery/src/publish.ts#publish",
+      "kind": "calls",
+      "file": "services/payment-service/src/refund.ts",
+      "line": 9
+    },
+    {
+      "source": "services/payment-service/src/refund.ts#RefundService.run",
+      "target": "services/payment-service/src/refund.ts#refund",
+      "kind": "calls",
+      "file": "services/payment-service/src/refund.ts",
+      "line": 20
+    },
+    {
+      "source": "services/event-delivery/src/publish.ts#publish",
+      "target": "services/event-delivery/src/publish.ts#encode",
+      "kind": "calls",
+      "file": "services/event-delivery/src/publish.ts",
+      "line": 8
+    },
+    {
+      "source": "services/event-delivery/src/publish.ts#publish",
+      "target": "external:node:crypto#randomUUID",
+      "kind": "calls",
+      "file": "services/event-delivery/src/publish.ts",
+      "line": 7
+    },
+    {
+      "source": "services/event-delivery/src/publish.ts#encode",
+      "target": "services/event-delivery/src/publish.ts#Event",
+      "kind": "type_reference",
+      "file": "services/event-delivery/src/publish.ts",
+      "line": 14
+    },
+    {
+      "source": "file:services/order-service/src/client.ts",
+      "target": "file:services/payment-service/src/refund.ts",
+      "kind": "imports",
+      "file": "services/order-service/src/client.ts",
+      "line": 1
+    },
+    {
+      "source": "services/order-service/src/client.ts#cancelOrder",
+      "target": "services/payment-service/src/refund.ts#refund",
+      "kind": "calls",
+      "file": "services/order-service/src/client.ts",
+      "line": 6
+    }
+  ],
+  "unresolved": []
+}
