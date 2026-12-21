@@ -1,0 +1,5 @@
+{
+  "name": "extpkg",
+  "version": "1.0.0",
+  "types": "index.d.ts"
+}
