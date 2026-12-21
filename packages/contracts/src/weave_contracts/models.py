@@ -50,6 +50,14 @@ from weave_contracts.generated.run_summary_schema import (
     TokenCounts,
     UsageTotals,
 )
+from weave_contracts.generated.symbol_index_schema import (
+    CodeEdge,
+    CodeSymbol,
+    ExtractorInfo,
+    SourceFile,
+    SymbolIndex,
+    Unresolved,
+)
 from weave_contracts.generated.trace_event_schema import TraceEvent
 from weave_contracts.generated.traceability_schema import Traceability, TracedCheck
 
@@ -60,6 +68,8 @@ __all__ = [
     "BootstrapSettings",
     "Budget",
     "CheckResult",
+    "CodeEdge",
+    "CodeSymbol",
     "CombinationSummary",
     "Comparison",
     "Configuration",
@@ -79,6 +89,7 @@ __all__ = [
     "Experiment",
     "ExperimentMetrics",
     "ExperimentRecord",
+    "ExtractorInfo",
     "FailureLabel",
     "GradeResult",
     "GraderOutput",
@@ -91,8 +102,10 @@ __all__ = [
     "RunManifest",
     "RunSummary",
     "ServiceCheck",
+    "SourceFile",
     "SpendApproval",
     "Subtask",
+    "SymbolIndex",
     "TamperFlag",
     "TokenCounts",
     "TokenEstimates",
@@ -102,5 +115,6 @@ __all__ = [
     "Traceability",
     "TracedCheck",
     "TrueConflict",
+    "Unresolved",
     "UsageTotals",
 ]

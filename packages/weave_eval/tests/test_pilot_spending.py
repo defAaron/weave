@@ -40,6 +40,10 @@ PILOT_DIR = ROOT / "experiments" / "payments-v1-pilot-01"
 FAKE_API = ROOT / "packages/weave_core/tests/adapters/fake_messages_api.py"
 EXAMPLE_GRADE = ROOT / "packages/contracts/examples/valid/grade-result.json"
 CEILING = 5.0
+APPROVED = {
+    "canary": {"approved_ceiling_usd": 5, "approved_by": "Aaron Dutta", "date": "2026-12-21"},
+    "pilot": {"approved_ceiling_usd": None, "approved_by": None, "date": None},
+}
 TYPES = {
     "input": "input_tokens",
     "output": "output_tokens",
@@ -54,7 +58,8 @@ class Pilot:
         self.sessions = LocalSessions()
         for name in ("canary", "pilot"):
             data = yaml.safe_load((PILOT_DIR / f"{name}.yaml").read_text())
-            assert set(data["approval"].values()) == {None}  # the real files stay unapproved
+            # Only the canary is approved. The pilot stays unapproved until a person approves it.
+            assert data["approval"] == APPROVED[name]
             assert data["budget"]["ceiling_usd"] == CEILING
             data["environment"]["path"] = str((PILOT_DIR / data["environment"]["path"]).resolve())
             data["approval"] = {

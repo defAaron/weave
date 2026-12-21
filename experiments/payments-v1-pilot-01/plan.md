@@ -1,6 +1,6 @@
 # payments-v1 pilot 01: calibration of Baselines A and B
 
-**Status:** draft, not approved. No paid run may start until the approval block at the end is filled in.
+**Status:** the canary is approved (USD 5 shared ceiling, 2026-12-21). The pilot is not approved: no pilot run may start until its approval block is filled in.
 
 Stage 5, step 2 of [ROADMAP.md](../../docs/ROADMAP.md). Follows the lifecycle in
 [WORKFLOW.md §3](../../docs/WORKFLOW.md#3-evaluation-experiment-lifecycle).
@@ -215,6 +215,7 @@ value above the observed one.
 | Field | Value |
 |---|---|
 | Requested ceiling | USD 5 (4.50 for six runs, 0.30 canary, 0.20 for overshoot) |
-| Approved ceiling | |
-| Approved by | |
-| Date | |
+| Approved ceiling | USD 5, shared by the canary and the pilot. Approved for the canary only so far |
+| Approved by | Aaron Dutta |
+| Date | 2026-12-21 |
+| Pilot | Not approved. `pilot.yaml` keeps a blank approval block |

@@ -1,0 +1,70 @@
+{
+  "schema_version": "1",
+  "scope": "full",
+  "revision": "1111111111111111111111111111111111111111",
+  "extractor": {
+    "name": "weave-extractor",
+    "version": "0.1.0",
+    "typescript_version": "5.9.3"
+  },
+  "projects": [
+    "payment-service/tsconfig.json"
+  ],
+  "files": [
+    {
+      "path": "payment-service/src/refund.ts",
+      "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "project": "payment-service/tsconfig.json",
+      "parse_errors": []
+    },
+    {
+      "path": "payment-service/src/ledger-client.ts",
+      "sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "project": "payment-service/tsconfig.json",
+      "parse_errors": []
+    }
+  ],
+  "symbols": [
+    {
+      "id": "payment-service/src/refund.ts#refund",
+      "kind": "function",
+      "name": "refund",
+      "qualified_name": "refund",
+      "file": "payment-service/src/refund.ts",
+      "start_line": 3,
+      "end_line": 12,
+      "exported": true,
+      "signature": "(orderId: string, amountCents: number) => Promise<void>",
+      "signature_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    {
+      "id": "payment-service/src/ledger-client.ts#postEntry",
+      "kind": "function",
+      "name": "postEntry",
+      "qualified_name": "postEntry",
+      "file": "payment-service/src/ledger-client.ts",
+      "start_line": 1,
+      "end_line": 5,
+      "exported": true,
+      "signature": "(amountCents: number) => Promise<void>",
+      "signature_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+  ],
+  "edges": [
+    {
+      "source": "file:payment-service/src/refund.ts",
+      "target": "file:payment-service/src/ledger-client.ts",
+      "kind": "imports",
+      "file": "payment-service/src/refund.ts",
+      "line": 1
+    },
+    {
+      "source": "payment-service/src/refund.ts#refund",
+      "target": "payment-service/src/ledger-client.ts#postEntry",
+      "kind": "calls",
+      "file": "payment-service/src/refund.ts",
+      "line": 9
+    }
+  ],
+  "unresolved": []
+}

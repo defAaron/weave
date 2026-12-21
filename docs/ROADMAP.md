@@ -180,6 +180,8 @@ Tags: `orchestration` `branch`
 
 **Exit:** a diff in one worktree updates the graph within a latency budget; extraction tests pass.
 
+**Status:** both parts of the exit pass locally. The extractor matches hand-written expectations on 4 fixture projects. One-file edits to payments-v1 update the graph in 1.0 to 1.2 s at p95 (20 edits, several runs on one laptop, 2026-12-21), within a 2 s budget, and every update equals a full rebuild. Not yet used by any coordination code (Stage 8). On payments-v1 the graph has no code edges between the three service owners: they talk over HTTP and events, so Stage 8 needs contract and payload checks for cross-service conflicts.
+
 ### Stage 8: Coordination engine (headless)
 
 Tags: `orchestration` `branch`

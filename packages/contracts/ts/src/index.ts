@@ -12,6 +12,7 @@ import graderOutput from "../../schemas/grader-output.schema.json" with { type: 
 import runLabels from "../../schemas/run-labels.schema.json" with { type: "json" };
 import runManifest from "../../schemas/run-manifest.schema.json" with { type: "json" };
 import runSummary from "../../schemas/run-summary.schema.json" with { type: "json" };
+import symbolIndex from "../../schemas/symbol-index.schema.json" with { type: "json" };
 import traceEvent from "../../schemas/trace-event.schema.json" with { type: "json" };
 import traceability from "../../schemas/traceability.schema.json" with { type: "json" };
 
@@ -24,6 +25,7 @@ export type { GraderOutput } from "./generated/grader-output.js";
 export type { RunLabels } from "./generated/run-labels.js";
 export type { RunManifest } from "./generated/run-manifest.js";
 export type { RunSummary } from "./generated/run-summary.js";
+export type { SymbolIndex } from "./generated/symbol-index.js";
 export type { TraceEvent } from "./generated/trace-event.js";
 export type { Traceability } from "./generated/traceability.js";
 
@@ -39,6 +41,7 @@ export const schemas = {
   "run-summary": runSummary,
   "experiment-metrics": experimentMetrics,
   "run-labels": runLabels,
+  "symbol-index": symbolIndex,
 } as const;
 
 export type SchemaName = keyof typeof schemas;

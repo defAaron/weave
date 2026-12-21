@@ -29,6 +29,7 @@ SCHEMA_NAMES: Final = (
     "run-summary",
     "experiment-metrics",
     "run-labels",
+    "symbol-index",
 )
 
 
