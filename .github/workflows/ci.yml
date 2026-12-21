@@ -22,6 +22,16 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --all-packages --locked
+      # weave_coord's extractor wrapper tests run the Node CLI built from
+      # packages/weave_coord/extractor (dist/ is not committed).
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the TypeScript extractor
+        run: pnpm --filter @weave/extractor build
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy packages services
@@ -38,6 +48,8 @@ jobs:
         env:
           # A missing Docker daemon fails the job instead of skipping the Docker tests.
           WEAVE_REQUIRE_DOCKER_TESTS: "1"
+          # Likewise a missing Node or extractor build fails instead of skipping its tests.
+          WEAVE_REQUIRE_EXTRACTOR: "1"
       - name: Validate example environment
         run: uv run weave-eval validate-env packages/weave_eval/tests/fixtures/envs/example-env
 

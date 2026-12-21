@@ -1,0 +1,23 @@
+{
+  "name": "@weave/extractor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript Compiler API extractor: writes a symbol-index for a tree of TypeScript code.",
+  "bin": {
+    "weave-extractor": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.build.json && vitest run"
+  },
+  "dependencies": {
+    "typescript": "5.9.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@weave/contracts": "workspace:*",
+    "vitest": "^5.1.2"
+  }
+}
