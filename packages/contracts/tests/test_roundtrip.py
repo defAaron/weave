@@ -17,6 +17,7 @@ from weave_contracts.models import (
     GraderOutput,
     RunManifest,
     RunSummary,
+    SymbolIndex,
     Traceability,
     TraceEvent,
 )
@@ -33,6 +34,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "traceability": Traceability,
     "experiment": Experiment,
     "run-summary": RunSummary,
+    "symbol-index": SymbolIndex,
 }
 VALID = sorted((EXAMPLES / "valid").glob("*.json"))
 INVALID = sorted((EXAMPLES / "invalid").glob("*.json"))
