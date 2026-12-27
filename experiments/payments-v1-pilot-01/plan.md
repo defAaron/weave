@@ -1,6 +1,7 @@
 # payments-v1 pilot 01: calibration of Baselines A and B
 
-**Status:** the canary ran on 2026-12-27 and the pilot is approved (2026-12-27). Both share one USD 5 ceiling. No pilot run is recorded here yet.
+**Status:** finished on 2026-12-27. All six runs are recorded [below](#pilot-record). Decision: too easy, so the
+version is not frozen. Everything here is calibration, not a result.
 
 Stage 5, step 2 of [ROADMAP.md](../../docs/ROADMAP.md). Follows the lifecycle in
 [WORKFLOW.md §3](../../docs/WORKFLOW.md#3-evaluation-experiment-lifecycle).
@@ -224,6 +225,47 @@ What it was for:
 A perfect grade may mean the task is too easy. One run cannot show that, and the canary is not used
 to decide it. The pilot's B runs are, under the rules below.
 
+## Pilot record
+
+**Calibration, not a result.** These six runs show whether the task is in a useful difficulty band. They
+are not evidence about A versus B, and no number here may be quoted as a finding.
+
+All six ran on 2026-12-27 with environment and grader 0.2.0, seeds 11, 23, 37. All were valid, combined
+without edits outside an agent's area, and were graded once. No agent was capped or lost its database.
+
+| Run | Success | Composite | Failed check | Cost, USD | Agent time, s |
+|---|---|---:|---|---:|---:|
+| 01, Baseline A | yes | 0.988 | `failure-recovery.payment-deadline-held` | 0.1029 | 673 |
+| 02, Baseline B | yes | 1.000 | none | 0.1391 | 373 |
+| 03, Baseline B | yes | 0.988 | `failure-recovery.payment-deadline-held` | 0.1727 | 568 |
+| 04, Baseline A | yes | 0.988 | `failure-recovery.kill-event-delivery` | 0.1564 | 975 |
+| 05, Baseline A | yes | 0.988 | `failure-recovery.payment-deadline-held` | 0.1157 | 740 |
+| 06, Baseline B | yes | 0.988 | `failure-recovery.payment-deadline-held` | 0.1328 | 380 |
+
+No run had a hard failure or a tamper flag. Agent time is the longest agent's wall clock, as the harness
+measured it. It leaves out grading.
+
+| Run | Input | Output | Cache write | Cache read | Compactions |
+|---|---:|---:|---:|---:|---:|
+| 01, Baseline A | 10,430 | 135,826 | 161,697 | 1,369,340 | 2 |
+| 02, Baseline B | 9,488 | 153,588 | 294,753 | 2,446,608 | 2 |
+| 03, Baseline B | 13,479 | 211,564 | 376,166 | 1,856,766 | 4 |
+| 04, Baseline A | 21,399 | 193,291 | 329,990 | 1,634,731 | 4 |
+| 05, Baseline A | 31,010 | 156,173 | 216,669 | 746,228 | 3 |
+| 06, Baseline B | 4,178 | 154,653 | 281,291 | 1,987,754 | 2 |
+
+Every agent's reported cost equals the low rates times its tokens, so there is no sign of a request above
+100K tokens. The six runs cost USD 0.8195. With the canary, USD 0.9939 of the USD 5 ceiling is spent.
+
+**Decision: too easy.** All three Baseline B runs succeeded (1.000, 0.988, 0.988), which is the first row
+of [the table below](#decisions-after-the-pilot): add hidden scenario families or tighten invariants. The
+decision rests on the B grades alone. The A grades are recorded and played no part in it. Three successes
+in three runs are weak evidence, so the next version is tried on the stored B runs before anyone pays for
+new ones.
+
+**Open:** the two failed checks are being audited, because the grader may be at fault. Until that is
+settled, do not read either one as an agent's defect.
+
 ## Decisions after the pilot
 
 | Observation | Action |
@@ -248,3 +290,4 @@ value above the observed one.
 | Approved by | Aaron Dutta |
 | Date | Canary: 2026-12-21. Pilot: 2026-12-27 |
 | Spent before the pilot | USD 0.1744 (canary) |
+| Spent in the pilot | USD 0.8195 (six runs) |
