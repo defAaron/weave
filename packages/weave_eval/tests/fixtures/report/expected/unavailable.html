@@ -42,11 +42,12 @@
 <h2>Cost and tokens</h2>
 <p>Cost is the main comparison; tokens explain it. Cost is the CLI&#x27;s reported list price, not an invoice.</p>
 <table>
-<tr><th>Configuration</th><th>Capped runs</th><th>Cost per run (USD)</th><th>Total cost, all runs (USD)</th><th>Cost per successful run (USD)</th><th>Cost of valid runs (USD)</th><th>Successful runs</th></tr>
-<tr><td>baseline-a</td><td>1</td><td>1.5000 [1.0000, 2.0000] (n=2, missing=1; interval unreliable: under five runs)</td><td>unavailable: a run&#x27;s cost is missing</td><td>unavailable: undefined: no successful run</td><td>unavailable</td><td>0</td></tr>
-<tr><td>baseline-b</td><td>0</td><td>3.0000 [1.0000, 5.0000] (n=2, missing=2; interval unreliable: under five runs)</td><td>unavailable: a run&#x27;s cost is missing</td><td>unavailable: undefined: no successful run</td><td>unavailable</td><td>0</td></tr>
+<tr><th>Configuration</th><th>Capped runs</th><th>Cost per run (USD)</th><th>Agent time per run (s)</th><th>Total cost, all runs (USD)</th><th>Cost per successful run (USD)</th><th>Cost of valid runs (USD)</th><th>Successful runs</th></tr>
+<tr><td>baseline-a</td><td>1</td><td>1.5000 [1.0000, 2.0000] (n=2, missing=1; interval unreliable: under five runs)</td><td>200.0 [100.0, 300.0] (n=3; interval unreliable: under five runs)</td><td>unavailable: a run&#x27;s cost is missing</td><td>unavailable: undefined: no successful run</td><td>unavailable</td><td>0</td></tr>
+<tr><td>baseline-b</td><td>0</td><td>3.0000 [1.0000, 5.0000] (n=2, missing=2; interval unreliable: under five runs)</td><td>unavailable: unavailable for all 4 runs (n=0, missing=4)</td><td>unavailable: a run&#x27;s cost is missing</td><td>unavailable: undefined: no successful run</td><td>unavailable</td><td>0</td></tr>
 </table>
 <p>Total cost includes invalid runs. Cost per successful run is the cost of all valid runs, failures included, divided by successful runs.</p>
+<p>Agent time is the wall clock of a run&#x27;s longest agent session. Combining and grading the work are left out.</p>
 <p>Caution: capped runs stopped on their budget, so their cost understates what finishing would have cost. Do not treat their cost as the cost of the task.</p>
 <p>Mean tokens per run, one column per type. The four types are never added together: cache reads are cheap and would dominate a combined count.</p>
 <table>
@@ -59,11 +60,23 @@
 <tr><th>Configuration</th><th>Reference</th><th>Input</th><th>Output</th><th>Cache write</th><th>Cache read</th></tr>
 <tr><td>baseline-b</td><td>baseline-a</td><td>2.222 [0.667, 4.667] (n=3, missing=1; interval unreliable: under five runs)</td><td>2.222 [0.667, 4.667] (n=3, missing=1; interval unreliable: under five runs)</td><td>2.222 [0.667, 4.667] (n=3, missing=1; interval unreliable: under five runs)</td><td>unavailable: numerator tokens unavailable (n=0, missing=4)</td></tr>
 </table>
-<p>Wall clock and tool calls, mean per run:</p>
+<p>Tool calls, mean per run:</p>
 <table>
-<tr><th>Configuration</th><th>Wall clock (s)</th><th>Tool calls</th></tr>
-<tr><td>baseline-a</td><td>200.0 [100.0, 300.0] (n=3; interval unreliable: under five runs)</td><td>20.0 [10.0, 30.0] (n=3; interval unreliable: under five runs)</td></tr>
-<tr><td>baseline-b</td><td>unavailable: unavailable for all 4 runs (n=0, missing=4)</td><td>5.0 [5.0, 5.0] (n=4; interval unreliable: under five runs)</td></tr>
+<tr><th>Configuration</th><th>Tool calls</th></tr>
+<tr><td>baseline-a</td><td>20.0 [10.0, 30.0] (n=3; interval unreliable: under five runs)</td></tr>
+<tr><td>baseline-b</td><td>5.0 [5.0, 5.0] (n=4; interval unreliable: under five runs)</td></tr>
+</table>
+<p>Each run, invalid runs included:</p>
+<table>
+<tr><th>Run</th><th>Configuration</th><th>Valid</th><th>Success</th><th>Capped</th><th>Cost (USD)</th><th>Agent time (s)</th><th>Input</th><th>Output</th><th>Cache write</th><th>Cache read</th></tr>
+<tr><td>exp-m-a1</td><td>baseline-a</td><td>yes</td><td>yes</td><td>no</td><td>1.0000</td><td>100.0</td><td>100</td><td>10</td><td>20</td><td>200</td></tr>
+<tr><td>exp-m-a2</td><td>baseline-a</td><td>yes</td><td>no</td><td>yes</td><td>2.0000</td><td>200.0</td><td>200</td><td>20</td><td>40</td><td>400</td></tr>
+<tr><td>exp-m-a3</td><td>baseline-a</td><td>yes</td><td>yes</td><td>no</td><td>3.0000</td><td>300.0</td><td>unavailable</td><td>30</td><td>60</td><td>600</td></tr>
+<tr><td>exp-m-a4</td><td>baseline-a</td><td>no</td><td>—</td><td>no</td><td>0.5000</td><td>10.0</td><td>50</td><td>5</td><td>10</td><td>100</td></tr>
+<tr><td>exp-m-b1</td><td>baseline-b</td><td>yes</td><td>yes</td><td>no</td><td>4.0000</td><td>unavailable</td><td>300</td><td>30</td><td>60</td><td>unavailable</td></tr>
+<tr><td>exp-m-b2</td><td>baseline-b</td><td>yes</td><td>no</td><td>no</td><td>5.0000</td><td>unavailable</td><td>400</td><td>40</td><td>80</td><td>unavailable</td></tr>
+<tr><td>exp-m-b3</td><td>baseline-b</td><td>yes</td><td>no</td><td>no</td><td>unavailable</td><td>unavailable</td><td>500</td><td>50</td><td>100</td><td>unavailable</td></tr>
+<tr><td>exp-m-b4</td><td>baseline-b</td><td>yes</td><td>—</td><td>no</td><td>1.0000</td><td>unavailable</td><td>100</td><td>10</td><td>20</td><td>unavailable</td></tr>
 </table>
 <h2>Coordination</h2>
 <p>No configuration has a coordination engine; nothing to report.</p>

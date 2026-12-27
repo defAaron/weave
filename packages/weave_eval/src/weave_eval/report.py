@@ -35,6 +35,7 @@ from weave_contracts.models import (
 )
 
 __all__ = [
+    "AGENT_TIME_NOTE",
     "INTERVAL_NOTE",
     "OVERHEAD_NOT_RECORDED",
     "ROUNDING_NOTE",
@@ -68,6 +69,10 @@ INTERVAL_NOTE: Final = (
 CAPPED_CAUTION: Final = (
     "Caution: capped runs stopped on their budget, so their cost understates what finishing "
     "would have cost. Do not treat their cost as the cost of the task."
+)
+AGENT_TIME_NOTE: Final = (
+    "Agent time is the wall clock of a run's longest agent session. Combining and grading the "
+    "work are left out."
 )
 TOKEN_TYPES: Final = (
     ("input", "Input"),
@@ -396,6 +401,7 @@ def _cost(m: ExperimentMetrics, configs: Sequence[ConfigurationMetrics]) -> list
             c.configuration,
             str(c.capped_runs),
             estimate(c.cost_per_run_usd, usd),
+            estimate(c.wall_clock_s, dec1),
             _opt(c.cost_total_usd, usd, "unavailable: a run's cost is missing"),
             _cost_per_success(c.cost_per_successful_run_usd),
             _opt(c.cost_per_successful_run_usd.total_cost_usd, usd, "unavailable"),
@@ -414,6 +420,7 @@ def _cost(m: ExperimentMetrics, configs: Sequence[ConfigurationMetrics]) -> list
                 "Configuration",
                 "Capped runs",
                 "Cost per run (USD)",
+                "Agent time per run (s)",
                 "Total cost, all runs (USD)",
                 "Cost per successful run (USD)",
                 "Cost of valid runs (USD)",
@@ -425,6 +432,7 @@ def _cost(m: ExperimentMetrics, configs: Sequence[ConfigurationMetrics]) -> list
             "Total cost includes invalid runs. Cost per successful run is the cost of all valid "
             "runs, failures included, divided by successful runs."
         ),
+        Para(AGENT_TIME_NOTE),
     ]
     if any(c.capped_runs > 0 for c in configs):
         blocks.append(Para(CAPPED_CAUTION))
@@ -459,16 +467,48 @@ def _cost(m: ExperimentMetrics, configs: Sequence[ConfigurationMetrics]) -> list
     else:
         blocks.append(Para("No token ratios: no reference configuration."))
     blocks += [
-        Para("Wall clock and tool calls, mean per run:"),
+        Para("Tool calls, mean per run:"),
         _table(
-            ("Configuration", "Wall clock (s)", "Tool calls"),
+            ("Configuration", "Tool calls"),
+            [(c.configuration, estimate(c.tool_calls, dec1)) for c in configs],
+        ),
+        *_per_run(m),
+    ]
+    return blocks
+
+
+def _per_run(m: ExperimentMetrics) -> list[Block]:
+    if m.per_run is None:
+        return [Para("Per run: not in this metrics file. Compute the metrics again to add it.")]
+    none = "unavailable"
+    return [
+        Para("Each run, invalid runs included:"),
+        _table(
+            (
+                "Run",
+                "Configuration",
+                "Valid",
+                "Success",
+                "Capped",
+                "Cost (USD)",
+                "Agent time (s)",
+                *(label for _, label in TOKEN_TYPES),
+            ),
             [
-                (c.configuration, estimate(c.wall_clock_s, dec1), estimate(c.tool_calls, dec1))
-                for c in configs
+                (
+                    r.run_id,
+                    r.configuration,
+                    "yes" if r.valid else "no",
+                    DASH if r.success is None else "yes" if r.success else "no",
+                    "yes" if r.capped else "no",
+                    _opt(r.cost_usd, usd, none),
+                    _opt(r.agent_wall_clock_s, dec1, none),
+                    *(_opt(getattr(r, f"{key}_tokens"), tokens, none) for key, _ in TOKEN_TYPES),
+                )
+                for r in m.per_run
             ],
         ),
     ]
-    return blocks
 
 
 def _overhead_rows(

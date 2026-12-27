@@ -51,12 +51,14 @@ n counts pairs when paired by seed, otherwise the runs of both configurations. S
 
 Cost is the main comparison; tokens explain it. Cost is the CLI's reported list price, not an invoice.
 
-| Configuration | Capped runs | Cost per run (USD) | Total cost, all runs (USD) | Cost per successful run (USD) | Cost of valid runs (USD) | Successful runs |
-|---|---|---|---|---|---|---|
-| baseline-a | 1 | 0.4200 [0.4000, 0.4400] (n=3; interval unreliable: under five runs) | 1.2600 | unavailable: undefined: no successful run | 1.2600 | 0 |
-| baseline-b | 1 | 0.4200 [0.4000, 0.4400] (n=3; interval unreliable: under five runs) | 1.2600 | unavailable: undefined: no successful run | 1.2600 | 0 |
+| Configuration | Capped runs | Cost per run (USD) | Agent time per run (s) | Total cost, all runs (USD) | Cost per successful run (USD) | Cost of valid runs (USD) | Successful runs |
+|---|---|---|---|---|---|---|---|
+| baseline-a | 1 | 0.4200 [0.4000, 0.4400] (n=3; interval unreliable: under five runs) | 900.0 [850.0, 950.0] (n=3; interval unreliable: under five runs) | 1.2600 | unavailable: undefined: no successful run | 1.2600 | 0 |
+| baseline-b | 1 | 0.4200 [0.4000, 0.4400] (n=3; interval unreliable: under five runs) | 900.0 [850.0, 950.0] (n=3; interval unreliable: under five runs) | 1.2600 | unavailable: undefined: no successful run | 1.2600 | 0 |
 
 Total cost includes invalid runs. Cost per successful run is the cost of all valid runs, failures included, divided by successful runs.
+
+Agent time is the wall clock of a run's longest agent session. Combining and grading the work are left out.
 
 Caution: capped runs stopped on their budget, so their cost understates what finishing would have cost. Do not treat their cost as the cost of the task.
 
@@ -73,12 +75,19 @@ Token ratio: mean tokens of the configuration / mean tokens of the reference, pe
 |---|---|---|---|---|---|
 | baseline-b | baseline-a | 1.000 [0.900, 1.100] (n=3; interval unreliable: under five runs) | 1.000 [0.900, 1.100] (n=3; interval unreliable: under five runs) | 1.000 [0.900, 1.100] (n=3; interval unreliable: under five runs) | 1.000 [0.900, 1.100] (n=3; interval unreliable: under five runs) |
 
-Wall clock and tool calls, mean per run:
+Tool calls, mean per run:
 
-| Configuration | Wall clock (s) | Tool calls |
-|---|---|---|
-| baseline-a | 900.0 [850.0, 950.0] (n=3; interval unreliable: under five runs) | 120.0 [100.0, 140.0] (n=3; interval unreliable: under five runs) |
-| baseline-b | 900.0 [850.0, 950.0] (n=3; interval unreliable: under five runs) | 120.0 [100.0, 140.0] (n=3; interval unreliable: under five runs) |
+| Configuration | Tool calls |
+|---|---|
+| baseline-a | 120.0 [100.0, 140.0] (n=3; interval unreliable: under five runs) |
+| baseline-b | 120.0 [100.0, 140.0] (n=3; interval unreliable: under five runs) |
+
+Each run, invalid runs included:
+
+| Run | Configuration | Valid | Success | Capped | Cost (USD) | Agent time (s) | Input | Output | Cache write | Cache read |
+|---|---|---|---|---|---|---|---|---|---|---|
+| scripted-baselines-01-baseline-a | baseline-a | yes | yes | yes | 0.4200 | 900.0 | 200 | 1,500 | 10,940 | 308,217 |
+| scripted-baselines-01-baseline-b | baseline-b | yes | yes | yes | 0.4200 | 900.0 | 200 | 1,500 | 10,940 | 308,217 |
 
 ## Coordination
 
