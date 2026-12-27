@@ -35,6 +35,13 @@
       },
       "description": "Run ids read, in order."
     },
+    "per_run": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/RunRow"
+      },
+      "description": "One row per run in runs, in the same order, invalid runs included. Absent in files written before this field existed."
+    },
     "bootstrap": {
       "title": "BootstrapSettings",
       "type": "object",
@@ -294,6 +301,73 @@
       ],
       "description": "Null for configurations without a coordination engine."
     },
+    "RunRow": {
+      "title": "RunRow",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "configuration": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+        },
+        "valid": {
+          "type": "boolean"
+        },
+        "success": {
+          "type": ["boolean", "null"],
+          "description": "Null for an invalid or ungraded run."
+        },
+        "capped": {
+          "type": "boolean",
+          "description": "Show next to the cost."
+        },
+        "cost_usd": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "Sum over the run's agents. Null if any agent's cost is unavailable."
+        },
+        "input_tokens": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "cache_write_tokens": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "cache_read_tokens": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "agent_wall_clock_s": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "Wall clock of the run's longest agent session. The agents of a run start together, so this is how long the agents took. Combining and grading are left out. Null if any agent's time is unavailable."
+        }
+      },
+      "description": "What one run used, copied from its run summary. A null is a value the run did not record; nothing is estimated.",
+      "required": [
+        "run_id",
+        "configuration",
+        "valid",
+        "success",
+        "capped",
+        "cost_usd",
+        "input_tokens",
+        "output_tokens",
+        "cache_write_tokens",
+        "cache_read_tokens",
+        "agent_wall_clock_s"
+      ]
+    },
     "ConfigurationMetrics": {
       "title": "ConfigurationMetrics",
       "type": "object",
@@ -389,7 +463,8 @@
           "$ref": "#/definitions/Estimate"
         },
         "wall_clock_s": {
-          "$ref": "#/definitions/Estimate"
+          "$ref": "#/definitions/Estimate",
+          "description": "Mean agent_wall_clock_s over valid runs. Combining and grading are left out."
         },
         "coordination": {
           "anyOf": [

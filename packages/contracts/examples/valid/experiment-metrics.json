@@ -9,6 +9,34 @@
     "scripted-baselines-01-baseline-a",
     "scripted-baselines-01-baseline-b"
   ],
+  "per_run": [
+    {
+      "run_id": "scripted-baselines-01-baseline-a",
+      "configuration": "baseline-a",
+      "valid": true,
+      "success": true,
+      "capped": true,
+      "cost_usd": 0.42,
+      "input_tokens": 200,
+      "output_tokens": 1500,
+      "cache_write_tokens": 10940,
+      "cache_read_tokens": 308217,
+      "agent_wall_clock_s": 900.0
+    },
+    {
+      "run_id": "scripted-baselines-01-baseline-b",
+      "configuration": "baseline-b",
+      "valid": true,
+      "success": true,
+      "capped": true,
+      "cost_usd": 0.42,
+      "input_tokens": 200,
+      "output_tokens": 1500,
+      "cache_write_tokens": 10940,
+      "cache_read_tokens": 308217,
+      "agent_wall_clock_s": 900.0
+    }
+  ],
   "bootstrap": {
     "resamples": 10000,
     "seed": 20261221,

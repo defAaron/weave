@@ -29,6 +29,7 @@ from weave_contracts.generated.experiment_metrics_schema import (
     CostPerSuccess,
     Estimate,
     ExperimentMetrics,
+    RunRow,
     TokenEstimates,
     TokenRatio,
 )
@@ -100,6 +101,7 @@ __all__ = [
     "LabeledChange",
     "RunLabels",
     "RunManifest",
+    "RunRow",
     "RunSummary",
     "ServiceCheck",
     "SourceFile",
