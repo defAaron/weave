@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Experiment report: exp-c</title>
+<style>body{font-family:system-ui,sans-serif;margin:2rem;max-width:80rem;color:#1a1a1a}table{border-collapse:collapse;margin:0.5rem 0 1rem}th,td{border:1px solid #bbb;padding:0.25rem 0.5rem;text-align:left;vertical-align:top}th{background:#f0f0f0}.banner{background:#fde68a;border:2px solid #b45309;padding:0.75rem;font-weight:bold}</style>
+</head>
+<body>
+<p class="banner">SYNTHETIC: scripted runs. A pipeline test, not a result.</p>
+<h1>Experiment report: exp-c</h1>
+<ul><li>Experiments: exp-c</li><li>Generated at: 2026-12-21T12:00:00+00:00</li><li>Runs read (4): exp-c-1, exp-c-2, exp-c-3, exp-c-4</li><li>Bootstrap: 500 resamples, seed 11, confidence 0.95, percentile method</li></ul>
+<p>Every number comes from the metrics file and is only rounded: rates as percentages and rate differences as percentage points (pp) to one decimal, rewards, scores and kappa to three decimals, token ratios to three decimals, USD to four decimals, tokens to whole numbers with thousands separators, seconds and tool calls to one decimal. An estimate reads value [CI low, CI high] (n=runs, missing=runs without the value); no brackets means no interval. Counts of runs read and of labels are counted from the inputs.</p>
+<p>Intervals: success and environment-failure rates use the Wilson score interval, and differences in success rate use Newcombe&#x27;s score interval (paired by seed where marked), so a sample of all successes or all failures still gets an interval of nonzero width. Every other interval is a percentile bootstrap. interval unreliable: under five runs: a bootstrap interval from fewer than five runs (in the smaller sample, for a difference or ratio), too few for the bootstrap to be trusted.</p>
+<h2>Runs</h2>
+<table>
+<tr><th>Configuration</th><th>Total</th><th>Valid</th><th>Invalid</th><th>Ungraded</th><th>Environment failure rate</th><th>Combination failed</th><th>Out of area</th><th>Lost database</th></tr>
+<tr><td>coordinated</td><td>4</td><td>3</td><td>1</td><td>0</td><td>0.0% [0.0%, 49.0%] (n=4)</td><td>0</td><td>0</td><td>0</td></tr>
+</table>
+<p>Invalid reasons (runs):</p>
+<ul><li>coordinated: aborted: 1</li></ul>
+<p>Out-of-area runs are valid runs with edits outside an agent&#x27;s area. Their diagnostic grades are excluded from every number in this report.</p>
+<h2>Task success</h2>
+<table>
+<tr><th>Configuration</th><th>Success rate</th><th>Mean reward</th><th>Reward sd</th><th>Hard-fail runs</th></tr>
+<tr><td>coordinated</td><td>100.0% [43.9%, 100.0%] (n=3)</td><td>1.000 [1.000, 1.000] (n=3; interval unreliable: under five runs)</td><td>0.000</td><td>0</td></tr>
+</table>
+<p>Mean score per criterion over graded valid runs:</p>
+<table>
+<tr><th>Configuration</th><th>functional</th></tr>
+<tr><td>coordinated</td><td>1.000 [1.000, 1.000] (n=3; interval unreliable: under five runs)</td></tr>
+</table>
+<h2>Comparisons</h2>
+<p>No comparisons: fewer than two configurations.</p>
+<h2>Cost and tokens</h2>
+<p>Cost is the main comparison; tokens explain it. Cost is the CLI&#x27;s reported list price, not an invoice.</p>
+<table>
+<tr><th>Configuration</th><th>Capped runs</th><th>Cost per run (USD)</th><th>Total cost, all runs (USD)</th><th>Cost per successful run (USD)</th><th>Cost of valid runs (USD)</th><th>Successful runs</th></tr>
+<tr><td>coordinated</td><td>0</td><td>1.0000 [1.0000, 1.0000] (n=3; interval unreliable: under five runs)</td><td>4.0000</td><td>1.0000</td><td>3.0000</td><td>3</td></tr>
+</table>
+<p>Total cost includes invalid runs. Cost per successful run is the cost of all valid runs, failures included, divided by successful runs.</p>
+<p>Mean tokens per run, one column per type. The four types are never added together: cache reads are cheap and would dominate a combined count.</p>
+<table>
+<tr><th>Configuration</th><th>Input</th><th>Output</th><th>Cache write</th><th>Cache read</th></tr>
+<tr><td>coordinated</td><td>1 [1, 1] (n=3; interval unreliable: under five runs)</td><td>1 [1, 1] (n=3; interval unreliable: under five runs)</td><td>1 [1, 1] (n=3; interval unreliable: under five runs)</td><td>1 [1, 1] (n=3; interval unreliable: under five runs)</td></tr>
+</table>
+<p>No token ratios: no reference configuration.</p>
+<p>Wall clock and tool calls, mean per run:</p>
+<table>
+<tr><th>Configuration</th><th>Wall clock (s)</th><th>Tool calls</th></tr>
+<tr><td>coordinated</td><td>1.0 [1.0, 1.0] (n=3; interval unreliable: under five runs)</td><td>1.0 [1.0, 1.0] (n=3; interval unreliable: under five runs)</td></tr>
+</table>
+<h2>Coordination</h2>
+<table>
+<tr><th>Configuration</th><th>Runs labeled</th><th>Reports</th><th>True conflicts</th><th>Precision</th><th>Recall</th><th>Detection latency (s)</th><th>Kappa</th><th>Overhead</th></tr>
+<tr><td>coordinated</td><td>2</td><td>5</td><td>4</td><td>80.0% [66.7%, 100.0%] (n=2; interval unreliable: under five runs)</td><td>75.0% [50.0%, 100.0%] (n=2; interval unreliable: under five runs)</td><td>75.0 [30.0, 120.0] (n=2, missing=1; interval unreliable: under five runs)</td><td>0.400 [0.400, 0.400] (n=6; interval unreliable: under five runs)</td><td>not recorded (Stage 8)</td></tr>
+</table>
+<p>Precision: reports matching a true conflict / all reports. Recall: true conflicts matched by a report / all true conflicts. Kappa: agreement of double-labeled runs.</p>
+<h2>Failure labels</h2>
+<p>Counts of failure labels by category, from the label files given. Confirmed and plausible labels are counted separately and never merged. Each label of each label file counts once.</p>
+<h3>coordinated</h3>
+<p>Label files: 3. Labelers: alice, bob.</p>
+<table>
+<tr><th>Category</th><th>Primary, confirmed</th><th>Primary, plausible</th><th>Contributing, confirmed</th><th>Contributing, plausible</th><th>Origin: human</th><th>Origin: LLM proposed, human confirmed</th></tr>
+<tr><td>integration_failure</td><td>1</td><td>1</td><td>1</td><td>0</td><td>3</td><td>0</td></tr>
+<tr><td>coordination_failure</td><td>1</td><td>0</td><td>0</td><td>0</td><td>0</td><td>1</td></tr>
+<tr><td>insufficient_verification</td><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td><td>1</td></tr>
+</table>
+<table>
+<tr><th>Run</th><th>Labeler</th><th>Category</th><th>Role</th><th>Status</th><th>Confirmed by</th><th>Origin</th><th>Evidence</th></tr>
+<tr><td>exp-c-1</td><td>alice</td><td>integration_failure</td><td>primary</td><td>confirmed</td><td>trace</td><td>human</td><td>&lt;script&gt;alert(&#x27;x&#x27;)&lt;/script&gt; amounts in cents vs dollars</td></tr>
+<tr><td>exp-c-1</td><td>alice</td><td>insufficient_verification</td><td>contributing</td><td>plausible</td><td>—</td><td>llm_proposed_human_confirmed</td><td>never ran the e2e suite | see [link](javascript:alert(1))</td></tr>
+<tr><td>exp-c-1</td><td>bob</td><td>integration_failure</td><td>primary</td><td>plausible</td><td>—</td><td>human</td><td>same mismatch, not traced</td></tr>
+<tr><td>exp-c-2</td><td>alice</td><td>coordination_failure</td><td>primary</td><td>confirmed</td><td>counterfactual</td><td>llm_proposed_human_confirmed</td><td>both agents changed the schema &amp; the API</td></tr>
+<tr><td>exp-c-2</td><td>alice</td><td>integration_failure</td><td>contributing</td><td>confirmed</td><td>trace</td><td>human</td><td>&lt;img src=x onerror=alert(1)&gt;</td></tr>
+</table>
+</body>
+</html>

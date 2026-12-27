@@ -282,7 +282,190 @@ def grader_qa(
     raise typer.Exit(0 if report.ok else 1)
 
 
+RunsDir = Annotated[Path, typer.Option(help="Where run directories are stored.", file_okay=False)]
+
+
 @app.command()
-def report() -> None:
-    """Generate a report from stored run directories (Stage 6)."""
-    _not_implemented("report", "Stage 6")
+def metrics(
+    experiment: Annotated[
+        list[str], typer.Option(help="Experiment id to include; repeat for several.")
+    ],
+    runs_dir: RunsDir = Path("runs"),
+    reference: Annotated[
+        str | None, typer.Option(help="Denominator configuration for token ratios.")
+    ] = None,
+    labeler: Annotated[
+        str | None, typer.Option(help="Primary labeler (default: first by name).")
+    ] = None,
+    resamples: Annotated[int, typer.Option(min=1, help="Bootstrap resamples.")] = 10000,
+    seed: Annotated[int, typer.Option(help="Bootstrap seed.")] = 20261221,
+    confidence: Annotated[
+        float, typer.Option(min=0.5, max=0.999, help="Confidence level of the intervals.")
+    ] = 0.95,
+    out: Annotated[
+        Path | None, typer.Option(dir_okay=False, help="Write here, not stdout.")
+    ] = None,
+) -> None:
+    """Compute per-configuration metrics with bootstrap intervals from stored runs only."""
+    from weave_contracts.models import BootstrapSettings
+    from weave_core.runstore import RunStore
+    from weave_eval.metrics import compute_metrics
+
+    settings = BootstrapSettings(
+        resamples=resamples, seed=seed, confidence=confidence, method="percentile"
+    )
+    try:
+        result = compute_metrics(
+            RunStore(runs_dir),
+            experiment_ids=experiment,
+            settings=settings,
+            reference=reference,
+            labeler=labeler,
+        )
+    except ValueError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    if not result.runs:
+        typer.echo(f"error: no runs of {', '.join(experiment)} in {runs_dir}", err=True)
+        raise typer.Exit(1)
+    text = json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True) + "\n"
+    if out is None:
+        typer.echo(text, nl=False)
+    else:
+        out.write_text(text, encoding="utf-8")
+        typer.echo(f"wrote {out} ({len(result.runs)} runs)", err=True)
+    if result.synthetic:
+        typer.echo(
+            "Scripted agents: these metrics test the pipeline and are not results.", err=True
+        )
+
+
+@app.command()
+def report(
+    metrics_file: Annotated[
+        Path,
+        typer.Argument(exists=True, dir_okay=False, help="Output of weave-eval metrics."),
+    ],
+    runs_dir: Annotated[
+        Path | None,
+        typer.Option(file_okay=False, help="Also report failure labels stored with these runs."),
+    ] = None,
+    labeler: Annotated[
+        str | None,
+        typer.Option(help="Use only this labeler's labels (default: first by name per run)."),
+    ] = None,
+    fmt: Annotated[str, typer.Option("--format", help="md or html.")] = "md",
+    title: Annotated[str | None, typer.Option(help="Report title.")] = None,
+    out: Annotated[
+        Path | None, typer.Option(dir_okay=False, help="Write here, not stdout.")
+    ] = None,
+) -> None:
+    """Render a metrics file, and optionally failure labels, as Markdown or HTML."""
+    from weave_contracts.models import ExperimentMetrics, RunLabels
+    from weave_contracts.schemas import validate
+    from weave_eval.labels import read_labels
+    from weave_eval.report import render_html, render_markdown
+
+    if fmt not in ("md", "html"):
+        typer.echo("error: --format must be md or html", err=True)
+        raise typer.Exit(2)
+    data = json.loads(metrics_file.read_text(encoding="utf-8"))
+    validate("experiment-metrics", data)
+    result = ExperimentMetrics.model_validate(data)
+    labels: dict[str, list[RunLabels]] | None = None
+    if runs_dir is not None:
+        from weave_core.runstore import RunStore
+
+        store = RunStore(runs_dir)
+        labels = {}  # by configuration, as the report groups them
+        for run_id in result.runs:
+            found = read_labels(runs_dir, run_id)
+            # One labeler per run, so double-labeled runs are not counted twice.
+            chosen = [x for x in found if x.labeler == labeler] if labeler else found[:1]
+            if chosen:
+                config = store.load(run_id).manifest.configuration.id
+                labels.setdefault(config, []).extend(chosen)
+    render = render_html if fmt == "html" else render_markdown
+    text = render(result, labels=labels, title=title)
+    if out is None:
+        typer.echo(text, nl=not text.endswith("\n"))
+    else:
+        out.write_text(text, encoding="utf-8")
+        typer.echo(f"wrote {out}", err=True)
+
+
+label_app = typer.Typer(
+    help="Label a stored run: failure causes and true conflicts, before any detector output.",
+    no_args_is_help=True,
+)
+app.add_typer(label_app, name="label")
+
+
+@label_app.command("show")
+def label_show(run_id: str, runs_dir: RunsDir = Path("runs")) -> None:
+    """Print the run's timeline and which files each agent changed for every failed check.
+
+    Never shows detector output, so it can be used before labeling true conflicts."""
+    from weave_core.runstore import RunStore
+    from weave_eval.timeline import (
+        PAYMENTS_V1_REQUIREMENT_OWNERS,
+        RunReadError,
+        check_file_map,
+        render_check_files,
+        render_timeline,
+        timeline,
+    )
+
+    store = RunStore(runs_dir)
+    typer.echo(render_timeline(timeline(store, run_id)))
+    env = store.load(run_id).manifest.environment.id
+    owners = PAYMENTS_V1_REQUIREMENT_OWNERS if env == "payments-v1" else {}
+    try:
+        items = check_file_map(store, run_id, requirement_owners=owners)
+    except RunReadError as exc:  # no grade yet: the timeline alone is still useful
+        typer.echo(f"(no failed-check map: {exc})")
+        return
+    typer.echo(render_check_files(items))
+
+
+@label_app.command("draft")
+def label_draft(
+    run_id: str,
+    labeler: Annotated[str, typer.Option(help="Your labeler id, e.g. aaron.")],
+    out: Annotated[Path, typer.Option(dir_okay=False, help="Draft file to edit (JSON or YAML).")],
+    runs_dir: RunsDir = Path("runs"),
+) -> None:
+    """Write a draft with only what the trace shows directly; edit it, then `label write` it."""
+    from datetime import UTC, datetime
+
+    import yaml
+
+    from weave_core.runstore import RunStore
+    from weave_eval.labels import draft_labels, labels_json
+
+    if out.exists():
+        typer.echo(f"error: {out} exists", err=True)
+        raise typer.Exit(1)
+    draft = labels_json(draft_labels(RunStore(runs_dir), run_id, labeler, now=datetime.now(UTC)))
+    if out.suffix in (".yaml", ".yml"):
+        out.write_text(yaml.safe_dump(draft, sort_keys=False), encoding="utf-8")
+    else:
+        out.write_text(json.dumps(draft, indent=2) + "\n", encoding="utf-8")
+    typer.echo(f"wrote {out}")
+
+
+@label_app.command("write")
+def label_write(
+    labels_file: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
+    runs_dir: RunsDir = Path("runs"),
+) -> None:
+    """Validate a labels file and store it beside the run. Never overwrites."""
+    from weave_core.runstore import RunStore
+    from weave_eval.labels import LabelsError, load_labels_file, write_labels
+
+    try:
+        path = write_labels(runs_dir, RunStore(runs_dir), load_labels_file(labels_file))
+    except (LabelsError, FileExistsError, ValueError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(f"wrote {path}")

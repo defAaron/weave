@@ -1,0 +1,118 @@
+{
+  "note": "Synthetic, hand-made failure labels for testing weave_eval.report. Not results of any experiment. Evidence strings carry markup on purpose: the report must render it inert.",
+  "labels": {
+    "coordinated": [
+      {
+        "schema_version": "1",
+        "run_id": "exp-c-1",
+        "labeler": "alice",
+        "labeled_at": "2026-12-02T00:00:00Z",
+        "detector_output_present": false,
+        "detector_output_seen": false,
+        "failure_labels": [
+          {
+            "category": "integration_failure",
+            "role": "primary",
+            "status": "confirmed",
+            "confirmed_by": "trace",
+            "earliest_event": {
+              "kind": "none",
+              "agent_id": null,
+              "seq": null,
+              "snapshot": null
+            },
+            "failed_checks": [],
+            "evidence": "<script>alert('x')</script> amounts in cents vs dollars",
+            "origin": "human"
+          },
+          {
+            "category": "insufficient_verification",
+            "role": "contributing",
+            "status": "plausible",
+            "confirmed_by": null,
+            "earliest_event": {
+              "kind": "none",
+              "agent_id": null,
+              "seq": null,
+              "snapshot": null
+            },
+            "failed_checks": [],
+            "evidence": "never ran the e2e suite | see [link](javascript:alert(1))",
+            "origin": "llm_proposed_human_confirmed"
+          }
+        ],
+        "true_conflicts": null,
+        "notes": "Synthetic label for report tests. Not a result."
+      },
+      {
+        "schema_version": "1",
+        "run_id": "exp-c-1",
+        "labeler": "bob",
+        "labeled_at": "2026-12-02T00:00:00Z",
+        "detector_output_present": false,
+        "detector_output_seen": false,
+        "failure_labels": [
+          {
+            "category": "integration_failure",
+            "role": "primary",
+            "status": "plausible",
+            "confirmed_by": null,
+            "earliest_event": {
+              "kind": "none",
+              "agent_id": null,
+              "seq": null,
+              "snapshot": null
+            },
+            "failed_checks": [],
+            "evidence": "same mismatch, not traced",
+            "origin": "human"
+          }
+        ],
+        "true_conflicts": null,
+        "notes": "Synthetic label for report tests. Not a result."
+      },
+      {
+        "schema_version": "1",
+        "run_id": "exp-c-2",
+        "labeler": "alice",
+        "labeled_at": "2026-12-02T00:00:00Z",
+        "detector_output_present": false,
+        "detector_output_seen": false,
+        "failure_labels": [
+          {
+            "category": "coordination_failure",
+            "role": "primary",
+            "status": "confirmed",
+            "confirmed_by": "counterfactual",
+            "earliest_event": {
+              "kind": "none",
+              "agent_id": null,
+              "seq": null,
+              "snapshot": null
+            },
+            "failed_checks": [],
+            "evidence": "both agents changed the schema & the API",
+            "origin": "llm_proposed_human_confirmed"
+          },
+          {
+            "category": "integration_failure",
+            "role": "contributing",
+            "status": "confirmed",
+            "confirmed_by": "trace",
+            "earliest_event": {
+              "kind": "none",
+              "agent_id": null,
+              "seq": null,
+              "snapshot": null
+            },
+            "failed_checks": [],
+            "evidence": "<img src=x onerror=alert(1)>",
+            "origin": "human"
+          }
+        ],
+        "true_conflicts": null,
+        "notes": "Synthetic label for report tests. Not a result."
+      }
+    ]
+  }
+}

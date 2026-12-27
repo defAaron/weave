@@ -14,7 +14,7 @@ from weave_contracts.generated.run_manifest_schema import Integration
 from weave_contracts.models import RunManifest
 from weave_contracts.schemas import ContractValidationError, schema_dir
 from weave_core.adapters.scripted import ScriptedAdapter
-from weave_core.layout import RUN_ID_RE, RunLayout
+from weave_core.layout import LABELS_DIR, RUN_ID_RE, RunLayout, label_file
 from weave_core.runstore import (
     RunExistsError,
     RunFinalizedError,
@@ -147,6 +147,7 @@ def test_list_and_load(store: RunStore) -> None:
         store.create(manifest(run_id=run_id))
     (store.runs_dir / "not-a-run").mkdir()
     (store.runs_dir / ".tmp").mkdir()
+    (store.runs_dir / LABELS_DIR / "run-a").mkdir(parents=True)
     assert store.list_runs() == ["run-a", "run-b", "run-c"]
     loaded = store.load("run-b")
     assert loaded.manifest.run_id == "run-b"
@@ -343,3 +344,12 @@ def test_combined_run_cannot_get_a_diagnostic_grade(store: RunStore) -> None:
     with pytest.raises(RunStoreError, match="cannot get a diagnostic grade"):
         store.write_grade(layout, grade(), diagnostic=True)
     assert not layout.diagnostic_grade.exists()
+
+
+def test_label_file_is_beside_the_run_not_inside_it(tmp_path: Path) -> None:
+    path = label_file(tmp_path, "run-a", "aaron")
+    assert path == tmp_path / "_labels" / "run-a" / "aaron.json"
+    assert not RUN_ID_RE.match(LABELS_DIR)  # cannot collide with a run id
+    for run_id, labeler in (("../run-a", "aaron"), ("run-a", "../x"), ("run-a", "Aaron")):
+        with pytest.raises(ValueError):
+            label_file(tmp_path, run_id, labeler)

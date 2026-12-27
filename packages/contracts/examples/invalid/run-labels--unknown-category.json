@@ -1,0 +1,66 @@
+{
+  "schema_version": "1",
+  "run_id": "payments-v1-pilot-01-02-baseline-b",
+  "labeler": "aaron",
+  "labeled_at": "2026-12-21T12:00:00Z",
+  "detector_output_present": false,
+  "detector_output_seen": false,
+  "failure_labels": [
+    {
+      "category": "bad_luck",
+      "role": "primary",
+      "status": "plausible",
+      "confirmed_by": null,
+      "earliest_event": {
+        "kind": "snapshot",
+        "agent_id": "payment",
+        "seq": null,
+        "snapshot": "3333333333333333333333333333333333333333"
+      },
+      "failed_checks": [
+        "integration.refund-releases-stock"
+      ],
+      "evidence": "payment-service sends amounts in cents; ledger-service reads them as dollars.",
+      "origin": "human"
+    },
+    {
+      "category": "insufficient_verification",
+      "role": "contributing",
+      "status": "confirmed",
+      "confirmed_by": "trace",
+      "earliest_event": {
+        "kind": "trace_event",
+        "agent_id": "ledger",
+        "seq": 41,
+        "snapshot": null
+      },
+      "failed_checks": [],
+      "evidence": "The agent never ran npm run test:e2e.",
+      "origin": "llm_proposed_human_confirmed"
+    }
+  ],
+  "true_conflicts": [
+    {
+      "id": "tc-1",
+      "changes": [
+        {
+          "agent_id": "payment",
+          "path": "payment-service/src/refund.ts",
+          "symbol": "refund"
+        },
+        {
+          "agent_id": "ledger",
+          "path": "ledger-service/src/entries.ts",
+          "symbol": null
+        }
+      ],
+      "basis": "hidden_check_failure",
+      "failed_checks": [
+        "integration.refund-releases-stock"
+      ],
+      "evidence": "Unit mismatch on amount.",
+      "both_sides_visible_at": "2026-12-21T11:20:00Z"
+    }
+  ],
+  "notes": null
+}

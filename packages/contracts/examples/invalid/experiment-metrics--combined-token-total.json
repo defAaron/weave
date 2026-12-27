@@ -1,0 +1,431 @@
+{
+  "schema_version": "1",
+  "experiment_ids": [
+    "scripted-baselines-01"
+  ],
+  "generated_at": "2026-12-21T12:00:00Z",
+  "synthetic": true,
+  "runs": [
+    "scripted-baselines-01-baseline-a",
+    "scripted-baselines-01-baseline-b"
+  ],
+  "bootstrap": {
+    "resamples": 10000,
+    "seed": 20261221,
+    "confidence": 0.95,
+    "method": "percentile"
+  },
+  "configurations": {
+    "baseline-a": {
+      "configuration": "baseline-a",
+      "runs_total": 3,
+      "runs_valid": 3,
+      "runs_invalid": 0,
+      "runs_ungraded": 0,
+      "invalid_reasons": {},
+      "environment_failure_rate": {
+        "value": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "wilson",
+        "unreliable_interval": false
+      },
+      "success_rate": {
+        "value": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "wilson",
+        "unreliable_interval": false
+      },
+      "reward": {
+        "value": 0.2766,
+        "ci_low": 0.2766,
+        "ci_high": 0.2766,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "reward_sd": 0.0,
+      "criteria": {
+        "functional": {
+          "value": 0.1429,
+          "ci_low": 0.1429,
+          "ci_high": 0.1429,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
+        },
+        "integration": {
+          "value": 0.375,
+          "ci_low": 0.375,
+          "ci_high": 0.375,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
+        }
+      },
+      "hard_fail_runs": 0,
+      "combination_failed_runs": 0,
+      "out_of_area_runs": 0,
+      "lost_database_runs": 0,
+      "tokens": {
+        "input": {
+          "value": 200,
+          "ci_low": null,
+          "ci_high": null,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
+        },
+        "output": {
+          "value": 1500,
+          "ci_low": null,
+          "ci_high": null,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
+        },
+        "cache_write": {
+          "value": 10940,
+          "ci_low": null,
+          "ci_high": null,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
+        },
+        "cache_read": {
+          "value": 308217,
+          "ci_low": null,
+          "ci_high": null,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
+        },
+        "total": {
+          "value": 1,
+          "ci_low": null,
+          "ci_high": null,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
+        }
+      },
+      "cost_per_run_usd": {
+        "value": 0.42,
+        "ci_low": 0.4,
+        "ci_high": 0.44,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "cost_total_usd": 1.26,
+      "cost_per_successful_run_usd": {
+        "value": null,
+        "total_cost_usd": 1.26,
+        "successful_runs": 0,
+        "unavailable_reason": "undefined: no successful run"
+      },
+      "capped_runs": 1,
+      "tool_calls": {
+        "value": 120,
+        "ci_low": 100,
+        "ci_high": 140,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "wall_clock_s": {
+        "value": 900,
+        "ci_low": 850,
+        "ci_high": 950,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "coordination": null
+    },
+    "baseline-b": {
+      "configuration": "baseline-b",
+      "runs_total": 3,
+      "runs_valid": 3,
+      "runs_invalid": 0,
+      "runs_ungraded": 0,
+      "invalid_reasons": {},
+      "environment_failure_rate": {
+        "value": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "wilson",
+        "unreliable_interval": false
+      },
+      "success_rate": {
+        "value": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "wilson",
+        "unreliable_interval": false
+      },
+      "reward": {
+        "value": 0.2766,
+        "ci_low": 0.2766,
+        "ci_high": 0.2766,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "reward_sd": 0.0,
+      "criteria": {
+        "functional": {
+          "value": 0.1429,
+          "ci_low": 0.1429,
+          "ci_high": 0.1429,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
+        },
+        "integration": {
+          "value": 0.375,
+          "ci_low": 0.375,
+          "ci_high": 0.375,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
+        }
+      },
+      "hard_fail_runs": 0,
+      "combination_failed_runs": 0,
+      "out_of_area_runs": 0,
+      "lost_database_runs": 0,
+      "tokens": {
+        "input": {
+          "value": 200,
+          "ci_low": null,
+          "ci_high": null,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
+        },
+        "output": {
+          "value": 1500,
+          "ci_low": null,
+          "ci_high": null,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
+        },
+        "cache_write": {
+          "value": 10940,
+          "ci_low": null,
+          "ci_high": null,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
+        },
+        "cache_read": {
+          "value": 308217,
+          "ci_low": null,
+          "ci_high": null,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": null,
+          "unreliable_interval": false
+        }
+      },
+      "cost_per_run_usd": {
+        "value": 0.42,
+        "ci_low": 0.4,
+        "ci_high": 0.44,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "cost_total_usd": 1.26,
+      "cost_per_successful_run_usd": {
+        "value": null,
+        "total_cost_usd": 1.26,
+        "successful_runs": 0,
+        "unavailable_reason": "undefined: no successful run"
+      },
+      "capped_runs": 1,
+      "tool_calls": {
+        "value": 120,
+        "ci_low": 100,
+        "ci_high": 140,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "wall_clock_s": {
+        "value": 900,
+        "ci_low": 850,
+        "ci_high": 950,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "coordination": {
+        "runs_labeled": 3,
+        "reports": 4,
+        "true_conflicts": 2,
+        "precision": {
+          "value": 0.5,
+          "ci_low": 0.25,
+          "ci_high": 0.75,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
+        },
+        "recall": {
+          "value": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "n": 3,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
+        },
+        "detection_latency_s": {
+          "value": 42.0,
+          "ci_low": 30.0,
+          "ci_high": 60.0,
+          "n": 2,
+          "missing": 0,
+          "unavailable_reason": null,
+          "interval": "bootstrap_percentile",
+          "unreliable_interval": true
+        },
+        "overhead": null,
+        "kappa": {
+          "value": null,
+          "ci_low": null,
+          "ci_high": null,
+          "n": 0,
+          "missing": 0,
+          "unavailable_reason": "no double-labeled runs",
+          "interval": null,
+          "unreliable_interval": false
+        }
+      }
+    }
+  },
+  "token_ratios": [
+    {
+      "numerator": "baseline-b",
+      "denominator": "baseline-a",
+      "input": {
+        "value": 1.0,
+        "ci_low": 0.9,
+        "ci_high": 1.1,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "output": {
+        "value": 1.0,
+        "ci_low": 0.9,
+        "ci_high": 1.1,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "cache_write": {
+        "value": 1.0,
+        "ci_low": 0.9,
+        "ci_high": 1.1,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "cache_read": {
+        "value": 1.0,
+        "ci_low": 0.9,
+        "ci_high": 1.1,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "metric": "reward",
+      "a": "baseline-a",
+      "b": "baseline-b",
+      "difference": {
+        "value": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "n": 3,
+        "missing": 0,
+        "unavailable_reason": null,
+        "interval": "bootstrap_percentile",
+        "unreliable_interval": true
+      },
+      "paired_by_seed": true
+    }
+  ]
+}

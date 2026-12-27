@@ -1,0 +1,215 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.weave.dev/run-labels.schema.json",
+  "title": "RunLabels",
+  "description": "One labeler's failure labels and true-conflict ground truth for one run. Stored as labels/<labeler>.json in the run directory; never overwritten.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1",
+      "description": "Version of this schema. Bumped on breaking changes."
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "labeler": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "description": "Lowercase identifier: letters, digits, '.', '_', '-'."
+    },
+    "labeled_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "detector_output_present": {
+      "type": "boolean",
+      "description": "Whether any conflict report existed in the run directory when labeling started. Conflict labels count as ground truth only when false or when detector_output_seen is false."
+    },
+    "detector_output_seen": {
+      "type": "boolean",
+      "description": "The labeler's statement that they did not look at detector output. Must be false for the labels to be ground truth."
+    },
+    "failure_labels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/FailureLabel"
+      },
+      "description": "At most one primary."
+    },
+    "true_conflicts": {
+      "type": ["array", "null"],
+      "items": {
+        "$ref": "#/definitions/TrueConflict"
+      },
+      "description": "Null: conflicts were not labeled. Empty: labeled, none found."
+    },
+    "notes": {
+      "type": ["string", "null"]
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "labeler",
+    "labeled_at",
+    "detector_output_present",
+    "detector_output_seen",
+    "failure_labels",
+    "true_conflicts",
+    "notes"
+  ],
+  "definitions": {
+    "EventRef": {
+      "title": "EventRef",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["trace_event", "snapshot", "none"]
+        },
+        "agent_id": {
+          "type": ["string", "null"]
+        },
+        "seq": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Trace event seq, for kind trace_event."
+        },
+        "snapshot": {
+          "type": ["string", "null"],
+          "description": "Snapshot id or commit, for kind snapshot."
+        }
+      },
+      "required": ["kind", "agent_id", "seq", "snapshot"],
+      "description": "Earliest trace event or snapshot where the failure becomes observable."
+    },
+    "FailureLabel": {
+      "title": "FailureLabel",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": [
+            "incorrect_task_interpretation",
+            "incomplete_implementation",
+            "context_management_failure",
+            "tool_usage_failure",
+            "architectural_inconsistency",
+            "integration_failure",
+            "coordination_failure",
+            "regression",
+            "insufficient_verification",
+            "environment_failure",
+            "grader_failure",
+            "resource_exhaustion"
+          ],
+          "title": "FailureCategory"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["primary", "contributing"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "plausible"]
+        },
+        "confirmed_by": {
+          "type": ["string", "null"],
+          "enum": ["trace", "counterfactual", null],
+          "description": "Required when status is confirmed."
+        },
+        "earliest_event": {
+          "$ref": "#/definitions/EventRef"
+        },
+        "failed_checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Hidden check ids this label explains."
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "origin": {
+          "type": "string",
+          "enum": ["human", "llm_proposed_human_confirmed"]
+        }
+      },
+      "required": [
+        "category",
+        "role",
+        "status",
+        "confirmed_by",
+        "earliest_event",
+        "failed_checks",
+        "evidence",
+        "origin"
+      ]
+    },
+    "LabeledChange": {
+      "title": "LabeledChange",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "symbol": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["agent_id", "path", "symbol"]
+    },
+    "TrueConflict": {
+      "title": "TrueConflict",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LabeledChange"
+          },
+          "minItems": 2,
+          "description": "Changes by at least two different agents."
+        },
+        "basis": {
+          "type": "string",
+          "enum": ["hidden_check_failure", "invariant_violation", "incompatible_assumption"]
+        },
+        "failed_checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "both_sides_visible_at": {
+          "type": ["string", "null"],
+          "format": "date-time",
+          "description": "Time of the first snapshot containing both sides. Used for detection latency."
+        }
+      },
+      "required": ["id", "changes", "basis", "failed_checks", "evidence", "both_sides_visible_at"]
+    }
+  }
+}
