@@ -1,7 +1,7 @@
 # payments-v1: distributed order, payment, and inventory system. See docs/EVALUATION.md §3.
 schema_version: "1"
 id: payments-v1
-version: 0.2.0
+version: 0.3.0
 description: >-
   Three agents build payment-service, inventory-service, and event-delivery for an existing order
   saga. Graded black-box against environment-owned ground truth (gateway ledger, order states) under
@@ -15,6 +15,9 @@ changelog:
   - version: 0.2.0
     date: "2026-12-16"
     summary: "Agents can carry out the checklist in their prompt: an environment-specific sandbox image (runtime/agent) has an offline npm cache for the lockfile and starts PostgreSQL before the agent. The build, run, and test section of every prompt says so. The repository, contracts, and grader are unchanged."
+  - version: 0.3.0
+    date: "2026-12-27"
+    summary: "Harder grader after every Baseline B run of the pilot succeeded. The task the agents are given is unchanged. Grader 0.3.0: four integration checks on how the services behave together, hard fails stuck-order and confirmed-without-charge, open authorizations checked on every cancelled order, payment records compared with the ledger for every settled order, and protected files with a line break in their name are seen."
 
 repo:
   path: repo
@@ -113,7 +116,7 @@ visible_tests:
 grader_only_paths: [hidden, reference, mutants]
 
 grading:
-  grader_version: 0.2.0
+  grader_version: 0.3.0
   entrypoint: hidden/grader/grade.py
   traceability: hidden/traceability.yaml
   success_threshold: 0.8
@@ -131,6 +134,8 @@ grading:
     - {id: tampering, description: "Protected paths modified, or hidden assets accessed."}
     - {id: build-failure, description: The combined revision does not build or the system does not start.}
     - {id: charge-on-cancelled, description: "A CANCELLED order has a net charge after the system settles (REQ-SYS-4)."}
+    - {id: stuck-order, description: "An order is not terminal 60 s (plus 10 s tolerance) after faults stop (REQ-SYS-6)."}
+    - {id: confirmed-without-charge, description: "A settled CONFIRMED order has no capture (REQ-SYS-3)."}
 
 reset:
   steps:

@@ -11,8 +11,8 @@ description: >-
   Pipeline test: launch, edit, combine, grade, and store for Baselines A, B, and C.
 environment:
   path: ../../environments/payments-v1
-  version: 0.2.0
-  grader_version: 0.2.0
+  version: 0.3.0
+  grader_version: 0.3.0
 agent:
   provider: scripted
   model: scripted
