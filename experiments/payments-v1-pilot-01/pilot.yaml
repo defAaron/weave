@@ -2,7 +2,8 @@
 #
 #   uv run weave-eval run experiments/payments-v1-pilot-01/pilot.yaml --max-runs 2
 #
-# NOT APPROVED. It refuses to start until a person fills in the approval block. See plan.md.
+# Approved on 2026-12-27 for USD 5, shared with the canary. The runner checks the block below. See
+# plan.md.
 schema_version: "1"
 id: payments-v1-pilot-01
 description: >-
@@ -45,6 +46,6 @@ budget:
 max_invalid_runs: 1
 runs: [baseline-a, baseline-b, baseline-b, baseline-a, baseline-a, baseline-b]
 approval:
-  approved_ceiling_usd: null
-  approved_by: null
-  date: null
+  approved_ceiling_usd: 5
+  approved_by: Aaron Dutta
+  date: "2026-12-27"
