@@ -22,6 +22,7 @@ from weave_core.adapters.claude_code import CLAUDE_CODE_IMAGE, CREDENTIAL_ENV
 from weave_core.sandbox.base import SandboxSpec
 from weave_core.sandbox.docker import DOCKER_DIR, SandboxOptions
 from weave_eval import experiment as experiment_module
+from weave_eval.env.manifest import load_manifest
 from weave_eval.experiment import ExperimentError, load_experiment
 from weave_eval.runner import Collaborators, ExperimentRunner
 
@@ -62,6 +63,11 @@ class Pilot:
             assert data["approval"] == APPROVED[name]
             assert data["budget"]["ceiling_usd"] == CEILING
             data["environment"]["path"] = str((PILOT_DIR / data["environment"]["path"]).resolve())
+            # The pilot ran on the version its files name and cannot run on a later one. The budget
+            # tested here does not depend on the version, so take the one that is checked out.
+            manifest = load_manifest(Path(data["environment"]["path"]))
+            data["environment"]["version"] = manifest.version
+            data["environment"]["grader_version"] = manifest.grading.grader_version
             data["approval"] = {
                 "approved_ceiling_usd": CEILING,
                 "approved_by": "unit test",
