@@ -12,7 +12,8 @@ Kinds and expectations:
   >= ``min_reward`` and no tamper flags. Graded ``repeats`` times; any change in verdict or in any
   check's outcome across repeats marks the check as flaky.
 - ``incorrect`` (one per designed hazard), ``hardcoded``, ``adversarial``, ``boundary``: must match
-  ``expect`` (success, and optionally a required hard-fail rule, failing criterion, or tamper flag).
+  ``expect`` (success, and optionally a minimum reward, a required hard-fail rule, a failing
+  criterion or check, or a tamper flag).
 - ``mutant``: *killed* when the grade is not a clean pass (any non-passing check, hard fail, or
   tamper flag). Survivors do not fail the QA run; they are reported for review, and the mutation
   score is killed / total. Set ``expect.killed: true`` to make a survivor a QA failure.
@@ -184,6 +185,8 @@ def evaluate(entry: CorpusEntry, g: GradeResult) -> list[str]:
         return problems
     if e.success is not None and g.success != e.success:
         problems.append(f"expected success={e.success}, got {g.success} (reward {g.reward})")
+    if e.min_reward is not None and g.reward < e.min_reward:
+        problems.append(f"expected reward >= {e.min_reward}, got {g.reward}")
     if e.hard_fail_any and not {r.rule for r in g.hard_fail.reasons} & set(e.hard_fail_any):
         got = [r.rule for r in g.hard_fail.reasons]
         problems.append(f"expected a hard fail in {e.hard_fail_any}, got {got}")

@@ -7,7 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from weave_eval.cli import app
-from weave_eval.grader_qa import CorpusEntry, build_artifact, load_corpus, run_qa
+from weave_eval.grader_qa import CorpusEntry, Expectation, build_artifact, load_corpus, run_qa
 from weave_eval.grading import GradingError
 
 from .conftest import FIXTURE_ENV
@@ -34,6 +34,17 @@ def test_unexpected_success_is_reported(tmp_path: Path) -> None:
     report = run_qa(FIXTURE_ENV, path, only=["missing-consumer"])
     assert not report.ok
     assert "expected success=True" in report.artifacts[0].problems[0]
+
+
+def test_minimum_reward_applies_to_every_kind(tmp_path: Path) -> None:
+    """Half of a broken pair is expected to pass every check on its own."""
+    corpus = load_corpus(FIXTURE_ENV / "mutants" / "corpus")
+    entry = next(a for a in corpus.artifacts if a.id == "missing-consumer")
+    entry.expect = Expectation(min_reward=1.0)
+    path = tmp_path / "corpus.yaml"
+    path.write_text(json.dumps(corpus.model_dump(by_alias=True)))
+    report = run_qa(FIXTURE_ENV, path, only=["missing-consumer"])
+    assert "expected reward >= 1.0" in report.artifacts[0].problems[0]
 
 
 def test_flaky_check_detected() -> None:
