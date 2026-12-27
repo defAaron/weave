@@ -1,6 +1,6 @@
 # payments-v1 pilot 01: calibration of Baselines A and B
 
-**Status:** the canary is approved (USD 5 shared ceiling, 2026-12-21). The pilot is not approved: no pilot run may start until its approval block is filled in.
+**Status:** the canary ran on 2026-12-27 and the pilot is approved (2026-12-27). Both share one USD 5 ceiling. No pilot run is recorded here yet.
 
 Stage 5, step 2 of [ROADMAP.md](../../docs/ROADMAP.md). Follows the lifecycle in
 [WORKFLOW.md §3](../../docs/WORKFLOW.md#3-evaluation-experiment-lifecycle).
@@ -37,8 +37,9 @@ does not need it. The runner supports it, including its shared log (`WEAVE_DECIS
 
 ## Design
 
-The runs are defined in [canary.yaml](canary.yaml) and [pilot.yaml](pilot.yaml). Both refuse to start
-until their approval block is filled in. Their two spends share one ceiling.
+The runs are defined in [canary.yaml](canary.yaml) and [pilot.yaml](pilot.yaml). The runner refuses
+to start either one without a filled-in approval block; both are now approved. Their two spends share
+one ceiling.
 
 | Setting | Value |
 |---|---|
@@ -195,6 +196,34 @@ reported, not deleted.
 - The full experiment uses the same measures for Baseline C and the coordinated configuration, and
   adds coordination-engine tokens as their own line.
 
+## Canary record
+
+**A pipeline check, not a result.** It is one run at a lower cap than the pilot's. It is excluded from
+every score, success rate, cost average, and comparison, and it does not count as one of the pilot's
+B runs. Its cost does count toward the shared ceiling.
+
+| Field | Value |
+|---|---|
+| Run | `payments-v1-pilot-01-canary-01-baseline-b`, 2026-12-27 |
+| Outcome | Completed; the three agents' work combined; graded once by grader 0.2.0 with seeds 11, 23, 37 |
+| Grade | Success, composite 1.0, 54 of 54 checks, no hard failure, no tamper flag |
+| Cost | USD 0.1744 of 0.30: payment 0.0997, inventory 0.0428, events 0.0319 |
+| Capped agents | None. All three ended as `completed`. Payment came within USD 0.0003 of its 0.10 cap |
+| Tokens | Input 16,643; output 222,104; cache write 315,230; cache read 2,226,510 |
+| Compactions | Payment 2, inventory 1, events 0. They started at 93,390, 68,125, and 67,592 tokens |
+| Time | Agents about 11 minutes, grading about 5 minutes |
+
+What it was for:
+
+| Question | Answer |
+|---|---|
+| Does the pipeline work with the real CLI? | Yes, from launch to stored grade, for Baseline B. Baseline A has not run with the real CLI |
+| Did any request pass 100K tokens? | No sign of it. Each agent's reported cost equals the low rates times its tokens, the check described in [claude-code.md](../../docs/providers/claude-code.md) |
+| Are tokens and cost reported? | Yes, all four token types and the cost, for every agent |
+
+A perfect grade may mean the task is too easy. One run cannot show that, and the canary is not used
+to decide it. The pilot's B runs are, under the rules below.
+
 ## Decisions after the pilot
 
 | Observation | Action |
@@ -215,7 +244,7 @@ value above the observed one.
 | Field | Value |
 |---|---|
 | Requested ceiling | USD 5 (4.50 for six runs, 0.30 canary, 0.20 for overshoot) |
-| Approved ceiling | USD 5, shared by the canary and the pilot. Approved for the canary only so far |
+| Approved ceiling | USD 5, shared by the canary and the pilot |
 | Approved by | Aaron Dutta |
-| Date | 2026-12-21 |
-| Pilot | Not approved. `pilot.yaml` keeps a blank approval block |
+| Date | Canary: 2026-12-21. Pilot: 2026-12-27 |
+| Spent before the pilot | USD 0.1744 (canary) |
