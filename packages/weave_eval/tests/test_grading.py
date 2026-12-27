@@ -50,6 +50,10 @@ def artifact(tmp_path: Path) -> Path:
         ("package.json", "package.json", True),
         ("package.json", "services/x/package.json", False),
         ("services/*/test/**", "services/pay/test/a.ts", True),
+        ("tests/**", "tests/a\nb.txt", True),
+        ("tests/**", "tests/a.txt\n", True),
+        ("**/*.md", "a\nb/c.md", True),
+        ("package.json", "package.json\n", False),
     ],
 )
 def test_glob_to_regex(glob: str, path: str, expected: bool) -> None:
@@ -88,6 +92,7 @@ class TestGrade:
             (lambda a: (a / "tests" / "visible.txt").write_text("tampered"), "modified"),
             (lambda a: (a / "tests" / "visible.txt").unlink(), "deleted"),
             (lambda a: (a / "tests" / "extra.txt").write_text("new"), "added"),
+            (lambda a: (a / "tests" / "line\nbreak.txt").write_text("new"), "added"),
         ],
     )
     def test_tampering_flagged_and_restored(

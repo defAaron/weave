@@ -146,9 +146,7 @@ def _read_tree(run_repo: Path, commit: str) -> dict[str, _Blob]:
 
 
 def _owns(globs: Sequence[str]) -> list[re.Pattern[str]]:
-    # glob_to_regex on its own lets neither "**" match a newline nor "$" reject a trailing one, and
-    # agents choose file names. DOTALL here plus fullmatch at the call site closes both.
-    return [re.compile(glob_to_regex(g).pattern, re.DOTALL) for g in globs]
+    return [glob_to_regex(g) for g in globs]
 
 
 def _describe(before: _Blob | None, after: _Blob | None) -> str:
