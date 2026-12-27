@@ -6,7 +6,7 @@ import copy
 import json
 import os
 import stat
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -341,6 +341,27 @@ def test_cost(metrics: ExperimentMetrics) -> None:
     }
 
 
+def test_per_run_rows_copy_each_run_summary(metrics: ExperimentMetrics) -> None:
+    rows = metrics.per_run
+    assert rows is not None
+    runs = {r.summary.run_id: r.summary for r in main_runs()}
+    assert [r.run_id for r in rows] == metrics.runs  # invalid and ungraded runs included
+    assert any(not r.valid for r in rows)
+    for r in rows:
+        s = runs[r.run_id]
+        assert (r.configuration, r.valid, r.success, r.capped) == (
+            s.configuration,
+            s.valid,
+            s.success,
+            s.capped,
+        )
+        assert r.cost_usd == s.totals.cost_usd
+        assert r.agent_wall_clock_s == s.totals.wall_clock_s
+        got = [getattr(r, f"{k}_tokens") for k in TOKEN_KEYS]
+        assert got == [getattr(s.totals.tokens, k) for k in TOKEN_KEYS]
+    assert any(r.cost_usd is None for r in rows)  # unavailable stays null, never estimated
+
+
 def test_cost_per_successful_run_undefined_without_success() -> None:
     runs = [r for r in main_runs() if r.summary.run_id in ("exp-m-a2", "exp-m-b2")]
     out = compute(runs)
@@ -497,7 +518,13 @@ def store(tmp_path: Path) -> Iterator[RunStore]:
 
 
 def _store_run(
-    store: RunStore, run_id: str, experiment: str, configuration: str, *, env_failure: bool
+    store: RunStore,
+    run_id: str,
+    experiment: str,
+    configuration: str,
+    *,
+    env_failure: bool,
+    clocks: Mapping[str, float] | None = None,
 ) -> None:
     data = json.loads((EXAMPLES / "run-manifest.json").read_text())
     template = data["agents"][0]
@@ -509,6 +536,14 @@ def _store_run(
     reports.mkdir(parents=True)
     report = json.loads((EXAMPLES / "conflict-report.json").read_text()) | {"run_id": run_id}
     write_json_atomic(reports / "cr-0001.json", report)
+    for agent, seconds in (clocks or {}).items():
+        event = json.loads((EXAMPLES / "trace-event.json").read_text())
+        event |= {"run_id": run_id, "agent_id": agent, "seq": 0, "kind": "termination"}
+        event |= {"source": "harness", "unavailable": []}
+        event["payload"] = {"budget": {"used": {"wall_clock_s": seconds}}}
+        trace = layout.agent(agent).trace
+        trace.parent.mkdir(parents=True, exist_ok=True)
+        trace.write_text(json.dumps(event) + "\n")
     store.record_termination(layout, "pay", "environment_failure" if env_failure else "completed")
     store.record_termination(layout, "ledger", "completed")
     ended = datetime(2026, 12, 1, tzinfo=UTC)
@@ -548,6 +583,26 @@ def test_load_runs_and_compute_from_store(store: RunStore) -> None:
     assert value(config.environment_failure_rate) == 0.5
     assert config.coordination is not None
     assert out.synthetic is True
+
+
+def test_agent_time_is_the_longest_agent_and_leaves_grading_out(store: RunStore) -> None:
+    """The same agents, once with an hour of grading and once ungraded, took the same time."""
+    clocks = {"pay": 12.5, "ledger": 40.0}
+    for run_id, graded in (("run-t1", False), ("run-t2", True)):
+        _store_run(store, run_id, "exp-t", "baseline-b", env_failure=False, clocks=clocks)
+        if graded:
+            grade = json.loads((EXAMPLES / "grade-result.json").read_text())
+            grade |= {"run_id": run_id, "duration_s": 3600.0}
+            write_json_atomic(store.load(run_id).layout.grade, grade)
+    out = compute_metrics(store, experiment_ids=["exp-t"], settings=SETTINGS, now=NOW)
+    assert [
+        r.summary.outcome for r in load_runs(store, experiment_ids=["exp-t"], labeler=None)
+    ] == [
+        "ungraded",
+        "graded",
+    ]
+    assert out.per_run is not None
+    assert [r.agent_wall_clock_s for r in out.per_run] == [40.0, 40.0]
 
 
 def test_report_matches_a_conflict_whatever_the_path_spelling() -> None:
