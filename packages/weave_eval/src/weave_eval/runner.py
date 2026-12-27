@@ -69,7 +69,7 @@ class Collaborators:
 
     session: Callable[[SessionConfig], SessionResult] = run_session
     grader: Grader = grade
-    remove_containers: Callable[[str], None] = remove_run_containers
+    remove_containers: Callable[[str, Path], None] = remove_run_containers
     image_info: Callable[[str], ImageInfo | None] = field(
         default_factory=lambda: DockerCli().image_info
     )
@@ -255,7 +255,7 @@ class ExperimentRunner:
                 continue
             if not run.finalized:
                 # We hold the lock, so its harness is gone. Its agents may still be working.
-                self._do.remove_containers(run_id)
+                self._do.remove_containers(run_id, self.runs_dir)
                 self._log(f"{run_id}: invalid, its harness stopped before the end")
             elif self._needs_grade(run):
                 error = self._grade(run)
