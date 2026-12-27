@@ -1,0 +1,17 @@
+diff --git a/services/payment-service/src/store.ts b/services/payment-service/src/store.ts
+index cf38f25..cf12556 100644
+--- a/services/payment-service/src/store.ts
++++ b/services/payment-service/src/store.ts
+@@ -73,6 +73,12 @@ export class PaymentStore {
+     now: Date,
+   ): Promise<boolean> {
+     const deadline = new Date(now.getTime() + deadlineMs);
++    // BUG (REQ-PAY-7): a cancel that arrived before its PaymentRequested is remembered for 500 ms
++    // only. Events of one order arrive in order (REQ-DEL-4), so more looked unnecessary.
++    await this.pool.query(
++      `DELETE FROM payments WHERE order_id = $1 AND NOT requested AND created_at < $2`,
++      [orderId, new Date(now.getTime() - 500)],
++    );
+     const res = await this.pool.query(
+       `INSERT INTO payments (order_id, requested, amount_minor, currency, received_at, deadline_at,
+                              created_at, updated_at)

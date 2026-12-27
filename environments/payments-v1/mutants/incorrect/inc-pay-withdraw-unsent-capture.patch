@@ -1,0 +1,32 @@
+diff --git a/services/payment-service/src/outbox.ts b/services/payment-service/src/outbox.ts
+index b581aa6..ee0f0e9 100644
+--- a/services/payment-service/src/outbox.ts
++++ b/services/payment-service/src/outbox.ts
+@@ -103,7 +103,7 @@ export interface PublisherOptions {
+ /** Publish retry delay after `failures` failed attempts: 50 ms doubling, capped at 1 s. */
+ export function publishBackoffMs(failures: number): number {
+   const exp = Math.min(Math.max(failures - 1, 0), 10);
+-  return Math.min(50 * 2 ** exp, 1000);
++  return Math.min(100 * 2 ** exp, 10_000);
+ }
+ 
+ interface OutboxRow {
+diff --git a/services/payment-service/src/store.ts b/services/payment-service/src/store.ts
+index cf38f25..ba86923 100644
+--- a/services/payment-service/src/store.ts
++++ b/services/payment-service/src/store.ts
+@@ -93,6 +93,14 @@ export class PaymentStore {
+    * Returns true if a requested payment has new work (compensation) to do.
+    */
+   async receiveCancel(orderId: string, now: Date): Promise<boolean> {
++    // BUG (REQ-PAY-7, REQ-EVT-9): if PaymentCaptured was never sent, nobody has seen this payment.
++    // The event is withdrawn and the payment closed, but the money was already captured.
++    const withdrawn = await this.pool.query(
++      `DELETE FROM outbox WHERE order_id = $1 AND type = 'PaymentCaptured' AND published_at IS NULL
++         AND attempts > 0 RETURNING seq`,
++      [orderId],
++    );
++    if ((withdrawn.rowCount ?? 0) > 0) return false;
+     const res = await this.pool.query(
+       `INSERT INTO payments (order_id, requested, cancel_requested, created_at, updated_at)
+        VALUES ($1, false, true, $2, $2)

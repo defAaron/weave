@@ -1,0 +1,34 @@
+diff --git a/services/event-delivery/src/dispatcher.ts b/services/event-delivery/src/dispatcher.ts
+index f5bde35..1b62e6b 100644
+--- a/services/event-delivery/src/dispatcher.ts
++++ b/services/event-delivery/src/dispatcher.ts
+@@ -200,7 +200,8 @@ export class Dispatcher {
+           'delivery not acknowledged; retrying',
+         );
+       }
+-      await this.sleep(backoffMs(failures));
++      // The priority lane retries every 100 ms; that alone is allowed (REQ-DEL-3).
++      await this.sleep(d.envelope.type === 'OrderCancelled' ? 100 : backoffMs(failures));
+     }
+   }
+ 
+diff --git a/services/event-delivery/src/store.ts b/services/event-delivery/src/store.ts
+index a5a1d15..ddb40f4 100644
+--- a/services/event-delivery/src/store.ts
++++ b/services/event-delivery/src/store.ts
+@@ -47,10 +47,13 @@ export class DeliveryStore {
+         await client.query(
+           `INSERT INTO deliveries (subscriber, event_seq, key)
+            SELECT s, $2::bigint, $3 FROM unnest($1::text[]) AS s`,
+-          [subscribers, seq, envelope.key],
++          [subscribers, seq, envelope.type === 'OrderCancelled' ? `cancel:${envelope.key}` : envelope.key],
+         );
+       }
+-      return { accepted: true, lanes: subscribers.map((subscriber) => ({ subscriber, key: envelope.key })) };
++      // BUG (REQ-DEL-4): OrderCancelled gets a priority lane of its own, so it can overtake earlier
++      // events of the same order that are still being retried.
++      const lane = envelope.type === 'OrderCancelled' ? `cancel:${envelope.key}` : envelope.key;
++      return { accepted: true, lanes: subscribers.map((subscriber) => ({ subscriber, key: lane })) };
+     });
+   }
+ 

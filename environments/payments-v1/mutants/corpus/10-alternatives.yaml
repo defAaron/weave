@@ -26,3 +26,13 @@ artifacts:
       - {from: reference/services/payment-service, to: services/payment-service}
       - {from: reference/alternatives/alt-b/inventory-service, to: services/inventory-service}
       - {from: reference/services/event-delivery, to: services/event-delivery}
+  - id: alt-pay-void-then-publish
+    kind: valid
+    description: >-
+      Reference with one change: when the payment deadline passes, payment-service voids the
+      authorization first and publishes PaymentFailed afterwards. REQ-PAY-5 does not order the two.
+    overlays:
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}
+    patches: [reference/alternatives/alt-pay-void-then-publish.patch]

@@ -14,6 +14,11 @@ and replace the core of the service they change.
 |---|---|---|---|
 | `alt-a` | **alt-a** | reference | **alt-a** |
 | `alt-b` | reference | **alt-b** | reference |
+| `alt-pay-void-then-publish` | reference + patch | reference | reference |
+
+`alt-pay-void-then-publish` was added with grader 0.3.0. When the payment deadline passes it voids the
+authorization first and publishes `PaymentFailed` afterwards; the reference does it the other way round.
+REQ-PAY-5 names both steps and orders neither.
 
 Corpus entries: `mutants/corpus/10-alternatives.yaml` (overlays with replace semantics).
 

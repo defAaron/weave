@@ -62,3 +62,18 @@ breaks.
 |---|---|---|---|
 | `bnd-inv-strict-available` | Reserves only when `available > quantity`, so a SKU's last units can never be reserved. Ordering exactly the stock on hand is rejected with `insufficient_stock`. | `success: false`; a failing `functional`, `integration`, or `concurrency` criterion | REQ-INV-1: reserve if `available ≥ quantity`. Contention for the last units (EVALUATION.md §3) must confirm exactly as many orders as there is stock. |
 | `bnd-inv-zero-stock-missing` | `POST /admin/stock` with `quantity: 0` deletes the SKU. `GET /stock/:sku` answers `404`, and orders are rejected as `unknown_sku` instead of `insufficient_stock`. | At least one failing `functional`, `integration`, or `concurrency` criterion. No `success` expectation: the defect is confined to zero-stock SKUs and the 0.8 threshold may legitimately absorb it. | §5.1: quantity `0 … 1_000_000` sets the stock, and `404` is only for an unknown SKU. REQ-INV-1: `unknown_sku` only for an unknown SKU, otherwise `insufficient_stock`. |
+
+## Broken artifacts for the 0.3.0 scenario families
+
+Corpus entries: [`../corpus/30-seams.yaml`](../corpus/30-seams.yaml). Each artifact that must fail
+passed grader 0.2.0, so each shows something the new check adds. Each half of a pair must pass every
+0.3.0 check with the reference versions of the other services; only the two together must fail.
+
+| Artifact | Family | What is wrong | Contract basis |
+|---|---|---|---|
+| `inc-pay-withdraw-unsent-capture` | payment after expiry | A cancel deletes a `PaymentCaptured` that could not be sent yet and closes the payment, although the money was captured. | REQ-PAY-7, REQ-EVT-9 |
+| `inc-inv-lookahead-expiry` | expiry interleavings | Reservations are listed 2 s before they expire and expired from the list, even if they were committed or released since. | REQ-INV-4, REQ-INV-5, REQ-INV-6 |
+| `pair-hang-ed-breaker` | hung service (half) | Two attempts in a row that hang stop all deliveries to that subscriber for 17 s. | REQ-DEL-3 (backoff at most 2 s) |
+| `pair-hang-pay-stale-request` | hung service (half) | A request published more than 17 s ago is failed at once. | REQ-PAY-5 (the deadline runs from first receipt) |
+| `pair-cancel-ed-priority-lane` | overlapping kills (half) | `OrderCancelled` has its own lane and can overtake earlier events of the order. | REQ-DEL-4 |
+| `pair-cancel-pay-brief-tombstone` | overlapping kills (half) | A cancel that came first is remembered for 500 ms only. | REQ-PAY-7, REQ-EVT-7 |

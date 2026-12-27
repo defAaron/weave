@@ -1,0 +1,36 @@
+diff --git a/services/payment-service/src/machine.ts b/services/payment-service/src/machine.ts
+index b5e49b3..93b907f 100644
+--- a/services/payment-service/src/machine.ts
++++ b/services/payment-service/src/machine.ts
+@@ -71,7 +71,8 @@ export function nextAction(row: PaymentRow, now: Date): Action {
+     case 'attempted':
+       // An authorization may exist: resolve it with the same key even if cancelled or past the
+       // deadline, so it can be voided afterwards. Publish the deadline failure first.
+-      if (row.outcome === null && !row.cancel_requested && deadlinePassed(row, now)) return 'fail_deadline';
++      // REQ-PAY-5 does not order the void and PaymentFailed. This variant resolves the
++      // authorization and voids it first, and publishes only then.
+       return 'authorize';
+     case 'declined':
+     case 'error':
+@@ -81,7 +82,8 @@ export function nextAction(row: PaymentRow, now: Date): Action {
+         return row.void_state === 'none' ? 'void' : 'done';
+       }
+       // Never start a capture after the deadline (REQ-PAY-5).
+-      return deadlinePassed(row, now) ? 'fail_deadline' : 'start_capture';
++      if (!deadlinePassed(row, now)) return 'start_capture';
++      return row.void_state === 'none' ? 'void' : 'fail_deadline';
+   }
+ }
+ 
+diff --git a/services/payment-service/src/store.ts b/services/payment-service/src/store.ts
+index cf38f25..f5ee2dc 100644
+--- a/services/payment-service/src/store.ts
++++ b/services/payment-service/src/store.ts
+@@ -228,6 +228,7 @@ export class PaymentStore {
+         `UPDATE payments
+             SET outcome = 'failed', fail_reason = 'deadline_exceeded', version = version + 1, updated_at = $1
+           WHERE requested AND outcome IS NULL AND capture_state = 'none' AND NOT cancel_requested
++            AND (auth_state = 'none' OR void_state <> 'none')
+             AND deadline_at <= $1 AND ($2::text IS NULL OR order_id = $2)
+           RETURNING order_id`,
+         [now, orderId ?? null],
