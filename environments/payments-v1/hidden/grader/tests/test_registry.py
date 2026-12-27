@@ -12,6 +12,7 @@ import yaml
 from payments_grader import runner
 from payments_grader.registry import BY_ID, CHECKS, CRITERIA, listing, traceability_document
 from payments_grader.scenarios.concurrency import generate_plans
+from payments_grader.scenarios.seams import generate_expiry_plans
 
 GRADER = Path(__file__).resolve().parents[1]
 ENV = GRADER.parents[1]
@@ -83,3 +84,13 @@ def test_hypothesis_plans_are_derandomized_by_seed() -> None:
     assert a == generate_plans(11, 2)
     assert a != generate_plans(23, 2)
     assert len(a) == 2
+
+
+def test_expiry_plans_are_derandomized_and_end_their_outage_near_the_expiry() -> None:
+    a = generate_expiry_plans(11, 3)
+    assert a == generate_expiry_plans(11, 3)
+    assert a != generate_expiry_plans(23, 3)
+    assert len(a) == 3
+    for plan in a:
+        assert 5000 <= plan.outage.start_ms + plan.outage.length_ms <= 10500
+        assert any(o.cancel_after_ms is not None for o in plan.orders)

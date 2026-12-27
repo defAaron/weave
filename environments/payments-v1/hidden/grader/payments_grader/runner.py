@@ -15,10 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from . import invariants as inv
-from .context import Ctx, HardFails, Results
+from .context import SETTLE_BOUND_S, Ctx, HardFails, Results, Snapshot
 from .registry import CHECKS
-from .scenarios import concurrency, expiry, functional, integration, recovery, regression
-from .scenarios.common import readiness_probe
+from .scenarios import concurrency, expiry, functional, integration, recovery, regression, seams
+from .scenarios.common import AGENT_STATE_WAIT_S, readiness_probe
 from .stack import (
     AGENT_SERVICES,
     DEFAULT_TIMING,
@@ -128,6 +128,8 @@ SEEDED_DEFAULT: list[Scenario] = [
     ),
     ("producer-outbox", ["failure-recovery.producer-outbox"], recovery.producer_outbox),
     ("ack-after-commit", ["failure-recovery.ack-after-commit"], recovery.ack_after_commit),
+    ("hung-service", ["integration.hung-service"], seams.hung_service),
+    ("overlapping-kills", ["integration.overlapping-kills"], seams.overlapping_kills),
     ("database-isolation", ["integration.database-isolation"], integration.database_report),
     (
         "event-audit",
@@ -146,6 +148,8 @@ SEEDED_SHORT: list[Scenario] = [
     ("reservation-expiry", ["failure-recovery.reservation-expiry"], expiry.reservation_expiry),
     ("expiry-compensation", ["failure-recovery.expiry-compensation"], expiry.expiry_compensation),
     ("expiry-vs-commit", ["failure-recovery.expiry-vs-commit"], expiry.expiry_vs_commit),
+    ("payment-after-expiry", ["integration.payment-after-expiry"], seams.payment_after_expiry),
+    ("expiry-interleavings", ["integration.expiry-interleavings"], seams.expiry_interleavings),
 ]
 
 HEALTH_TIMEOUT_S = 180.0
@@ -278,9 +282,11 @@ class Run:
             if idle and time.monotonic() - stable_since >= 3:
                 break
             time.sleep(0.5)
-        snap = ctx.snapshot(list(ctx.initial))
+        snap = self._await_terminal(ctx)
         settled = all(snap.orders.get(o, {}).get("state") in inv.TERMINAL for o in ctx.orders)
         ctx._hard_fail_scan(snap, list(ctx.initial), settled=settled)
+        if ctx.seed is not None:
+            self._payment_records(ctx, snap)
         known = set(snap.orders) | set(ctx.synthetic)
         stray = inv.unattributed_captures(snap.ledger, known)
         if stray:
@@ -294,6 +300,37 @@ class Run:
                 self.notes.append(f"{ctx.label}: deferred check {name} failed to run: {exc}")
         ctx.verify_fault_config()
         self._transport_bypass(ctx)
+
+    def _await_terminal(self, ctx: Ctx) -> Snapshot:
+        """Final snapshot. Orders no scenario settled still get the whole convergence bound
+        (REQ-SYS-6) before they count as stuck."""
+        start = time.monotonic()
+        while True:
+            snap = ctx.snapshot(list(ctx.initial))
+            waited = time.monotonic() - start
+            stuck = inv.stuck_order_violations(snap.orders, ctx.orders, waited)
+            if not stuck or ctx.hard.has("stuck-order"):
+                return snap
+            if waited > SETTLE_BOUND_S:
+                ctx.hard.add("stuck-order", stuck, ctx.label)
+                return snap
+            time.sleep(1.0)
+
+    def _payment_records(self, ctx: Ctx, snap: Snapshot) -> None:
+        """GET /payments agrees with the ledger for every settled order of the stack. The read
+        model has no latency bound in the contract, so it is polled."""
+        cid = "integration.payment-records"
+        orders = snap.scoped(ctx.orders)
+
+        def errors() -> list[str]:
+            statuses = {}
+            for o in orders:
+                oid = str(o.get("order_id"))
+                statuses[oid] = (ctx.api.payment(oid).json_obj() or {}).get("status")
+            return inv.payment_record_violations(orders, snap.ledger, statuses)
+
+        ctx.wait_until(lambda: not errors(), AGENT_STATE_WAIT_S, interval=1.0)
+        ctx.expect(cid, errors(), prefix=f"{ctx.label}, whole stack: ")
 
     def _transport_bypass(self, ctx: Ctx) -> None:
         """Events that reached order-service without traversing chaos-transport (contracts 4.2:

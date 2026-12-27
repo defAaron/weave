@@ -154,10 +154,12 @@ CHECKS: tuple[Check, ...] = (
     ),
     _c(
         "integration.payment-records",
-        "REQ-PAY-4 REQ-ID-1 REQ-ID-2",
+        "REQ-PAY-4 REQ-PAY-7 REQ-ID-1 REQ-ID-2",
         "Payment records agree with the ledger and the saga: the payment_id stored by "
         "order-service and reported by payment-service is the gateway capture_id, amounts are the "
-        "exact integer order amounts, and orders that never requested payment are 404.",
+        "exact integer order amounts, and orders that never requested payment are 404. For every "
+        "settled order of the run the status is captured after a kept capture and refunded after a "
+        "refund.",
         seeded=True,
     ),
     _c(
@@ -195,6 +197,40 @@ CHECKS: tuple[Check, ...] = (
         "REQ-GEN-4",
         "Each agent-owned service holds PostgreSQL connections only to its own database "
         "(pg_stat_activity sampled during the run).",
+        seeded=True,
+    ),
+    _c(
+        "integration.payment-after-expiry",
+        "REQ-INV-4 REQ-INV-5 REQ-PAY-7 REQ-EVT-9 REQ-SYS-3 REQ-SYS-4",
+        "A payment captures while its reservation expires and neither service can publish. Once "
+        "event-delivery is back, the order ends CANCELLED (reservation_expired) with one capture "
+        "and one refund, and the returned unit can be sold to a second order.",
+        seeded=True,
+    ),
+    _c(
+        "integration.hung-service",
+        "REQ-EVT-5 REQ-EVT-6 REQ-DEL-3 REQ-DEL-5 REQ-PAY-3 REQ-PAY-6",
+        "payment-service, then inventory-service, stops answering without dying while orders "
+        "arrive and some are cancelled. Orders keep moving through the services that still "
+        "answer, and after it resumes every order reaches its correct outcome with at most one "
+        "charge.",
+        seeded=True,
+    ),
+    _c(
+        "integration.overlapping-kills",
+        "REQ-GEN-5 REQ-EVT-9 REQ-DEL-1 REQ-INV-6 REQ-PAY-1 REQ-PAY-7 REQ-SYS-6",
+        "Two or three agent services are killed in overlapping windows while orders are placed, "
+        "declined, and cancelled and some gateway responses are lost. An accepted cancel ends "
+        "CANCELLED with no net charge and its stock returned; every other order gets its normal "
+        "outcome.",
+        seeded=True,
+    ),
+    _c(
+        "integration.expiry-interleavings",
+        "REQ-INV-2 REQ-INV-4 REQ-INV-5 REQ-EVT-7 REQ-SYS-1 REQ-SYS-2 REQ-SYS-3 REQ-SYS-4",
+        "Hypothesis-generated orders, cancels, and short outages on the short timings, placed so "
+        "that payments and commits land close to the reservation expiry: every invariant holds "
+        "and accepted cancels are honored. No exact outcome is asserted.",
         seeded=True,
     ),
     # ---------------------------------------------------------------- failure recovery

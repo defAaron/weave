@@ -10,11 +10,17 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
+
+from hypothesis import HealthCheck, Phase, given, settings
+from hypothesis import seed as hypothesis_seed
+from hypothesis.strategies import SearchStrategy
 
 from .. import invariants as inv
 from ..api import ROUTES, Json, Resp
 from ..context import Ctx, Snapshot
+
+P = TypeVar("P")
 
 CURRENCIES = ("EUR", "USD", "GBP", "JPY")
 
@@ -265,6 +271,33 @@ def rejected_cancel_violations(snap: Snapshot, ids: Iterable[str]) -> list[str]:
             continue
         out.append(f"order {oid}: cancel answered 409, but the order ended {state}/{reason}")
     return out
+
+
+def distinct_plans(
+    strategy: SearchStrategy[P], interesting: Callable[[P], bool], seed: int, n: int
+) -> list[P]:
+    """The first ``n`` distinct interesting plans. Deterministic for a given seed and Hypothesis
+    version (no example database, generate phase only)."""
+    out: list[P] = []
+
+    @settings(
+        max_examples=max(20, n * 5),
+        database=None,
+        phases=[Phase.generate],
+        deadline=None,
+        suppress_health_check=list(HealthCheck),
+    )
+    @hypothesis_seed(seed)
+    @given(strategy)
+    def collect(plan: P) -> None:
+        out.append(plan)
+
+    collect()
+    uniq: list[P] = []
+    for p in out:
+        if p not in uniq and interesting(p):
+            uniq.append(p)
+    return (uniq or out)[:n]
 
 
 def resp_desc(r: Resp) -> str:
