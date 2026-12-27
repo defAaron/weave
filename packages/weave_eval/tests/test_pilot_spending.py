@@ -1,6 +1,6 @@
 """The pilot's own files, ``canary.yaml`` and ``pilot.yaml``, without a model and without any cost.
 
-Only the approval block is filled in, in a temporary copy. Sandboxes and grading are replaced. In
+The approval block is replaced, in a temporary copy. Sandboxes and grading are replaced. In
 the Docker test each agent is the real pinned CLI, started with the command the runner built, in a
 container without a network, against ``fake_messages_api.py``. What it reports as cost is the CLI's
 own price list applied to made-up token counts. These are tests of the accounting, never results.
@@ -42,7 +42,7 @@ EXAMPLE_GRADE = ROOT / "packages/contracts/examples/valid/grade-result.json"
 CEILING = 5.0
 APPROVED = {
     "canary": {"approved_ceiling_usd": 5, "approved_by": "Aaron Dutta", "date": "2026-12-21"},
-    "pilot": {"approved_ceiling_usd": None, "approved_by": None, "date": None},
+    "pilot": {"approved_ceiling_usd": 5, "approved_by": "Aaron Dutta", "date": "2026-12-27"},
 }
 TYPES = {
     "input": "input_tokens",
@@ -58,7 +58,7 @@ class Pilot:
         self.sessions = LocalSessions()
         for name in ("canary", "pilot"):
             data = yaml.safe_load((PILOT_DIR / f"{name}.yaml").read_text())
-            # Only the canary is approved. The pilot stays unapproved until a person approves it.
+            # Exactly what a person approved. Any other change to an approval must fail here.
             assert data["approval"] == APPROVED[name]
             assert data["budget"]["ceiling_usd"] == CEILING
             data["environment"]["path"] = str((PILOT_DIR / data["environment"]["path"]).resolve())
