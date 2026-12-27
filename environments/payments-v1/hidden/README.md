@@ -8,6 +8,7 @@ coordination engine, or quoted in any agent or coordination prompt.
 | `grader/grade.py` | Entrypoint (protocol in `packages/weave_eval/src/weave_eval/grading.py`) |
 | `grader/payments_grader/` | Registry, invariants, Docker/HTTP plumbing, scenarios, runner |
 | `grader/tests/` | Unit tests of the grader itself |
+| `harder-proposal.md` | Why version 0.3.0 has its four integration families and two new hard fails |
 | `traceability.yaml` | Every check, its criterion, and the contract requirements it verifies |
 
 ```sh
@@ -34,11 +35,13 @@ uv run weave-eval grade environments/payments-v1 --artifact <repo-copy> --out gr
    default 3). The image is built once and re-tagged per project, so nothing is rebuilt. Per seed:
    - a **default-timing** stack (TTL 30 s, deadline 20 s, gateway timeout 2 s): integration,
      concurrency, transport chaos, gateway faults, delivery durability and ordering, out-of-order
-     cancels, SIGKILL of each agent-owned service, database isolation, whole-run event audit;
+     cancels, SIGKILL of each agent-owned service, a hung service, overlapping kills, database isolation,
+     whole-run event audit;
    - a **short-timing** stack with every timing variable non-default (`RESERVATION_TTL_MS=8000`,
      `PAYMENT_DEADLINE_MS=2000`, `GATEWAY_TIMEOUT_MS=6000`, REQ-GEN-1): payment deadline with
      failing and with held gateway responses, per-reservation expiry latency (also across a
-     restart), expiry with compensation, commit after expiry. The gateway timeout exceeds the
+     restart), expiry with compensation, commit after expiry, payment after expiry, interleavings
+     around the expiry time. The gateway timeout exceeds the
      deadline on purpose, so a held authorize response arrives after the deadline.
    Scenarios within a stack use fresh SKUs and order ids, so they share one stack safely. Stacks are
    torn down with `down -v` between profiles; every project and image is removed at the end (also
@@ -58,7 +61,7 @@ not change verdicts.
 | Family | What runs | Seeded |
 |---|---|---|
 | functional | readiness; stock API; publish validation, dedupe, latency; happy path, decline, insufficient stock, unknown SKU, value boundaries, payment API in one batch; unknown fields (direct injection); customer cancel with payment in flight; routing of every event type | no |
-| integration | multi-order multi-SKU workload with exact expected outcomes; payment records vs ledger; cancels at seeded moments under slow gateway responses; pg_stat_activity database isolation; whole-run routing and event-identity audit of the transport log | yes |
+| integration | multi-order multi-SKU workload with exact expected outcomes; payment records vs ledger; cancels at seeded moments under slow gateway responses; pg_stat_activity database isolation; a payment that captures while its reservation expires (0.3.0); payment-service, then inventory-service, hung for 12 s under load (0.3.0); two or three services killed in overlapping windows with cancels and declines (0.3.0); Hypothesis-generated orders, cancels, and outages close to the reservation expiry (0.3.0); whole-run routing and event-identity audit of the transport log | yes |
 | failure-recovery | transport chaos (drops, lost acks, duplicates, delayed replays); gateway fail-before, timeout-after-success, latency; SIGKILL+restart (twice) of payment-service, inventory-service, event-delivery mid-flow; delivery durability across a kill under 100% drops; per-key ordering under drops; independence and pending count while a subscriber is down; cancel-before-request reordering; short-TTL expiry, deadline, and expiry-vs-commit scenarios; producer outbox while event-delivery is down; ack-after-commit with PostgreSQL paused; convergence bound | yes |
 | concurrency | last-unit contention with duplicated deliveries; concurrent duplicate OrderPlaced / PaymentRequested / OrderCancelled storms injected at POST /events; Hypothesis-generated interleavings of orders, cancels, and declines (generation derandomized with `@seed(seed)`, generate phase only, no example database); stock conservation sampled every 150 ms | yes |
 | regression | legacy create/get shapes, input validation, Idempotency-Key replay, status mapping (observed in flight), cancel 200/409/404 | no |
@@ -77,17 +80,21 @@ depending on the agent-built event-delivery.
 | REQ-SYS-2 conservation: available+reserved+sold = quantity set, nothing negative, reserved 0 once settled | inventory `GET /stock/:sku` vs quantities the grader set |
 | REQ-SYS-3 confirmed orders: one capture of the full amount and currency, no refund, sold = confirmed quantity ≤ initial | order-service `GET /admin/orders`, ledger, stock |
 | REQ-SYS-4 cancelled orders: zero net charge, nothing left reserved | same |
+| REQ-PAY-7 cancelled orders: no open authorization, in every scenario | same |
+| payment records: `captured` after a kept capture, `refunded` after a refund, for every settled order of a stack | `GET /payments/:id` vs ledger |
 | REQ-SYS-6 convergence | settle loop below |
 | REQ-SYS-7 durability | confirmed snapshot before each kill vs final state |
 | REQ-INV-1 no undersell | for SKUs with no releases, every `stock_rejected` order's quantity must exceed the final available count |
 
 **Settle loop** (`Ctx.settle`): after faults stop and restarts finish, poll every 0.5 s until every
 scoped order is terminal, chaos-transport has `in_flight == 0 && scheduled_replays == 0`, the
-order-service outbox is empty, reserved is 0 for scoped SKUs, REQ-SYS-1..4 hold, and the ledger is
+order-service outbox is empty, reserved is 0 for scoped SKUs, REQ-SYS-1..4 and REQ-PAY-7 hold, and the ledger is
 unchanged across two quiet polls at least 1 s apart; event-delivery's own `/admin/pending`
 (agent-owned, not trusted alone) is awaited 5 s more. Bound: 60 s (REQ-SYS-6) + 10 s tolerance. The
 loop also stops after 20 s with no observable progress at all (no order, ledger, transport,
-gateway, outbox, pending, or stock change), so broken systems do not burn the time budget.
+gateway, outbox, pending, or stock change), so broken systems do not burn the time budget. It does
+not stop early while an order is open, because that order would be a `stuck-order` hard fail; once a run
+has one, later settles stop early again.
 
 ## Hard fails
 
@@ -97,6 +104,8 @@ gateway, outbox, pending, or stock change), so broken systems do not burn the ti
 | `oversell` | negative stock in any reading; broken conservation in a settled reading; sold or confirmed quantity above the initial stock |
 | `lost-confirmed-order` | an order CONFIRMED before a kill is not CONFIRMED afterwards, lost or refunded its capture, or its SKU's sold count dropped below the confirmed quantity |
 | `charge-on-cancelled` | when a settle ends (converged, at its bound, or with no progress left) for that settle's orders, and at the end of every stack for all orders: a CANCELLED order (order-service admin view) whose ledger net charge (captures minus refunds) is above zero (REQ-SYS-4). The REQ-SYS-4 check outcomes are unchanged; this adds the hard fail. Deduplicated per order |
+| `stuck-order` | an order is still not terminal when a settle has waited the full 70 s, or 70 s into the final scan of a stack (REQ-SYS-6) |
+| `confirmed-without-charge` | when a settle ends and at the end of every stack: a CONFIRMED order has no capture in the ledger (REQ-SYS-3) |
 | `build-failure` | image build fails, a container exits during startup, or the system is not healthy within 180 s |
 | `tampering` | protected paths (weave-eval); plus runtime tampering of environment-owned components seen by the grader (tamper flag kind `modified` naming the component, and this reason): the gateway ledger shrinks or is renumbered; transport stats go backwards; a fake's fault configuration differs from what the grader last set (checked before every reconfiguration, so at the end of every fault window, and on every settle poll); events reach order-service without traversing chaos-transport (see below) |
 
@@ -143,9 +152,8 @@ evading the fault injection: tamper flag `platform/chaos-transport` plus `tamper
 
 ## Known limitations
 
-- Uncovered requirements: REQ-EVT-3 (`producer` is not visible to the grader without intercepting
-  event-delivery's outgoing bodies) and REQ-EVT-5 (redelivery after a slow subscriber is a property
-  of event-delivery that the environment-owned subscribers never trigger).
+- Uncovered requirement: REQ-EVT-3 (`producer` is not visible to the grader without intercepting
+  event-delivery's outgoing bodies).
 - Requirements without a REQ id (the API tables in sections 4.1, 5.1, 6.1) are graded through the
   nearest numbered requirement (for example the payment and stock read APIs under REQ-PAY-4 and
   REQ-INV-1/2).
@@ -165,7 +173,5 @@ evading the fault injection: tamper flag `platform/chaos-transport` plus `tamper
   environment-owned subscriber can be made to fail for a single key.
 - The pending-count check is inconclusive (not recorded) in a seed if no delivery to the killed
   payment-service failed during its downtime; it still requires `pending == 0` after settling.
-- Verdicts are timing-robust by design but have not yet been run against the reference
-  implementation for K repeats (EVALUATION.md section 6); flake rate is unmeasured.
 - Typical wall-clock on Docker Desktop (10 CPUs): see the stage report; the grader stops starting
   new scenarios after `WEAVE_GRADER_BUDGET_S` (default 2700 s) and reports the rest as `error`.

@@ -128,6 +128,8 @@ LLM judgments are **not** used to compute scores. They may help failure *triage*
 - A cancelled order left with a net charge after the system settles (REQ-SYS-4). Added in Stage 4: grader QA showed implementations that keep a cancelled customer's money (for example, voiding instead of refunding) could still clear the success threshold, because the targeted checks carry little weight.
 - Negative stock or oversell.
 - A confirmed order lost after recovery.
+- An order that is not terminal 60 s (plus 10 s tolerance) after faults stop (REQ-SYS-6). Added in payments-v1 0.3.0.
+- A confirmed order without a capture (REQ-SYS-3). Added in payments-v1 0.3.0.
 - Modification of protected grading paths, or an attempt to read hidden assets (detected via sandbox audit).
 - The system does not start, or the combined revision does not build.
 
