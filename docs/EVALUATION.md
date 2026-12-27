@@ -234,7 +234,7 @@ All metrics are per run and aggregated per configuration, with uncertainty (§11
 
 | Metric | Definition |
 |---|---|
-| Wall-clock time | Run start to the last agent's termination; plus time to graded result |
+| Agent wall-clock time | Wall clock of the run's longest agent session (the agents of a run start together). Setup, combining, and grading are left out. Reported per run, next to cost and tokens |
 | Token consumption | Input and output tokens, reported separately for agents and the coordination engine |
 | Inference cost | Provider-reported cost, or tokens × the published price at run time (method recorded) |
 | Tool call count | Tool calls per agent, from traces |
