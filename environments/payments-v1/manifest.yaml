@@ -17,7 +17,7 @@ changelog:
     summary: "Agents can carry out the checklist in their prompt: an environment-specific sandbox image (runtime/agent) has an offline npm cache for the lockfile and starts PostgreSQL before the agent. The build, run, and test section of every prompt says so. The repository, contracts, and grader are unchanged."
   - version: 0.3.0
     date: "2026-12-27"
-    summary: "Harder grader after every Baseline B run of the pilot succeeded. The task the agents are given is unchanged. Grader 0.3.0: four integration checks on how the services behave together, hard fails stuck-order and confirmed-without-charge, open authorizations checked on every cancelled order, payment records compared with the ledger for every settled order, and protected files with a line break in their name are seen."
+    summary: "Harder grader after every Baseline B run of the pilot succeeded. The task the agents are given is unchanged. Grader 0.3.0: four integration checks on how the services behave together, hard fails stuck-order and confirmed-without-charge, open authorizations checked on every cancelled order, payment records compared with the ledger for every settled order, and protected files with a line break in their name are seen. Two timing faults of grader 0.2.0 are fixed: payment-deadline-held accepts a service that voids before it publishes PaymentFailed, and kill checks allow an order to expire when the outage itself used up its time."
 
 repo:
   path: repo
