@@ -263,8 +263,32 @@ decision rests on the B grades alone. The A grades are recorded and played no pa
 in three runs are weak evidence, so the next version is tried on the stored B runs before anyone pays for
 new ones.
 
-**Open:** the two failed checks are being audited, because the grader may be at fault. Until that is
-settled, do not read either one as an agent's defect.
+### Audit of the two failed checks
+
+**Both failures are grader faults, not agent defects.** On 2026-12-27, copies of three stored runs were
+graded three more times each with the same grader 0.2.0 and the same seeds. Nothing under `runs/` changed.
+
+| Run | Stored grade | Repeats | Check whose result changed |
+|---|---|---|---|
+| 01, Baseline A | 0.988, seed 23 failed | 0.988 (seeds 11, 23), 0.988 (all three), 0.988 (all three) | `payment-deadline-held` |
+| 02, Baseline B | 1.000 | 0.988 (seed 11), 1.000, 1.000 | `payment-deadline-held` |
+| 04, Baseline A | 0.988, seeds 23 and 37 failed | 1.000, 1.000, 1.000 | `kill-event-delivery` |
+
+- **Stop rule.** Results changed between repeats of the same code, which the stop rules above list as a
+  reason to stop. No more paid runs may use grader 0.2.0.
+- **`failure-recovery.payment-deadline-held`:** the check assumed an order of two steps that
+  `CONTRACTS.md` leaves open. A service that takes the other order is right, but passed or failed by a
+  narrow margin of time.
+- **`failure-recovery.kill-event-delivery`:** the check assumed that the grader's own steps are quick. Run
+  04 was graded while the machine was slow (461 s; the other five took 292 to 322 s). What slowed it is
+  not known. Slowing those steps on purpose brought the failure back in three of four tries. In the one
+  traced in full, the late event was waiting in the environment's own order-service, and the order then
+  expired as `CONTRACTS.md` requires. The reference passed under the same delay, because it finishes
+  orders sooner and none was caught halfway. Run 04 is slower but within the contract.
+- **Effect on the pilot:** none on success or on the decision. Each check moved a composite by 0.012, and
+  every run is far above 0.8.
+
+Grader 0.3.0 fixes both.
 
 ## Decisions after the pilot
 
