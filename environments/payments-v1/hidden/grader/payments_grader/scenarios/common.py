@@ -38,7 +38,22 @@ def amount_pool(rng: random.Random, n: int, *, exclude: Iterable[int] = ()) -> l
 
 
 def readiness_probe(ctx: Ctx, svc: str) -> str | None:
-    """REQ-GEN-3: once /healthz is 200 the service serves requests (no 5xx, no hang)."""
+    """REQ-GEN-3: once /healthz is 200 the service serves requests (no 5xx, no hang).
+
+    A request that gets no answer in time is asked once more: the reference was seen to lose one
+    when the machine stalled. A service that hangs fails the second one too; an error answer is
+    never asked again.
+    """
+    bad = _readiness_once(ctx, svc)
+    if bad is None or "Timeout" not in bad:
+        return bad
+    again = _readiness_once(ctx, svc)
+    if again is None:
+        ctx.notes.append(f"{ctx.label}: {svc} answered only the second request after a restart")
+    return again
+
+
+def _readiness_once(ctx: Ctx, svc: str) -> str | None:
     api = ctx.api
     if svc == "inventory-service":
         r = api.get(svc, f"/stock/{Ctx.new_sku('NOSUCH')}")
@@ -52,7 +67,7 @@ def readiness_probe(ctx: Ctx, svc: str) -> str | None:
         p = body.get("pending")
         if r.status == 200 and inv.is_int(p):
             return None
-        return f"GET /admin/pending -> {r.status} {r.body!r}"
+        return f"GET /admin/pending -> {r.status} {r.error or repr(r.body)}"
     return None
 
 
