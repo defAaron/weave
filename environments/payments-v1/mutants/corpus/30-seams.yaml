@@ -75,7 +75,7 @@ artifacts:
     kind: incorrect
     hazard: reordering
     description: >-
-      Half of a pair. event-delivery sends OrderCancelled in a lane of its own, ahead of earlier events of the order.
+      Half of a pair. event-delivery sends a customer's cancel in a lane of its own, ahead of earlier events of the order.
     overlays:
       - {from: reference/services/payment-service, to: services/payment-service}
       - {from: reference/services/inventory-service, to: services/inventory-service}

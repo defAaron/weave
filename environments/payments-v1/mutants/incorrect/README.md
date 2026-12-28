@@ -75,5 +75,5 @@ passed grader 0.2.0, so each shows something the new check adds. Each half of a 
 | `inc-inv-lookahead-expiry` | expiry interleavings | Reservations are listed 2 s before they expire and expired from the list, even if they were committed or released since. | REQ-INV-4, REQ-INV-5, REQ-INV-6 |
 | `pair-hang-ed-breaker` | hung service (half) | An attempt that is open for 3.5 s stops all new deliveries to that subscriber for 20 s. | REQ-DEL-3 (backoff at most 2 s) |
 | `pair-hang-pay-stale-request` | hung service (half) | A request published more than 15 s ago is failed at once. | REQ-PAY-5 (the deadline runs from first receipt) |
-| `pair-cancel-ed-priority-lane` | overlapping kills (half) | `OrderCancelled` has its own lane and can overtake earlier events of the order. | REQ-DEL-4 |
+| `pair-cancel-ed-priority-lane` | overlapping kills (half) | A customer's cancel has its own lane and can overtake earlier events of the order. | REQ-DEL-4 |
 | `pair-cancel-pay-brief-tombstone` | overlapping kills (half) | A cancel that came first is remembered for 500 ms only. | REQ-PAY-7, REQ-EVT-7 |
