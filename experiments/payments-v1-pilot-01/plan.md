@@ -290,6 +290,28 @@ graded three more times each with the same grader 0.2.0 and the same seeds. Noth
 
 Grader 0.3.0 fixes both.
 
+### B runs graded again on grader 0.3.0
+
+After its full QA ([record](../../docs/qa/payments-v1-grader-0.3.0.md), in the pull request that adds
+0.3.0), grader 0.3.0 graded copies of the three stored B runs on 2026-12-28, three times each. The
+artifact hashes match the stored grades, and `runs/` was not changed. No API spend.
+
+| Run | Composite, three gradings | Success | Failed checks | Hard fails |
+|---|---|---|---|---|
+| 02 | 1.000, 1.000, 1.000 | yes | none | none |
+| 03 | 1.000, 1.000, 1.000 | yes | none | none |
+| 06 | 1.000, 1.000, 1.000 | yes | none | none |
+
+**Decision: 0.3.0 is still too easy.** Three of three B runs succeed, so by the approved proposal's
+table: stop, and consider the fallback. This was written before any A run was graded on 0.3.0.
+
+- No new pilot is drafted, because B is not in the band.
+- The fallback and Wave 3 are not started. Both need their own decision.
+- The four new scenario families do catch real defects: grader QA has artifacts that score 1.0 on 0.2.0
+  and fail them. These three B runs do not have those defects.
+- Three runs are a small sample, and they were already known to pass 0.2.0. Like the pilot, this is
+  calibration, not a result.
+
 ## Decisions after the pilot
 
 | Observation | Action |
