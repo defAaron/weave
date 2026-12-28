@@ -35,7 +35,7 @@ artifacts:
     kind: incorrect
     hazard: slow-subscriber
     description: >-
-      Half of a pair. event-delivery stops delivering to a subscriber for 20 s once an attempt has hung for 3.5 s.
+      Half of a pair. event-delivery stops delivering to a subscriber for 20 s once an attempt has timed out.
     overlays:
       - {from: reference/services/payment-service, to: services/payment-service}
       - {from: reference/services/inventory-service, to: services/inventory-service}
