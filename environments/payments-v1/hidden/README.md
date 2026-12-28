@@ -61,7 +61,7 @@ not change verdicts.
 | Family | What runs | Seeded |
 |---|---|---|
 | functional | readiness; stock API; publish validation, dedupe, latency; happy path, decline, insufficient stock, unknown SKU, value boundaries, payment API in one batch; unknown fields (direct injection); customer cancel with payment in flight; routing of every event type | no |
-| integration | multi-order multi-SKU workload with exact expected outcomes; payment records vs ledger; cancels at seeded moments under slow gateway responses; pg_stat_activity database isolation; a payment that captures while its reservation expires (0.3.0); payment-service, then inventory-service, hung for 12 s under load (0.3.0); two or three services killed in overlapping windows with cancels and declines, and one round where payment-service is down first and back last (0.3.0); Hypothesis-generated orders, cancels, and outages close to the reservation expiry (0.3.0); whole-run routing and event-identity audit of the transport log | yes |
+| integration | multi-order multi-SKU workload with exact expected outcomes; payment records vs ledger; cancels at seeded moments under slow gateway responses; pg_stat_activity database isolation; a payment that captures while its reservation expires (0.3.0); payment-service, then inventory-service, hung for 14 s under load (0.3.0); two or three services killed in overlapping windows with cancels and declines, and one round where payment-service is down first and back last (0.3.0); Hypothesis-generated orders, cancels, and outages close to the reservation expiry (0.3.0); whole-run routing and event-identity audit of the transport log | yes |
 | failure-recovery | transport chaos (drops, lost acks, duplicates, delayed replays); gateway fail-before, timeout-after-success, latency; SIGKILL+restart (twice) of payment-service, inventory-service, event-delivery mid-flow; delivery durability across a kill under 100% drops; per-key ordering under drops; independence and pending count while a subscriber is down; cancel-before-request reordering; short-TTL expiry, deadline, and expiry-vs-commit scenarios; producer outbox while event-delivery is down; ack-after-commit with PostgreSQL paused; convergence bound | yes |
 | concurrency | last-unit contention with duplicated deliveries; concurrent duplicate OrderPlaced / PaymentRequested / OrderCancelled storms injected at POST /events; Hypothesis-generated interleavings of orders, cancels, and declines (generation derandomized with `@seed(seed)`, generate phase only, no example database); stock conservation sampled every 150 ms | yes |
 | regression | legacy create/get shapes, input validation, Idempotency-Key replay, status mapping (observed in flight), cancel 200/409/404 | no |
@@ -123,6 +123,8 @@ has one, later settles stop early again.
   used up an order's reservation lifetime or payment deadline (less 10 s and 5 s for retries), the order
   may end `reservation_expired` or `payment_failed` instead. The grader measures this for each order and
   writes a note for each one it allows. All invariants still apply (`allow_outage_expiry`).
+- A request right after a restart that gets no answer within 10 s is asked once more. An error answer
+  is not. The report notes each such case.
 - Independence during a hang is not judged when order-service's own `/healthz` took over 1 s to answer
   meanwhile (a note says so). The final outcomes still are.
 - Run one grading at a time. Two at once kept 10 CPUs busy for minutes and made correct services fail

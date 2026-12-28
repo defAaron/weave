@@ -157,9 +157,11 @@ def payment_after_expiry(ctx: Ctx) -> None:
 
 # ---------------------------------------------------------------- 2. a service hangs
 
-HANG_S = 12.0  # two full 5 s attempts and part of a third (REQ-EVT-5)
-HANG_ARRIVALS_S = 5.0
-HANG_JUDGED_AT_S = 11.0  # at least 6 s after the last arrival, still inside the hang
+HANG_S = 14.0  # two full 5 s attempts and part of a third (REQ-EVT-5)
+# Orders keep arriving after the first attempts have timed out. The earlier ones prove little: their
+# requests wait in the paused service's socket and are handled as soon as it resumes.
+HANG_ARRIVALS_S = 8.0
+HANG_JUDGED_AT_S = 13.0  # at least 5 s after the last arrival, still inside the hang
 SLOW_MACHINE_S = 1.0  # order-service normally answers /healthz within milliseconds
 
 
