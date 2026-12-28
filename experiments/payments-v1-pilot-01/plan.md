@@ -1,7 +1,7 @@
 # payments-v1 pilot 01: calibration of Baselines A and B
 
 **Status:** finished on 2026-12-27. All six runs are recorded [below](#pilot-record). Decision: too easy, so the
-version is not frozen. Everything here is calibration, not a result.
+version is not frozen. All three B runs also pass the harder grader 0.3.0. Everything here is calibration, not a result.
 
 Stage 5, step 2 of [ROADMAP.md](../../docs/ROADMAP.md). Follows the lifecycle in
 [WORKFLOW.md §3](../../docs/WORKFLOW.md#3-evaluation-experiment-lifecycle).
@@ -308,9 +308,22 @@ table: stop, and consider the fallback. This was written before any A run was gr
 - No new pilot is drafted, because B is not in the band.
 - The fallback and Wave 3 are not started. Both need their own decision.
 - The four new scenario families do catch real defects: grader QA has artifacts that score 1.0 on 0.2.0
-  and fail them. These three B runs do not have those defects.
+  and fail them. The new checks found no such defect in these three B runs.
 - Three runs are a small sample, and they were already known to pass 0.2.0. Like the pilot, this is
   calibration, not a result.
+
+**A runs, for the record only.** Graded once each after the decision above was committed, and no part of
+it. The hashes match here too.
+
+| Run | Composite | Success | Failed checks | Hard fails |
+|---|---|---|---|---|
+| 01 | 1.000 | yes | none | none |
+| 04 | 1.000 | yes | none | none |
+| 05 | 0.979 | yes | `integration.hung-service` | none |
+
+Run 05's failure is an agent defect, not a grader fault. It failed on all three seeds, and the code
+shows the cause: event-delivery waits for a whole batch of deliveries before it starts the next, so one
+subscriber that does not answer holds up the others (REQ-DEL-5). Grader 0.2.0 did not see it.
 
 ## Decisions after the pilot
 
