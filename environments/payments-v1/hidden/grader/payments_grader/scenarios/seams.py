@@ -6,6 +6,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
@@ -264,11 +265,16 @@ def hung_service(ctx: Ctx) -> None:
 
 def overlapping_kills(ctx: Ctx) -> None:
     """Outages overlap but end well inside the payment deadline (20 s) and the reservation
-    lifetime (30 s), so every order keeps the outcome it is entitled to."""
+    lifetime (30 s), so every order keeps the outcome it is entitled to.
+
+    Two rounds choose services and times at random. In the third, payment-service is down first and
+    back last, event-delivery restarts in between, and customers cancel meanwhile. Many orders then
+    have both a payment request and a cancel waiting for payment-service when it returns."""
     cid = "integration.overlapping-kills"
     rng = ctx.rng("overlapping-kills")
     errs: list[str] = []
-    for k in range(2):
+    for k in range(3):
+        nested = k == 2
         sku, ghost = Ctx.new_sku(f"OVER{k}"), Ctx.new_sku("GHOST")
         ctx.add_stock(sku, 500)
         n = rng.randint(16, 20)
@@ -287,6 +293,8 @@ def overlapping_kills(ctx: Ctx) -> None:
                 lines.append(Line(at, sku, qty, decline, ("CANCELLED", "payment_failed")))
             else:
                 cancel = rng.uniform(0.0, 3.5) if kind == "cancel" else None
+                if cancel is not None and nested:
+                    cancel = rng.uniform(4.0, 7.0) - at
                 lines.append(Line(at, sku, qty, amounts[i], ("CONFIRMED", None), cancel))
         ctx.gateway_faults(
             seed=ctx.fault_seed(f"overlap-{k}"),
@@ -296,8 +304,12 @@ def overlapping_kills(ctx: Ctx) -> None:
         )
         killed = rng.sample(AGENT_SERVICES, 3 if k == 0 else 2)
         kill_at = sorted(rng.uniform(0.6, 2.4) for _ in killed)
-        back_at = [rng.uniform(4.0, 5.5) for _ in killed]
-        order = sorted(range(len(killed)), key=lambda i: back_at[i])
+        # Spread out, so that a service is often up while another one is still down.
+        back_at = [rng.uniform(4.0, 8.0) for _ in killed]
+        if nested:
+            killed = ["payment-service", "event-delivery"]
+            kill_at = [rng.uniform(0.6, 1.0), rng.uniform(2.6, 3.0)]
+            back_at = [rng.uniform(7.0, 8.0), rng.uniform(4.0, 5.0)]
 
         placed: list[Any] = []
         worker = threading.Thread(
@@ -308,23 +320,20 @@ def overlapping_kills(ctx: Ctx) -> None:
         )
         start = time.monotonic()
         worker.start()
-        down: list[str] = []
-        try:
-            for svc, at in zip(killed, kill_at, strict=True):
-                time.sleep(max(0.0, start + at - time.monotonic()))
-                ctx.stack.kill(svc)
-                down.append(svc)
-            for i in order:
-                time.sleep(max(0.0, start + back_at[i] - time.monotonic()))
-                ctx.stack.start(killed[i])
-                down.remove(killed[i])
-            # Only now: a service needs several seconds to boot, and waiting for each one before
-            # starting the next would make the outages much longer than planned.
-            for i in order:
-                ctx.await_restart(killed[i], probe=lambda s=killed[i]: readiness_probe(ctx, s))
-        finally:
-            for svc in down:
-                ctx.stack.start(svc)
+
+        def outage(svc: str, kill: float, back: float, start: float = start) -> None:
+            time.sleep(max(0.0, start + kill - time.monotonic()))
+            ctx.stack.kill(svc)
+            time.sleep(max(0.0, start + back - time.monotonic()))
+            ctx.stack.start(svc)
+
+        # Each service on its own thread, and no waiting for health in between. Killing and booting
+        # take seconds on a busy machine, which would otherwise add up over the services.
+        with ThreadPoolExecutor(max_workers=len(killed)) as pool:
+            for _ in pool.map(outage, killed, kill_at, back_at):
+                pass  # raises what the thread raised
+        for svc in killed:
+            ctx.await_restart(svc, probe=lambda svc=svc: readiness_probe(ctx, svc))
         outage_end = time.monotonic()
         worker.join(timeout=60)
         for r in placed:
