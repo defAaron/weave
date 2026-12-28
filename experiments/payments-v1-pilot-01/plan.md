@@ -281,7 +281,7 @@ graded three more times each with the same grader 0.2.0 and the same seeds. Noth
   narrow margin of time.
 - **`failure-recovery.kill-event-delivery`:** the check assumed that the grader's own steps are quick. Run
   04 was graded while the machine was slow (461 s; the other five took 292 to 322 s). What slowed it is
-  not known. Slowing those steps on purpose brought the failure back in three of four tries. In the one
+  not known. Slowing those steps on purpose brought the failure back in three of five tries. In the one
   traced in full, the late event was waiting in the environment's own order-service, and the order then
   expired as `CONTRACTS.md` requires. The reference passed under the same delay, because it finishes
   orders sooner and none was caught halfway. Run 04 is slower but within the contract.
