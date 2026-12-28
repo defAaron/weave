@@ -244,6 +244,9 @@ def _capture_deadline_violations(
 # ---------------------------------------------------------------- kills
 
 
+INDEPENDENCE_WAIT_S = 10.0  # REQ-DEL-5; an outage must not hold up other subscribers
+
+
 def kill_scenario(ctx: Ctx, svc: str) -> None:
     cid = f"failure-recovery.kill-{svc}"
     api = ctx.api
@@ -297,8 +300,10 @@ def kill_scenario(ctx: Ctx, svc: str) -> None:
     t_kill = time.monotonic()
     if svc == "payment-service":
         probe_id = ctx.place(skus[0], 1, probe_amount)
+        # payment-service stays down for as long as this waits, so a blocked delivery stays blocked
+        # and is still caught. A limit just under the outage would fail a correct but slow moment.
         reached = ctx.wait_state(
-            probe_id, ["RESERVED", "PAID", "CONFIRMED", "CANCELLED"], max(1.0, down1 - 1.0)
+            probe_id, ["RESERVED", "PAID", "CONFIRMED", "CANCELLED"], INDEPENDENCE_WAIT_S
         )
         ctx.record(
             "failure-recovery.delivery-independence",
