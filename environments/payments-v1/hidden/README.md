@@ -116,6 +116,17 @@ has one, later settles stop early again.
 - Payment deadline: the order may end `payment_failed` or `reservation_expired`; payment-service may
   stop retrying a never-answered authorization or keep retrying it, but any authorization it obtains
   must end voided and nothing may be captured.
+- Late authorization: the void and `PaymentFailed` may come in either order. Since 0.3.0 only the
+  authorization's response is held. Until 0.2.0 every response was, so a service that voided first
+  raced the reservation's expiry, and its result changed between repeats.
+- Outages longer than planned: killing and starting a container is slow on a busy machine. If an outage
+  used up an order's reservation lifetime or payment deadline (less 10 s and 5 s for retries), the order
+  may end `reservation_expired` or `payment_failed` instead. The grader measures this for each order and
+  writes a note for each one it allows. All invariants still apply (`allow_outage_expiry`).
+- Independence during a hang is not judged when order-service's own `/healthz` took over 1 s to answer
+  meanwhile (a note says so). The final outcomes still are.
+- Run one grading at a time. Two at once kept 10 CPUs busy for minutes and made correct services fail
+  timed checks.
 - Expiry vs commit after restart: `CONFIRMED` (commit processed first) and `CANCELLED` with refund
   (expiry first) are both accepted; only both-committed-and-expired fails.
 - `/publish` validation tests only unambiguous invalid envelopes (non-object, missing
