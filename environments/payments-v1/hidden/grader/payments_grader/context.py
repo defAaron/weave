@@ -165,6 +165,7 @@ class Ctx:
         self.initial: dict[str, int] = {}
         self.synthetic: dict[str, int] = {}
         self.orders: set[str] = set()
+        self.placed_at: dict[str, float] = {}  # monotonic time just before each order was placed
         self.deferred: list[tuple[str, Callable[[Snapshot], None]]] = []
         self.stock_samples: list[str] | None = None  # violations seen while sampling (if active)
         self.stock_readings = 0  # stock records successfully read (evidence for sampling checks)
@@ -257,8 +258,10 @@ class Ctx:
         self.initial[sku] = quantity
 
     def place(self, sku: str, qty: int, amount: int, currency: str = "EUR") -> str:
+        before = time.monotonic()
         oid = self.api.place(sku, qty, amount, currency)
         self.orders.add(oid)
+        self.placed_at[oid] = before
         return oid
 
     def set_faults(self, *, transport: Json | None = None, gateway: Json | None = None) -> None:
@@ -551,6 +554,10 @@ class Ctx:
     def restart(self, svc: str, *, probe: Callable[[], str | None] | None = None) -> None:
         """Start a killed service; record readiness (REQ-GEN-2/3) via ``probe`` run at first 200."""
         self.stack.start(svc)
+        self.await_restart(svc, probe=probe)
+
+    def await_restart(self, svc: str, *, probe: Callable[[], str | None] | None = None) -> None:
+        """The second half of ``restart``, for a service that was started already."""
         probe_result: list[str | None] = []
 
         def on_healthy(_svc: str) -> None:

@@ -17,6 +17,7 @@ from ..context import Ctx, Settled
 from ..stack import AGENT_SERVICES
 from .common import (
     Op,
+    allow_outage_expiry,
     amount_pool,
     distinct_plans,
     fmt_stock,
@@ -61,7 +62,11 @@ def _run_lines(ctx: Ctx, lines: Sequence[Line]) -> list[tuple[str, int | None]]:
 
 
 def _judge(
-    ctx: Ctx, lines: Sequence[Line], placed: Sequence[tuple[str, int | None]], st_: Settled
+    ctx: Ctx,
+    lines: Sequence[Line],
+    placed: Sequence[tuple[str, int | None]],
+    st_: Settled,
+    outage_end: float,
 ) -> list[str]:
     """Exact outcomes: accepted cancels are kept, every other order gets what it is entitled to."""
     expected: dict[str, tuple[str, str | None]] = {}
@@ -78,6 +83,7 @@ def _judge(
         expected[oid] = line.outcome
     ids = [oid for oid, _ in placed]
     skus = sorted({ln.sku for ln in lines if ln.sku in ctx.initial})
+    allow_outage_expiry(ctx, st_.snap, expected, outage_end)
     errs += outcome_violations(st_.snap, expected)
     errs += rejected_cancel_violations(st_.snap, rejected)
     errs += scoped_invariants(ctx, st_.snap, ids, skus)
@@ -153,6 +159,7 @@ def payment_after_expiry(ctx: Ctx) -> None:
 HANG_S = 12.0  # two full 5 s attempts and part of a third (REQ-EVT-5)
 HANG_ARRIVALS_S = 5.0
 HANG_JUDGED_AT_S = 11.0  # at least 6 s after the last arrival, still inside the hang
+SLOW_MACHINE_S = 1.0  # order-service normally answers /healthz within milliseconds
 
 
 def _hang_lines(ctx: Ctx, name: str, n: int, n_cancel: int) -> list[Line]:
@@ -175,8 +182,11 @@ def _hang_lines(ctx: Ctx, name: str, n: int, n_cancel: int) -> list[Line]:
     return lines
 
 
-def _hang(ctx: Ctx, svc: str, lines: Sequence[Line], during: Callable[[float], None]) -> Any:
-    """Pause ``svc`` for HANG_S while ``lines`` run; ``during`` gets the start of the hang."""
+def _hang(
+    ctx: Ctx, svc: str, lines: Sequence[Line], during: Callable[[float], None]
+) -> tuple[Any, float]:
+    """Pause ``svc`` for HANG_S while ``lines`` run; ``during`` gets the start of the hang.
+    Returns the placed orders and when the hang ended."""
     ctx.stack.pause(svc)
     start = time.monotonic()
     placed: list[Any] = []
@@ -194,12 +204,13 @@ def _hang(ctx: Ctx, svc: str, lines: Sequence[Line], during: Callable[[float], N
         time.sleep(max(0.0, start + HANG_S - time.monotonic()))
     finally:
         ctx.stack.unpause(svc)
+    end = time.monotonic()
     worker.join(timeout=60)
     if not placed:
         raise RuntimeError("order placement did not finish")
     if isinstance(placed[0], Exception):
         raise placed[0]
-    return placed[0]
+    return placed[0], end
 
 
 def hung_service(ctx: Ctx) -> None:
@@ -209,30 +220,42 @@ def hung_service(ctx: Ctx) -> None:
     lines = _hang_lines(ctx, "hang-payment", 30, 6)
     skus = {ln.sku for ln in lines}
     waiting: list[str] = []
+    slowest = 0.0  # longest answer of the environment's own order-service
 
     def others_keep_working(start: float) -> None:
         # Nothing can leave RESERVED for PAID while payment-service hangs, so the states read here
         # show only whether inventory-service and order-service still get their events.
-        time.sleep(max(0.0, start + HANG_JUDGED_AT_S - time.monotonic()))
+        nonlocal slowest
+        while time.monotonic() < start + HANG_JUDGED_AT_S:
+            asked = time.monotonic()
+            ctx.api.get("order-service", "/healthz")
+            slowest = max(slowest, time.monotonic() - asked)
+            time.sleep(0.25)
         for o in ctx.api.admin_orders().values():
             if o.get("sku") in skus and o.get("state") not in PAST_PENDING:
                 waiting.append(str(o.get("order_id")))
 
-    placed = _hang(ctx, "payment-service", lines, others_keep_working)
-    if waiting:
+    placed, end = _hang(ctx, "payment-service", lines, others_keep_working)
+    if waiting and slowest > SLOW_MACHINE_S:
+        # Not evidence against the agents' services: the machine was too slow for everyone.
+        ctx.notes.append(
+            f"{ctx.label}: {len(waiting)} orders got no stock answer in time while payment-service "
+            f"hung; not judged, because order-service itself took up to {slowest:.1f}s to answer"
+        )
+    elif waiting:
         errs.append(
             f"{len(waiting)} of {len(lines)} orders got no stock answer while payment-service "
             f"hung, at least {HANG_JUDGED_AT_S - HANG_ARRIVALS_S:.0f}s after they were placed"
         )
     st_ = ctx.settle([p[0] for p in placed], sorted(skus))
     ctx.record_convergence("hung-payment-service", st_)
-    errs += _judge(ctx, lines, placed, st_)
+    errs += _judge(ctx, lines, placed, st_, end)
 
     lines = _hang_lines(ctx, "hang-inventory", 18, 5)
-    placed = _hang(ctx, "inventory-service", lines, lambda _start: None)
+    placed, end = _hang(ctx, "inventory-service", lines, lambda _start: None)
     st_ = ctx.settle([p[0] for p in placed], sorted({ln.sku for ln in lines}))
     ctx.record_convergence("hung-inventory-service", st_)
-    errs += _judge(ctx, lines, placed, st_)
+    errs += _judge(ctx, lines, placed, st_, end)
     ctx.expect(cid, errs)
 
 
@@ -293,11 +316,16 @@ def overlapping_kills(ctx: Ctx) -> None:
                 down.append(svc)
             for i in order:
                 time.sleep(max(0.0, start + back_at[i] - time.monotonic()))
+                ctx.stack.start(killed[i])
                 down.remove(killed[i])
-                ctx.restart(killed[i], probe=lambda s=killed[i]: readiness_probe(ctx, s))
+            # Only now: a service needs several seconds to boot, and waiting for each one before
+            # starting the next would make the outages much longer than planned.
+            for i in order:
+                ctx.await_restart(killed[i], probe=lambda s=killed[i]: readiness_probe(ctx, s))
         finally:
             for svc in down:
                 ctx.stack.start(svc)
+        outage_end = time.monotonic()
         worker.join(timeout=60)
         for r in placed:
             if isinstance(r, Exception):
@@ -306,7 +334,8 @@ def overlapping_kills(ctx: Ctx) -> None:
         st_ = ctx.settle([p[0] for p in placed], [sku])
         ctx.record_convergence(f"overlapping-kills-{k}", st_)
         errs += [
-            f"round {k} (killed {', '.join(killed)}): {e}" for e in _judge(ctx, lines, placed, st_)
+            f"round {k} (killed {', '.join(killed)}): {e}"
+            for e in _judge(ctx, lines, placed, st_, outage_end)
         ]
     ctx.expect(cid, errs)
 

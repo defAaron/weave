@@ -75,6 +75,46 @@ def outcome_violations(
     return out
 
 
+# How long after an outage ends the system may still need for its retries (REQ-EVT-9, REQ-DEL-3).
+EXPIRY_RECOVERY_S = 10.0  # several events, each up to one backoff late
+DEADLINE_RECOVERY_S = 5.0  # one delivery and one gateway call
+
+
+def allow_outage_expiry(
+    ctx: Ctx, snap: Snapshot, expected: dict[str, tuple[str, str | None]], outage_end: float
+) -> None:
+    """Accept an expiry that the grader's own outage forced.
+
+    Outages are planned to end well inside an order's reservation lifetime and payment deadline,
+    but on a slow machine, killing and starting a container takes much longer than planned. An
+    order whose time was used up that way is right to end as reservation_expired (REQ-INV-4) or
+    payment_failed (REQ-PAY-5). ``outage_end`` is when the last service was back. Both limits are
+    counted from the order's placement, which is never later than when they really start. Every
+    other order keeps its exact outcome, and the invariants apply to all of them."""
+    t = ctx.stack.timing
+    limits = {
+        "reservation_expired": t.reservation_ttl_ms / 1000 - EXPIRY_RECOVERY_S,
+        "payment_failed": t.payment_deadline_ms / 1000 - DEADLINE_RECOVERY_S,
+    }
+    excused = []
+    for oid, (state, reason) in expected.items():
+        o = snap.orders.get(oid) or {}
+        got = o.get("cancel_reason")
+        if o.get("state") != "CANCELLED" or got not in limits or oid not in ctx.placed_at:
+            continue
+        if state != "CONFIRMED" and reason != "payment_failed":
+            continue
+        if (state, reason) != ("CANCELLED", got) and outage_end - ctx.placed_at[oid] > limits[got]:
+            excused.append(oid)
+    for oid in excused:
+        reason = str(snap.orders[oid]["cancel_reason"])
+        expected[oid] = ("CANCELLED", reason)
+        ctx.notes.append(
+            f"{ctx.label}: order {oid} may end as {reason}: the outage ended "
+            f"{outage_end - ctx.placed_at[oid]:.0f}s after it was placed"
+        )
+
+
 def scoped_invariants(
     ctx: Ctx, snap: Snapshot, ids: Iterable[str], skus: Iterable[str]
 ) -> list[str]:
