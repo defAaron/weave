@@ -135,7 +135,7 @@ Tags: `orchestration` `branch`
 
 **Exit:** the QA corpus in [EVALUATION.md §6](EVALUATION.md#6-grader-quality-assurance) behaves as expected; zero flakes on reference artifacts over K repeats; surviving mutants reviewed and either killed or justified; grader version frozen.
 
-**Status:** done. Grader 0.2.0 frozen; all 59 QA artifacts as expected, zero flakes over K=3, mutation score 0.90 with all survivors justified. See [qa/payments-v1-grader-0.2.0.md](qa/payments-v1-grader-0.2.0.md).
+**Status:** done. Grader 0.3.0 replaces 0.2.0 after the pilot: all 68 QA artifacts as expected, zero flakes over K=3, mutation score 0.90 with all survivors justified. See [qa/payments-v1-grader-0.3.0.md](qa/payments-v1-grader-0.3.0.md). For 0.2.0, see [qa/payments-v1-grader-0.2.0.md](qa/payments-v1-grader-0.2.0.md).
 
 ### Stage 5: Experiment runner & baselines A/B/C
 

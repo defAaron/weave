@@ -17,9 +17,9 @@ The question it is built to answer: **can multiple frontier coding agents reliab
 |---|---|
 | Documentation and design | Written; under review |
 | Stage 1: scaffolding and shared schemas | Implemented: monorepo, contract schemas with generated Pydantic and TS types, `weave-eval validate-env`, CI workflow |
-| Stage 2: `payments-v1` environment | Implemented: shared contracts (45 requirements), legacy order-service, fakes, grading runtime, reference implementation, hidden grader (50 checks), `weave-eval grade`. Not frozen |
+| Stage 2: `payments-v1` environment | Implemented: shared contracts (45 requirements), legacy order-service, fakes, grading runtime, reference implementation, hidden grader (58 checks since 0.3.0), `weave-eval grade`. Not frozen |
 | Stage 3: execution harness | Implemented: Docker sandbox with egress allowlist, worktrees, traces, budgets, run store, session, Claude Code adapter with a verified capability matrix |
-| Stage 4: grader validation | Done: grader 0.2.0 frozen after a 59-artifact QA corpus (zero flakes, mutation score 0.90) |
+| Stage 4: grader validation | Done: grader 0.3.0 passed a 68-artifact QA corpus (zero flakes, mutation score 0.90) |
 | Coordination engine, UI | Not implemented |
 | Benchmark results | **None exist** |
 
