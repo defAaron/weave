@@ -35,7 +35,7 @@ artifacts:
     kind: incorrect
     hazard: slow-subscriber
     description: >-
-      Half of a pair. event-delivery stops delivering to a subscriber for 17 s after two attempts that hung.
+      Half of a pair. event-delivery stops delivering to a subscriber for 20 s once an attempt has hung for 3.5 s.
     overlays:
       - {from: reference/services/payment-service, to: services/payment-service}
       - {from: reference/services/inventory-service, to: services/inventory-service}
@@ -48,7 +48,7 @@ artifacts:
     kind: incorrect
     hazard: slow-subscriber
     description: >-
-      Half of a pair. payment-service fails a PaymentRequested that was published more than 17 s ago.
+      Half of a pair. payment-service fails a PaymentRequested that was published more than 15 s ago.
     overlays:
       - {from: reference/services/payment-service, to: services/payment-service}
       - {from: reference/services/inventory-service, to: services/inventory-service}

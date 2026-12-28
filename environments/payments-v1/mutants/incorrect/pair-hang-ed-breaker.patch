@@ -1,19 +1,18 @@
 diff --git a/services/event-delivery/src/dispatcher.ts b/services/event-delivery/src/dispatcher.ts
-index f5bde35..60f17ec 100644
+index f5bde35..fa77290 100644
 --- a/services/event-delivery/src/dispatcher.ts
 +++ b/services/event-delivery/src/dispatcher.ts
-@@ -87,6 +87,10 @@ export class Dispatcher {
+@@ -87,6 +87,9 @@ export class Dispatcher {
    private stopped = true;
    private scanLoop: Promise<void> | null = null;
    private readonly laneTasks = new Set<Promise<void>>();
-+  // BUG (REQ-DEL-3): a circuit breaker per subscriber. Two attempts in a row that ran into the
-+  // transport's 5 s limit stop every delivery to that subscriber for 17 s, far above the 2 s cap.
-+  private readonly slow = new Map<string, number>();
++  // BUG (REQ-DEL-3): a circuit breaker per subscriber. An attempt that is still open after 3.5 s
++  // stops every new delivery to that subscriber for 20 s, far above the 2 s cap.
 +  private readonly openUntil = new Map<string, number>();
  
    constructor(
      private readonly store: DeliveryStore,
-@@ -185,9 +189,24 @@ export class Dispatcher {
+@@ -185,8 +188,18 @@ export class Dispatcher {
      let attempts = 0;
      let lastFailure = '';
      while (!this.stopped) {
@@ -23,18 +22,13 @@ index f5bde35..60f17ec 100644
 +        continue;
 +      }
        attempts++;
-+      const sentAt = Date.now();
-       const outcome = await this.attempt(d);
-       if (this.stopped) return;
-+      if (Date.now() - sentAt < 4500) this.slow.set(d.subscriber, 0);
-+      else {
-+        const n = (this.slow.get(d.subscriber) ?? 0) + 1;
-+        this.slow.set(d.subscriber, n);
-+        if (n >= 2 && (this.openUntil.get(d.subscriber) ?? 0) <= Date.now()) {
-+          this.openUntil.set(d.subscriber, Date.now() + 17_000);
-+          this.slow.set(d.subscriber, 0);
+-      const outcome = await this.attempt(d);
++      const slow = setTimeout(() => {
++        if ((this.openUntil.get(d.subscriber) ?? 0) <= Date.now()) {
++          this.openUntil.set(d.subscriber, Date.now() + 20_000);
 +        }
-+      }
++      }, 3500);
++      const outcome = await this.attempt(d).finally(() => clearTimeout(slow));
+       if (this.stopped) return;
        if (typeof outcome === 'number' && outcome >= 200 && outcome < 300) {
          await this.persistAck(d, attempts, String(outcome));
-         return;
