@@ -94,6 +94,11 @@ An environment is a versioned directory (`environments/<id>/`, see [ARCHITECTURE
 - **Calibration procedure:** a small pilot of Baseline A and B runs (budget approved in advance), then adjust by adding or removing hidden scenario families or tightening invariants. Never adjust by making instructions vaguer.
 - **Tune on Baseline B only:** a version is revised or accepted only on whether Baseline B succeeds sometimes but not always. The gap between Baselines A and B, or any other difference between configurations, is never a reason to revise, accept, or reject a version: that would be tuning towards the result. The recorded decision cites Baseline B grades only.
 - **Freeze:** after calibration the environment version is frozen. Experiments only use frozen versions. Any change bumps the version and invalidates comparisons across versions.
+- **Exception for time and cost only (added 2026-12-29).** A version that turned out too easy, so that Baseline B always succeeds, may be frozen and used for an experiment whose primary measure is time or cost.
+  - Success is reported in such an experiment, always with the note that the task is too easy to compare it. It supports no claim about success, coordination, or integration failures.
+  - The exception covers only versions that are too easy. If runs often fail, time and cost say little, because a failed run may simply have stopped early.
+  - The grader must have passed its QA, the pilot runs are excluded, and the hypotheses and analysis are written before any run.
+  - This rule was added after the `payments-v1` pilot, when its B runs were known to succeed and its times and costs had been seen. It was added so that `payments-v1` 0.3.0 can be used this way, and before any run of that experiment.
 - **Reference solvability:** the reference implementation must reach full score, and at least one alternative valid implementation must pass. Otherwise the task is mis-specified.
 
 ## 4. Automated grading
