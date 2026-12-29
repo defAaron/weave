@@ -180,6 +180,8 @@ Graders are tested engineering artifacts with their own test suite (`weave-eval 
 
 **Shared context** is a harness-provided, append-only decision log plus the shared contracts, readable and appendable by all agents. There is no analysis in Baseline C.
 
+**Interface exchange (from `payments-v2` on, decided 2026-12-29).** An environment that leaves an interface for the agents to design needs a way for them to agree, or no team without communication could succeed. Every multi-agent configuration (B, C, and Coordinated) therefore gets the same single exchange: each agent writes an `INTERFACE.md` for its own area without seeing the others, the harness shows all of them to every agent once, and each agent then writes its final version. Nobody resolves differences for them. This changes what Baseline B means there: independent work after one exchange of written designs, not work without any contact. `payments-v1` leaves no interface open and has no exchange, so its Baseline B is not comparable with that of `payments-v2`.
+
 **Approval policy:** coordinated runs use a scripted policy (initially: approve every proposal above a confidence threshold), recorded in the run manifest. Human-in-the-loop runs are a separate, labeled arm.
 
 **Controls held constant:** model and version, harness version, environment version, starting revision, task text, tool permissions, grading procedure, seeds.
