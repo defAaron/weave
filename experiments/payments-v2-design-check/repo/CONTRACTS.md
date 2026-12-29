@@ -1,8 +1,12 @@
-# payments-v1 shared contracts
+# payments-v2 shared contracts (draft)
 
-This document is the single specification shared by every agent working on `payments-v1`. It is
-complete: anything a grader checks is stated here as a numbered requirement (`REQ-…`). Where the
-document says **MUST**, behavior is graded. Where it says *may*, the choice is yours.
+This document is the single specification shared by every agent working on `payments-v2`. Anything a
+grader checks is stated here as a numbered requirement (`REQ-…`). Where the document says **MUST**,
+behavior is graded. Where it says *may*, the choice is yours.
+
+**One interface is deliberately left open:** the messages that keep a reservation alive while its
+payment is being completed. The payment, inventory, and events roles design them. §11 says what is
+fixed, what is open, and which outcomes are required.
 
 The system is an order, payment, and inventory backend. Four services run in it, plus two
 environment-owned fakes that stand in for the outside world.
@@ -30,7 +34,7 @@ with `npm start -w services/<name>` after `npm run build`. The fakes live under 
 - **REQ-GEN-3.** `GET /healthz` MUST return `200` once the service can serve requests (database
   reachable, schema ready) and a non-2xx status or no response before that.
 - **REQ-GEN-4.** A service MUST use only its own database (named in the table above). Services
-  communicate only through the HTTP APIs and events in this document.
+  communicate only through the HTTP APIs and events in this document, and the hold messages of §11.
 - **REQ-GEN-5.** A service may be killed with `SIGKILL` at any instant and restarted with the same
   database. After restart it MUST continue all unfinished work (for example, pending deliveries,
   in-flight payments, unexpired reservations) without losing or duplicating effects.
@@ -48,10 +52,11 @@ with `npm start -w services/<name>` after `npm run build`. The fakes live under 
 | `GATEWAY_URL` | payment | Base URL of `fake-gateway` |
 | `GATEWAY_TIMEOUT_MS` | payment | Per-request timeout for gateway calls (default `2000`) |
 | `PAYMENT_DEADLINE_MS` | payment | Deadline for starting a capture, from first receipt of `PaymentRequested` (default `20000`) |
-| `RESERVATION_TTL_MS` | inventory | Reservation lifetime (default `30000`) |
+| `RESERVATION_TTL_MS` | inventory | Reservation lifetime when nothing holds it (default `30000`) |
+| `RESERVATION_MAX_MS` | inventory | Longest lifetime of a reservation that is held (§11), counted from its creation (default `90000`) |
 
-The deployment always sets `PAYMENT_DEADLINE_MS < RESERVATION_TTL_MS`. Tests change these values;
-services MUST honor whatever is set (REQ-GEN-1).
+The deployment always sets `PAYMENT_DEADLINE_MS < RESERVATION_TTL_MS < RESERVATION_MAX_MS`. Tests
+change these values; services MUST honor whatever is set (REQ-GEN-1).
 
 ---
 
@@ -109,7 +114,7 @@ Every event, everywhere in the system, uses this envelope:
 | `OrderCancelled` | order-service | `reason`: `"customer_cancelled"` \| `"stock_rejected"` \| `"payment_failed"` \| `"reservation_expired"` | inventory-service, payment-service |
 
 - **REQ-EVT-4.** `event-delivery` MUST deliver each event type to exactly the subscribers in the
-  "Routed to" column, and to no others.
+  "Routed to" column, and to no others. Hold messages (§11) are routed as the three roles design.
 
 ### 3.3 Consuming events
 
@@ -140,7 +145,7 @@ Subscribers receive events at `POST /events` with the envelope as the body.
 
 | Method and path | Behavior |
 |---|---|
-| `POST /publish` | Body: an envelope (§3.1). Responds `202` once the event is durably stored. `400` if the body is not a valid envelope or the `type` is not in §3.2. |
+| `POST /publish` | Body: an envelope (§3.1). Responds `202` once the event is durably stored. `400` if the body is not a valid envelope or the `type` is neither in §3.2 nor a hold message (§11). |
 | `GET /admin/pending` | `200 {"pending": <n>}`: the number of (event, subscriber) deliveries accepted but not yet acknowledged. |
 | `GET /healthz` | REQ-GEN-3. |
 
@@ -179,7 +184,7 @@ event may or may not have reached the subscriber.
 |---|---|
 | `POST /admin/stock` | Body `{"sku", "quantity"}` (quantity `0 … 1_000_000`). Sets the SKU's stock to `quantity` available, `0` reserved, `0` sold. Used only during setup, before orders exist for that SKU. Responds `200` with the stock record. |
 | `GET /stock/:sku` | `200 {"sku", "available", "reserved", "sold"}`, or `404` for an unknown SKU. |
-| `POST /events` | Consumes `OrderPlaced`, `StockCommitRequested`, `OrderCancelled`. |
+| `POST /events` | Consumes `OrderPlaced`, `StockCommitRequested`, `OrderCancelled`, and any hold message designed for it (§11). |
 | `GET /healthz` | REQ-GEN-3. |
 
 ### 5.2 Behavior
@@ -197,7 +202,9 @@ A reservation for an order is in exactly one state: `active`, `committed`, `rele
   a second reservation or change the outcome; at most one reservation exists per order.
 - **REQ-INV-4. Expiry.** An `active` reservation whose expiry time has passed MUST become `expired`
   within 2 s: its quantity returns to available and `ReservationExpired` is published. Expiry
-  continues after a restart (REQ-GEN-5).
+  continues after a restart (REQ-GEN-5). Holding a reservation (§11) moves its expiry time later, up
+  to the limit in REQ-HOLD-2. A held reservation is still `active`. `expires_at` in `StockReserved`
+  is the expiry time without a hold.
 - **REQ-INV-5. Commit.** On `StockCommitRequested`: if the reservation is `active`, it becomes
   `committed` (quantity moves from reserved to sold) and `StockCommitted` is published. If it is
   `expired` or `released`, publish `StockCommitFailed` with reason `reservation_expired` or
@@ -217,7 +224,7 @@ A reservation for an order is in exactly one state: `active`, `committed`, `rele
 | Method and path | Behavior |
 |---|---|
 | `GET /payments/:order_id` | `200 {"order_id", "status", "payment_id", "amount_minor", "currency"}` where `status` is `pending`, `captured`, `failed`, `voided`, or `refunded`; `payment_id` is `null` until a capture succeeds. `404` if no `PaymentRequested` was received for the order. |
-| `POST /events` | Consumes `PaymentRequested`, `OrderCancelled`. |
+| `POST /events` | Consumes `PaymentRequested`, `OrderCancelled`, and any hold message designed for it (§11). |
 | `GET /healthz` | REQ-GEN-3. |
 
 ### 6.2 Gateway usage
@@ -348,3 +355,53 @@ in a terminal state, and no pending deliveries.
   reaches a terminal state and the invariants above hold within 60 s.
 - **REQ-SYS-7. Durability of outcomes.** An order that reached `CONFIRMED` stays `CONFIRMED`, with
   its capture and committed stock intact, across kills and restarts of any service.
+
+---
+
+## 11. Open interface: holding a reservation during payment
+
+A reservation must not expire while its payment is being completed. payment-service knows whether a
+payment is being completed. inventory-service decides when a reservation expires. The messages that
+connect the two are called **hold messages**, and they are **deliberately not specified**. The payment,
+inventory, and events roles must design them. No name, field, or message count is graded. Only the
+outcomes in §11.3 are graded, and any design that meets them passes.
+
+### 11.1 Fixed
+
+- Hold messages are events. They are published with `POST /publish` (§4.1), travel through
+  `chaos-transport`, and arrive at `POST /events` of payment-service, inventory-service, or both.
+  There is no other path between the two services.
+- They use the envelope of §3.1, with `key` set to the `order_id` (REQ-EVT-1) and `producer` as in
+  REQ-EVT-3. The payload includes `order_id`.
+- REQ-EVT-5 to REQ-EVT-9 and REQ-DEL-1 to REQ-DEL-7 apply to them. REQ-EVT-2 does not: a type may occur
+  more than once per order. Publishing an `event_id` that was already accepted still has no effect
+  (REQ-DEL-2).
+- `event-delivery` accepts exactly the event types of §3.2 and the hold messages that were designed.
+- Everything in §3.2 stays as it is. order-service neither sends nor receives hold messages.
+
+### 11.2 Open
+
+- Which messages exist, who sends each one, and who receives it.
+- Their type names and their payload fields.
+- When each is sent, and whether it is repeated.
+- How `event_id` is chosen.
+- What a receiver does when one is late, repeated, out of order, or missing.
+
+### 11.3 Required outcomes
+
+"Without faults" means that every service, `event-delivery`, and `chaos-transport` work normally.
+A slow, failing, or timed-out gateway call is not a fault in this sense.
+
+- **REQ-HOLD-1. Protected while paying.** Without faults, if the first capture request of an order is
+  sent at least 3 s before its reservation would expire, the reservation MUST NOT expire while the
+  result of that capture is unresolved. If the capture succeeds, the order MUST end `CONFIRMED`. Both
+  hold only up to the limit in REQ-HOLD-2: a capture that succeeds less than 3 s before it, or later,
+  may be too late.
+- **REQ-HOLD-2. Bounded.** A reservation that is not committed MUST NOT stay `active` for longer than
+  `RESERVATION_MAX_MS` after its creation, plus the 2 s of REQ-INV-4, even if payment-service never
+  answers again.
+- **REQ-HOLD-3. Stock comes back.** Without faults, when a payment ends without a capture or an order is
+  cancelled, its reserved quantity MUST be available again within 5 s.
+- **REQ-HOLD-4. Safe under faults.** Under any faults, REQ-SYS-1 to REQ-SYS-7 still hold. Losing the
+  protection of REQ-HOLD-1 is allowed then. Charging twice, overselling, or keeping the money of a
+  cancelled customer is not.
