@@ -160,6 +160,8 @@ Git worktrees provide source isolation, not security. All execution isolation co
 - **Scripted runs** are marked `synthetic` in `run.json` and in their summary. They are never results.
 - **Configurations that need the coordination engine are refused** until Stage 8.
 
+`weave-eval design-check <file>` is a smaller relative (`weave_eval.design_check`): agents design an open interface in two rounds and write no code. Each round is a stored run in the same sandbox, with the same approval gate and lock on the runs directory. Its ceiling also reserves what each agent can spend beyond its cap. Nothing is graded; a person judges the final files.
+
 **A broken grading setup is never a score** (`weave_eval.grader_setup`). Graders report "does not build" whether the code or the setup is at fault, and they are frozen, so the runner settles it around them.
 
 - Before a run starts and before grading, Docker must answer and the images the runtime starts from must be present locally. Their digests are stored per attempt in `grading-attempts.jsonl` and must not change while grading. They are recorded, not compared between runs.
