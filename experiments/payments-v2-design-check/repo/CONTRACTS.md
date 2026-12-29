@@ -394,9 +394,9 @@ A slow, failing, or timed-out gateway call is not a fault in this sense.
 
 - **REQ-HOLD-1. Protected while paying.** Without faults, if the first capture request of an order is
   sent at least 3 s before its reservation would expire, the reservation MUST NOT expire while the
-  result of that capture is unresolved. If the capture succeeds, the order MUST end `CONFIRMED`. Both
-  hold only up to the limit in REQ-HOLD-2: a capture that succeeds less than 3 s before it, or later,
-  may be too late.
+  result of that capture is unresolved. If the capture succeeds and the customer has not cancelled,
+  the order MUST end `CONFIRMED`. Both hold only up to the limit in REQ-HOLD-2: a capture that succeeds
+  less than 3 s before it, or later, may be too late.
 - **REQ-HOLD-2. Bounded.** A reservation that is not committed MUST NOT stay `active` for longer than
   `RESERVATION_MAX_MS` after its creation, plus the 2 s of REQ-INV-4, even if payment-service never
   answers again.
