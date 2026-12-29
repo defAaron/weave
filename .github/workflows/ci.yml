@@ -35,6 +35,9 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy packages services
+      # Retries with a growing wait. node:22-slim and postgres:16 are for the tests that grade.
+      - name: Pull the base images
+        run: packages/weave_core/docker/pull-bases.sh egress-proxy agent-sandbox node:22-slim postgres:16
       # Building here first fails the job early, with Docker's own error.
       - name: Build the sandbox images
         run: packages/weave_core/docker/build.sh
@@ -80,6 +83,8 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --all-packages --locked
+      - name: Pull the base image
+        run: packages/weave_core/docker/pull-bases.sh agent-sandbox
       - name: Build the sandbox images
         run: |
           packages/weave_core/docker/build.sh agent-sandbox
