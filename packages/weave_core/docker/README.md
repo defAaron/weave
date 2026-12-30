@@ -91,5 +91,8 @@ On 2026-12-16 both digests were the same on Docker Hub and on the mirror. To upd
 tag's digest with `docker buildx imagetools inspect`, compare the two registries, and change the
 `FROM` line and this list.
 
+The mirror also refuses CI at times. CI therefore pulls the bases first with `pull-bases.sh`, which tries
+up to six times and waits 10 s, then twice as long after each refusal (about five minutes in all).
+
 The PGDG and Debian apt packages are not version-pinned. The runner records the built image's id
 (`image_id`) in every launch audit record, so a run can always be traced to its exact image.
