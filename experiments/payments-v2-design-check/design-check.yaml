@@ -28,6 +28,6 @@ repeats: 5
 max_unusable_repeats: 1
 ceiling_usd: 1
 approval:
-  approved_ceiling_usd: null
-  approved_by: null
-  date: null
+  approved_ceiling_usd: 1
+  approved_by: Aaron Dutta
+  date: 2026-12-30
