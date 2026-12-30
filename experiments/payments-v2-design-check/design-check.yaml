@@ -1,0 +1,33 @@
+# Do three agents that see each other's design once agree on an open interface? No code is written.
+#
+#   uv run weave-eval design-check experiments/payments-v2-design-check/design-check.yaml
+#
+# Refused until the approval block below is filled in. See plan.md.
+id: payments-v2-design-check-01
+description: Calibration of an open interface. Never a result.
+version: 0.1.0-draft
+repo: repo
+agents:
+  payment: { prompt: prompts/payment.md, file: services/payment-service/INTERFACE.md }
+  inventory: { prompt: prompts/inventory.md, file: services/inventory-service/INTERFACE.md }
+  events: { prompt: prompts/events.md, file: services/event-delivery/INTERFACE.md }
+rounds:
+  draft: rounds/draft.md
+  final: rounds/final.md
+model: claude-haiku-5-5
+effort: medium
+autocompact_tokens: 100000
+image: weave/agent-sandbox:0.1.0-claude
+per_agent:
+  cost_usd: 0.03
+  # The CLI checks its cap after each call. Worst case for one call at list prices (plan.md).
+  overshoot_usd: 0.08
+  turns: 40
+  wall_clock_s: 1200
+repeats: 5
+max_unusable_repeats: 1
+ceiling_usd: 1
+approval:
+  approved_ceiling_usd: null
+  approved_by: null
+  date: null

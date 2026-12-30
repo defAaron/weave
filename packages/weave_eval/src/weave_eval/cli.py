@@ -14,6 +14,7 @@ import typer
 
 from weave_contracts.models import RunSummary
 from weave_eval import __version__
+from weave_eval.design_check import DesignCheckRunner, load_check
 from weave_eval.env.manifest import (
     ManifestError,
     Severity,
@@ -136,6 +137,41 @@ def run(
     if error is not None:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(1)
+
+
+@app.command("design-check")
+def design_check(
+    check_file: Annotated[
+        Path,
+        typer.Argument(exists=True, dir_okay=False, resolve_path=True, help="Design check YAML."),
+    ],
+    runs_dir: Annotated[
+        Path, typer.Option(help="Where run directories are stored.", file_okay=False)
+    ] = Path("runs"),
+    max_repeats: Annotated[
+        int | None, typer.Option(min=0, help="Do at most this many repeats now, then stop.")
+    ] = None,
+) -> None:
+    """Agents design an open interface in two rounds, without code. A person judges the files."""
+    try:
+        runner = DesignCheckRunner(
+            load_check(check_file), runs_dir, log=lambda message: typer.echo(message, err=True)
+        )
+        repeats = runner.run(max_repeats)
+    except ExperimentError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    for r in repeats:
+        if r.problem is not None:
+            typer.echo(f"repeat {r.number}: not judged ({r.problem})")
+        else:
+            note = f" (no final file from: {', '.join(r.missing)})" if r.missing else ""
+            typer.echo(f"repeat {r.number}: judge the files in {r.copies / 'final'}{note}")
+    for line in runner.out_of_area():
+        typer.echo(line)
+    typer.echo(f"spent: USD {runner.spent_usd():.4f}")
+    usable, wanted = sum(r.problem is None for r in repeats), runner.check.definition.repeats
+    typer.echo(f"usable repeats: {usable} of {wanted}")
 
 
 def _run_line(s: RunSummary) -> str:
