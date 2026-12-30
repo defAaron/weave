@@ -125,7 +125,7 @@ class Collaborators:
 
     session: Callable[[SessionConfig], SessionResult] = run_session
     adapter: Callable[[], SessionAdapter] = ClaudeCodeAdapter
-    remove_containers: Callable[[str], None] = remove_run_containers
+    remove_containers: Callable[[str, Path], None] = remove_run_containers
     network: NetworkPolicy = field(default_factory=lambda: NetworkPolicy("provider_only"))
 
 
@@ -289,7 +289,7 @@ class DesignCheckRunner:
                     "Restore it, or use a new id"
                 )
             if not run.finalized:  # we hold the lock, so its harness is gone
-                self._do.remove_containers(run.manifest.run_id)
+                self._do.remove_containers(run.manifest.run_id, self.runs_dir)
 
     def _problem(self, repeat: int, step: Round) -> str | None:
         run = self._load(repeat, step)

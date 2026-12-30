@@ -67,11 +67,15 @@ class Lab:
             return [claude_result(self.cost, **STOPPED)], 1
         return [claude_result(self.cost)], 0
 
+    def remove_containers(self, run_id: str, runs_dir: Path) -> None:
+        assert runs_dir == self.runs.resolve()
+        self.removed.append(run_id)
+
     def runner(self) -> DesignCheckRunner:
         return DesignCheckRunner(
             load_check(self.file),
             self.runs,
-            collaborators=Collaborators(self.sessions, NoCredentials, self.removed.append),
+            collaborators=Collaborators(self.sessions, NoCredentials, self.remove_containers),
         )
 
 
