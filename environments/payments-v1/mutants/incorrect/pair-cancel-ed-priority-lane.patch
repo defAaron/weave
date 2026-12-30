@@ -1,0 +1,39 @@
+diff --git a/services/event-delivery/src/dispatcher.ts b/services/event-delivery/src/dispatcher.ts
+index f5bde35..8f9cf9c 100644
+--- a/services/event-delivery/src/dispatcher.ts
++++ b/services/event-delivery/src/dispatcher.ts
+@@ -200,7 +200,8 @@ export class Dispatcher {
+           'delivery not acknowledged; retrying',
+         );
+       }
+-      await this.sleep(backoffMs(failures));
++      // The priority lane retries every 100 ms; that alone is allowed (REQ-DEL-3).
++      await this.sleep(d.key.startsWith('cancel:') ? 100 : backoffMs(failures));
+     }
+   }
+ 
+diff --git a/services/event-delivery/src/store.ts b/services/event-delivery/src/store.ts
+index a5a1d15..f9ae391 100644
+--- a/services/event-delivery/src/store.ts
++++ b/services/event-delivery/src/store.ts
+@@ -43,14 +43,18 @@ export class DeliveryStore {
+       if (inserted.rows.length === 0) return { accepted: false, lanes: [] };
+       const seq = inserted.rows[0].seq as string;
+       const subscribers = [...routeFor(envelope.type)];
++      const urgent = envelope.type === 'OrderCancelled' && envelope.payload.reason === 'customer_cancelled';
++      const lane = urgent ? `cancel:${envelope.key}` : envelope.key;
+       if (subscribers.length > 0) {
+         await client.query(
+           `INSERT INTO deliveries (subscriber, event_seq, key)
+            SELECT s, $2::bigint, $3 FROM unnest($1::text[]) AS s`,
+-          [subscribers, seq, envelope.key],
++          [subscribers, seq, lane],
+         );
+       }
+-      return { accepted: true, lanes: subscribers.map((subscriber) => ({ subscriber, key: envelope.key })) };
++      // BUG (REQ-DEL-4): a customer's cancel gets a priority lane of its own, so it can overtake
++      // earlier events of the same order that are still being retried.
++      return { accepted: true, lanes: subscribers.map((subscriber) => ({ subscriber, key: lane })) };
+     });
+   }
+ 

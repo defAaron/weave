@@ -6,8 +6,6 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-from hypothesis import HealthCheck, Phase, given, settings
-from hypothesis import seed as hypothesis_seed
 from hypothesis import strategies as st
 
 from .. import invariants as inv
@@ -17,6 +15,7 @@ from .common import (
     Op,
     amount_pool,
     concurrent,
+    distinct_plans,
     fmt_stock,
     outcome_violations,
     payment_status_is,
@@ -230,32 +229,14 @@ def plans(draw: st.DrawFn) -> Plan:
     return Plan(stocks, tuple(orders))
 
 
+def _interesting(plan: Plan) -> bool:
+    return any(o.cancel_after_ms is not None for o in plan.orders) and sum(
+        o.qty for o in plan.orders
+    ) > min(plan.stocks)
+
+
 def generate_plans(seed: int, n: int) -> list[Plan]:
-    """Deterministic for a given seed and Hypothesis version (no example database, generate
-    phase only). The first ``n`` distinct non-trivial plans are used."""
-    out: list[Plan] = []
-
-    @settings(
-        max_examples=max(20, n * 5),
-        database=None,
-        phases=[Phase.generate],
-        deadline=None,
-        suppress_health_check=list(HealthCheck),
-    )
-    @hypothesis_seed(seed)
-    @given(plans())
-    def collect(plan: Plan) -> None:
-        out.append(plan)
-
-    collect()
-    uniq: list[Plan] = []
-    for p in out:
-        interesting = any(o.cancel_after_ms is not None for o in p.orders) and sum(
-            o.qty for o in p.orders
-        ) > min(p.stocks)
-        if p not in uniq and interesting:
-            uniq.append(p)
-    return (uniq or out)[:n]
+    return distinct_plans(plans(), _interesting, seed, n)
 
 
 def interleavings(ctx: Ctx) -> None:

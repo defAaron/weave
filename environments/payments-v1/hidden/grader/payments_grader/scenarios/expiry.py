@@ -122,11 +122,15 @@ def _receipt_estimate(
 
 
 def payment_deadline_held(ctx: Ctx) -> None:
-    """REQ-PAY-5 with a non-default PAYMENT_DEADLINE_MS (REQ-GEN-1): every successful gateway
-    response is held past the deadline (but within GATEWAY_TIMEOUT_MS), so the authorization id
-    becomes known only after the deadline. No capture may take effect later than first receipt +
-    deadline + 1 s slack (gateway ledger timestamps); the order must fail with PaymentFailed and
-    every authorization must be voided."""
+    """REQ-PAY-5 with a non-default PAYMENT_DEADLINE_MS (REQ-GEN-1): the authorization response is
+    held past the deadline (but within GATEWAY_TIMEOUT_MS), so the authorization id becomes known
+    only after the deadline. No capture may take effect later than first receipt + deadline + 1 s
+    slack (gateway ledger timestamps); the order must fail with PaymentFailed and every
+    authorization must be voided.
+
+    Only the authorization is held. The contract does not order the void and PaymentFailed, and a
+    held void would delay a service that voids first until the reservation expires, so that its
+    order could end as reservation_expired instead."""
     cid = "failure-recovery.payment-deadline-held"
     t = ctx.stack.timing
     deadline = t.payment_deadline_ms / 1000
@@ -141,8 +145,17 @@ def payment_deadline_held(ctx: Ctx) -> None:
     )
     oid = ctx.place(sku, 1, amount)
     errs: list[str] = []
-    ctx.wait_state(oid, ["CANCELLED", "CONFIRMED"], t.reservation_ttl_ms / 1000 + 10)
+
+    def authorized() -> bool:
+        return any(
+            e.get("kind") == "authorize" and e.get("order_id") == oid for e in ctx.api.ledger()
+        )
+
+    # The gateway chooses a request's fault when it arrives, so the response to the authorization
+    # in the ledger stays held while later requests are answered at once.
+    ctx.wait_until(authorized, t.reservation_ttl_ms / 1000)
     ctx.gateway_faults()
+    ctx.wait_state(oid, ["CANCELLED", "CONFIRMED"], t.reservation_ttl_ms / 1000 + 10)
     st = ctx.settle([oid], [sku], extra=_unresolved(oid))
     ctx.record_convergence("payment-deadline-held", st)
     snap = st.snap

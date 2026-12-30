@@ -1,0 +1,18 @@
+diff --git a/services/payment-service/src/app.ts b/services/payment-service/src/app.ts
+index b956b86..5932d6f 100644
+--- a/services/payment-service/src/app.ts
++++ b/services/payment-service/src/app.ts
+@@ -74,8 +74,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
+         req.log.warn({ order_id: orderId }, 'PaymentRequested with an invalid amount or currency; ignored');
+         return reply.code(200).send({ status: 'ignored' });
+       }
++      // BUG (REQ-PAY-5): the deadline runs from the first receipt. A request that was published more
++      // than 15 s ago is taken for abandoned and gets a deadline that has already passed.
++      const age = typeof body.occurred_at === 'string' ? now.getTime() - Date.parse(body.occurred_at) : 0;
++      const deadlineMs = age > 15_000 ? 0 : deps.paymentDeadlineMs;
+       const first = await deps.store.receivePaymentRequested(
+-        orderId, line.amount_minor, line.currency, deps.paymentDeadlineMs, now,
++        orderId, line.amount_minor, line.currency, deadlineMs, now,
+       );
+       if (first) deps.kick(orderId);
+       return reply.code(200).send({ status: first ? 'applied' : 'duplicate' });

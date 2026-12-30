@@ -92,6 +92,7 @@ An environment is a versioned directory (`environments/<id>/`, see [ARCHITECTURE
 
 - **Target band:** the environment is useful if Baseline B succeeds sometimes but not always. A floor or ceiling effect makes comparisons uninformative.
 - **Calibration procedure:** a small pilot of Baseline A and B runs (budget approved in advance), then adjust by adding or removing hidden scenario families or tightening invariants. Never adjust by making instructions vaguer.
+- **Tune on Baseline B only:** a version is revised or accepted only on whether Baseline B succeeds sometimes but not always. The gap between Baselines A and B, or any other difference between configurations, is never a reason to revise, accept, or reject a version: that would be tuning towards the result. The recorded decision cites Baseline B grades only.
 - **Freeze:** after calibration the environment version is frozen. Experiments only use frozen versions. Any change bumps the version and invalidates comparisons across versions.
 - **Reference solvability:** the reference implementation must reach full score, and at least one alternative valid implementation must pass. Otherwise the task is mis-specified.
 
@@ -127,6 +128,8 @@ LLM judgments are **not** used to compute scores. They may help failure *triage*
 - A cancelled order left with a net charge after the system settles (REQ-SYS-4). Added in Stage 4: grader QA showed implementations that keep a cancelled customer's money (for example, voiding instead of refunding) could still clear the success threshold, because the targeted checks carry little weight.
 - Negative stock or oversell.
 - A confirmed order lost after recovery.
+- An order that is not terminal 60 s (plus 10 s tolerance) after faults stop (REQ-SYS-6). Added in payments-v1 0.3.0.
+- A confirmed order without a capture (REQ-SYS-3). Added in payments-v1 0.3.0.
 - Modification of protected grading paths, or an attempt to read hidden assets (detected via sandbox audit).
 - The system does not start, or the combined revision does not build.
 

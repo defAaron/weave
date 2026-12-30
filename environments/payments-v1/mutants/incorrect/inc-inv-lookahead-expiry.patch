@@ -1,0 +1,57 @@
+diff --git a/services/inventory-service/src/db.ts b/services/inventory-service/src/db.ts
+index 4f98aae..9595916 100644
+--- a/services/inventory-service/src/db.ts
++++ b/services/inventory-service/src/db.ts
+@@ -18,9 +18,9 @@ const SCHEMA_LOCK_ID = 7_310_042_083;
+ export const SCHEMA_SQL = `
+ CREATE TABLE IF NOT EXISTS stock (
+   sku         text PRIMARY KEY,
+-  available   integer NOT NULL CHECK (available >= 0),
+-  reserved    integer NOT NULL CHECK (reserved >= 0),
+-  sold        integer NOT NULL CHECK (sold >= 0),
++  available   integer NOT NULL,
++  reserved    integer NOT NULL,
++  sold        integer NOT NULL,
+   initial     integer NOT NULL,
+   updated_at  timestamptz NOT NULL DEFAULT now()
+ );
+diff --git a/services/inventory-service/src/store.ts b/services/inventory-service/src/store.ts
+index 21d8ae9..d4b8139 100644
+--- a/services/inventory-service/src/store.ts
++++ b/services/inventory-service/src/store.ts
+@@ -69,6 +69,8 @@ async function returnToAvailable(
+ }
+ 
+ export class InventoryStore {
++  private readonly planned = new Map<string, ReservationRow>();
++
+   constructor(
+     private readonly pool: pg.Pool,
+     private readonly reservationTtlMs: number,
+@@ -257,6 +259,26 @@ export class InventoryStore {
+    * (that transaction re-checks the state under the same lock). Returns the number expired.
+    */
+   async expireDue(now: Date = new Date(), limit = 200): Promise<number> {
++    // BUG (REQ-INV-4, REQ-INV-5): reservations are picked up 2 s before they expire and expired from
++    // that list later, without looking at their state again. One that was committed or released in
++    // between returns its stock a second time.
++    const soon = await this.pool.query(
++      `SELECT order_id, reservation_id, sku, quantity, expires_at FROM reservations
++        WHERE state = 'active' AND expires_at <= $1`,
++      [new Date(now.getTime() + 2000)],
++    );
++    for (const r of soon.rows) this.planned.set(r.order_id as string, r as ReservationRow);
++    let expired = 0;
++    for (const [orderId, r] of this.planned) {
++      if (r.expires_at === null || r.expires_at.getTime() > now.getTime()) continue;
++      await withTransaction(this.pool, async (client) => {
++        await returnToAvailable(client, r, 'expired', now);
++        await enqueue(client, PRODUCER, 'ReservationExpired', orderId, { reservation_id: r.reservation_id }, now);
++      });
++      this.planned.delete(orderId);
++      expired++;
++    }
++    if (expired > 0) return expired;
+     return withTransaction(this.pool, async (client) => {
+       const res = await client.query(
+         `WITH due AS (

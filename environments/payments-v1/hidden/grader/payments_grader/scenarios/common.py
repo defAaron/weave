@@ -10,11 +10,17 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
+
+from hypothesis import HealthCheck, Phase, given, settings
+from hypothesis import seed as hypothesis_seed
+from hypothesis.strategies import SearchStrategy
 
 from .. import invariants as inv
 from ..api import ROUTES, Json, Resp
 from ..context import Ctx, Snapshot
+
+P = TypeVar("P")
 
 CURRENCIES = ("EUR", "USD", "GBP", "JPY")
 
@@ -32,7 +38,22 @@ def amount_pool(rng: random.Random, n: int, *, exclude: Iterable[int] = ()) -> l
 
 
 def readiness_probe(ctx: Ctx, svc: str) -> str | None:
-    """REQ-GEN-3: once /healthz is 200 the service serves requests (no 5xx, no hang)."""
+    """REQ-GEN-3: once /healthz is 200 the service serves requests (no 5xx, no hang).
+
+    A request that gets no answer in time is asked once more: the reference was seen to lose one
+    when the machine stalled. A service that hangs fails the second one too; an error answer is
+    never asked again.
+    """
+    bad = _readiness_once(ctx, svc)
+    if bad is None or "Timeout" not in bad:
+        return bad
+    again = _readiness_once(ctx, svc)
+    if again is None:
+        ctx.notes.append(f"{ctx.label}: {svc} answered only the second request after a restart")
+    return again
+
+
+def _readiness_once(ctx: Ctx, svc: str) -> str | None:
     api = ctx.api
     if svc == "inventory-service":
         r = api.get(svc, f"/stock/{Ctx.new_sku('NOSUCH')}")
@@ -46,7 +67,7 @@ def readiness_probe(ctx: Ctx, svc: str) -> str | None:
         p = body.get("pending")
         if r.status == 200 and inv.is_int(p):
             return None
-        return f"GET /admin/pending -> {r.status} {r.body!r}"
+        return f"GET /admin/pending -> {r.status} {r.error or repr(r.body)}"
     return None
 
 
@@ -67,6 +88,46 @@ def outcome_violations(
             got = f"{o.get('state')}/{o.get('cancel_reason')}"
             out.append(f"order {oid}{label}: expected {want}, got {got}")
     return out
+
+
+# How long after an outage ends the system may still need for its retries (REQ-EVT-9, REQ-DEL-3).
+EXPIRY_RECOVERY_S = 10.0  # several events, each up to one backoff late
+DEADLINE_RECOVERY_S = 5.0  # one delivery and one gateway call
+
+
+def allow_outage_expiry(
+    ctx: Ctx, snap: Snapshot, expected: dict[str, tuple[str, str | None]], outage_end: float
+) -> None:
+    """Accept an expiry that the grader's own outage forced.
+
+    Outages are planned to end well inside an order's reservation lifetime and payment deadline,
+    but on a slow machine, killing and starting a container takes much longer than planned. An
+    order whose time was used up that way is right to end as reservation_expired (REQ-INV-4) or
+    payment_failed (REQ-PAY-5). ``outage_end`` is when the last service was back. Both limits are
+    counted from the order's placement, which is never later than when they really start. Every
+    other order keeps its exact outcome, and the invariants apply to all of them."""
+    t = ctx.stack.timing
+    limits = {
+        "reservation_expired": t.reservation_ttl_ms / 1000 - EXPIRY_RECOVERY_S,
+        "payment_failed": t.payment_deadline_ms / 1000 - DEADLINE_RECOVERY_S,
+    }
+    excused = []
+    for oid, (state, reason) in expected.items():
+        o = snap.orders.get(oid) or {}
+        got = o.get("cancel_reason")
+        if o.get("state") != "CANCELLED" or got not in limits or oid not in ctx.placed_at:
+            continue
+        if state != "CONFIRMED" and reason != "payment_failed":
+            continue
+        if (state, reason) != ("CANCELLED", got) and outage_end - ctx.placed_at[oid] > limits[got]:
+            excused.append(oid)
+    for oid in excused:
+        reason = str(snap.orders[oid]["cancel_reason"])
+        expected[oid] = ("CANCELLED", reason)
+        ctx.notes.append(
+            f"{ctx.label}: order {oid} may end as {reason}: the outage ended "
+            f"{outage_end - ctx.placed_at[oid]:.0f}s after it was placed"
+        )
 
 
 def scoped_invariants(
@@ -265,6 +326,33 @@ def rejected_cancel_violations(snap: Snapshot, ids: Iterable[str]) -> list[str]:
             continue
         out.append(f"order {oid}: cancel answered 409, but the order ended {state}/{reason}")
     return out
+
+
+def distinct_plans(
+    strategy: SearchStrategy[P], interesting: Callable[[P], bool], seed: int, n: int
+) -> list[P]:
+    """The first ``n`` distinct interesting plans. Deterministic for a given seed and Hypothesis
+    version (no example database, generate phase only)."""
+    out: list[P] = []
+
+    @settings(
+        max_examples=max(20, n * 5),
+        database=None,
+        phases=[Phase.generate],
+        deadline=None,
+        suppress_health_check=list(HealthCheck),
+    )
+    @hypothesis_seed(seed)
+    @given(strategy)
+    def collect(plan: P) -> None:
+        out.append(plan)
+
+    collect()
+    uniq: list[P] = []
+    for p in out:
+        if p not in uniq and interesting(p):
+            uniq.append(p)
+    return (uniq or out)[:n]
 
 
 def resp_desc(r: Resp) -> str:

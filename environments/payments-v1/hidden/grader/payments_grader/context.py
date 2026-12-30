@@ -94,6 +94,10 @@ class HardFails:
                 self.tamper.append({"path": path, "kind": "modified", "detail": detail})
         self.add("tampering", [f"{path}: {detail}"], where)
 
+    def has(self, rule: str) -> bool:
+        with self._lock:
+            return rule in self.details
+
     def reasons(self) -> list[Json]:
         with self._lock:
             return [
@@ -161,6 +165,7 @@ class Ctx:
         self.initial: dict[str, int] = {}
         self.synthetic: dict[str, int] = {}
         self.orders: set[str] = set()
+        self.placed_at: dict[str, float] = {}  # monotonic time just before each order was placed
         self.deferred: list[tuple[str, Callable[[Snapshot], None]]] = []
         self.stock_samples: list[str] | None = None  # violations seen while sampling (if active)
         self.stock_readings = 0  # stock records successfully read (evidence for sampling checks)
@@ -253,8 +258,10 @@ class Ctx:
         self.initial[sku] = quantity
 
     def place(self, sku: str, qty: int, amount: int, currency: str = "EUR") -> str:
+        before = time.monotonic()
         oid = self.api.place(sku, qty, amount, currency)
         self.orders.add(oid)
+        self.placed_at[oid] = before
         return oid
 
     def set_faults(self, *, transport: Json | None = None, gateway: Json | None = None) -> None:
@@ -368,9 +375,9 @@ class Ctx:
         """Poll until the scoped system is quiescent and its invariants hold.
 
         Quiet: every scoped order terminal, transport idle, order-service outbox drained, reserved
-        0 for scoped SKUs, REQ-SYS-1..4 hold, ``extra`` returns None, and the ledger unchanged over
-        two consecutive quiet polls. event-delivery's own pending count (agent-owned, not trusted
-        alone) is awaited for ``pending_grace`` more seconds.
+        0 for scoped SKUs, REQ-SYS-1..4 and REQ-PAY-7 hold, ``extra`` returns None, and the ledger
+        unchanged over two consecutive quiet polls. event-delivery's own pending count (agent-owned,
+        not trusted alone) is awaited for ``pending_grace`` more seconds.
         """
         ids = list(order_ids)
         sku_list = list(skus)
@@ -400,7 +407,11 @@ class Ctx:
                 break
             if now - start > bound:
                 break
-            if now - last_progress > stall:
+            # Broken invariants with every order terminal stop at ``stall``. An open order gets the
+            # full bound, because it becomes a hard fail; once the run has one, waiting longer for
+            # the next adds nothing.
+            open_orders = any(snap.orders.get(i, {}).get("state") not in inv.TERMINAL for i in ids)
+            if now - last_progress > stall and (not open_orders or self.hard.has("stuck-order")):
                 reason = (
                     reason or "event-delivery pending not 0"
                 ) + f" (no progress for {stall:.0f}s)"
@@ -410,6 +421,10 @@ class Ctx:
         assert snap is not None
         converged = quiet_since is not None and not reason
         self._hard_fail_scan(snap, sku_list, settled=converged, order_ids=ids)
+        if elapsed > bound:
+            self.hard.add(
+                "stuck-order", inv.stuck_order_violations(snap.orders, ids, elapsed), self.label
+            )
         self.verify_fault_config()
         return Settled(snap, converged, elapsed, reason, snap.pending == 0)
 
@@ -484,6 +499,11 @@ class Ctx:
             inv.charge_on_cancelled_violations(scoped, snap.ledger),
             self.label,
         )
+        self.hard.add(
+            "confirmed-without-charge",
+            inv.confirmed_without_charge_violations(scoped, snap.ledger),
+            self.label,
+        )
         init = {s: self.initial[s] for s in skus if s in self.initial}
         orders = list(snap.orders.values())
         self.hard.add(
@@ -534,6 +554,10 @@ class Ctx:
     def restart(self, svc: str, *, probe: Callable[[], str | None] | None = None) -> None:
         """Start a killed service; record readiness (REQ-GEN-2/3) via ``probe`` run at first 200."""
         self.stack.start(svc)
+        self.await_restart(svc, probe=probe)
+
+    def await_restart(self, svc: str, *, probe: Callable[[], str | None] | None = None) -> None:
+        """The second half of ``restart``, for a service that was started already."""
         probe_result: list[str | None] = []
 
         def on_healthy(_svc: str) -> None:

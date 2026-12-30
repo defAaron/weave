@@ -5,6 +5,9 @@ Measured with `weave-eval grader-qa environments/payments-v1 --repeats 3` (seeds
 
 - **Grader version:** 0.2.0, hash `sha256:416c6c319113858e11e3eb99814acf9ca93e8618a48e02c123027d883c6b83ca`
 - **Result:** all 59 corpus artifacts behaved as expected; no flaky checks.
+- **Later finding (2026-12-27):** two checks turned out to depend on timing, `payment-deadline-held` and
+  `kill-event-delivery`, and could fail a correct service. This corpus did not show it. Both are fixed in
+  [0.3.0](payments-v1-grader-0.3.0.md).
 
 | Kind | Artifacts | Result |
 |---|---:|---|

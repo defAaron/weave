@@ -1,0 +1,38 @@
+diff --git a/services/event-delivery/src/dispatcher.ts b/services/event-delivery/src/dispatcher.ts
+index f5bde35..0bfca5f 100644
+--- a/services/event-delivery/src/dispatcher.ts
++++ b/services/event-delivery/src/dispatcher.ts
+@@ -87,6 +87,9 @@ export class Dispatcher {
+   private stopped = true;
+   private scanLoop: Promise<void> | null = null;
+   private readonly laneTasks = new Set<Promise<void>>();
++  // BUG (REQ-DEL-3): a circuit breaker per subscriber. A subscriber that did not answer in time
++  // gets no deliveries for 20 s, far above the 2 s cap.
++  private readonly openUntil = new Map<string, number>();
+ 
+   constructor(
+     private readonly store: DeliveryStore,
+@@ -185,6 +188,11 @@ export class Dispatcher {
+     let attempts = 0;
+     let lastFailure = '';
+     while (!this.stopped) {
++      const wait = (this.openUntil.get(d.subscriber) ?? 0) - Date.now();
++      if (wait > 0) {
++        await this.sleep(wait);
++        continue;
++      }
+       attempts++;
+       const outcome = await this.attempt(d);
+       if (this.stopped) return;
+@@ -215,7 +223,10 @@ export class Dispatcher {
+         body: JSON.stringify(d.envelope),
+         signal: AbortSignal.any([this.abort.signal, AbortSignal.timeout(this.requestTimeoutMs)]),
+       });
+-      await res.arrayBuffer().catch(() => undefined);
++      const answer = await res.text().catch(() => '');
++      if (answer.includes('subscriber_timeout') && (this.openUntil.get(d.subscriber) ?? 0) <= Date.now()) {
++        this.openUntil.set(d.subscriber, Date.now() + 20_000);
++      }
+       return res.status;
+     } catch (err) {
+       return err instanceof Error ? `${err.name}: ${err.message}` : String(err);

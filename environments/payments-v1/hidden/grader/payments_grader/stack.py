@@ -78,7 +78,7 @@ def image_name(project: str) -> str:
 
 
 class Stack:
-    """One compose project. Thread-safe for concurrent HTTP use; compose calls are serialized."""
+    """One compose project. Thread-safe for concurrent use; compose calls are serialized."""
 
     def __init__(self, env_dir: Path, artifact: Path, project: str) -> None:
         self.compose_file = (env_dir / "runtime" / "compose.yaml").resolve()
@@ -87,6 +87,7 @@ class Stack:
         self.timing = DEFAULT_TIMING
         self.transport_token = secrets.token_hex(16)
         self._ports: dict[str, str] = {}
+        self._ids: dict[str, str] = {}
         self._lock = threading.RLock()
         self.started = False
 
@@ -134,37 +135,80 @@ class Stack:
     def up(self, timing: Timing) -> None:
         self.timing = timing
         self._ports.clear()
+        self._ids.clear()
         self.compose("up", "-d", "--no-build", "--remove-orphans", timeout=300)
         self.started = True
 
     def down(self) -> None:
         self._ports.clear()
+        self._ids.clear()
         try:
             self.compose("down", "-v", "--remove-orphans", "-t", "2", timeout=180, check=False)
         except StackError as exc:
             log.warning("%s: down failed: %s", self.project, exc)
         self.started = False
 
+    # ---------------------------------------------------------------- one container
+    #
+    # These call docker directly. `docker compose` needs about a second per command on a busy
+    # machine, one command at a time, which made outages several times longer than planned.
+
+    def _docker(self, *args: str, timeout: float = 60) -> str:
+        try:
+            proc = subprocess.run(
+                ["docker", *args], capture_output=True, text=True, timeout=timeout, check=False
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise StackError(f"timed out after {timeout:.0f}s: docker {args[0]}") from exc
+        if proc.returncode != 0:
+            raise StackError(f"docker {args[0]} failed: {proc.stderr.strip()[-1500:]}")
+        return proc.stdout
+
+    def _container(self, svc: str) -> str:
+        cid = self.container_id(svc)
+        if cid is None:
+            raise StackError(f"{svc} has no container")
+        return cid
+
     def kill(self, svc: str) -> None:
-        self.compose("kill", "-s", "SIGKILL", svc, timeout=60)
-        with self._lock:
-            self._ports.pop(svc, None)
+        cid = self._container(svc)
+        try:
+            self._docker("kill", "-s", "KILL", cid)
+        except StackError as exc:
+            if "is not running" not in str(exc):  # a service that has already crashed is down
+                raise
+        self.forget_port(svc)
 
     def start(self, svc: str) -> None:
-        self.compose("start", svc, timeout=120)
-        with self._lock:
-            self._ports.pop(svc, None)
+        self._docker("start", self._container(svc), timeout=120)
+        self.forget_port(svc)
 
     def pause(self, svc: str) -> None:
-        self.compose("pause", svc, timeout=60)
+        self._docker("pause", self._container(svc))
 
     def unpause(self, svc: str) -> None:
-        self.compose("unpause", svc, timeout=60)
+        self._docker("unpause", self._container(svc))
 
     def container_id(self, svc: str) -> str | None:
-        proc = self.compose("ps", "-aq", svc, timeout=30, check=False)
-        cid = proc.stdout.strip().splitlines()
-        return cid[0] if cid else None
+        """The service's container. It stays the same from ``up`` to ``down``, so it is cached."""
+        with self._lock:
+            cached = self._ids.get(svc)
+        if cached:
+            return cached
+        out = self._docker(
+            "ps",
+            "-aq",
+            "--no-trunc",
+            "--filter",
+            f"label=com.docker.compose.project={self.project}",
+            "--filter",
+            f"label=com.docker.compose.service={svc}",
+        ).split()
+        if not out:
+            return None
+        with self._lock:
+            self._ids[svc] = out[0]
+        return out[0]
 
     def container_state(self, svc: str) -> str:
         cid = self.container_id(svc)
@@ -190,15 +234,15 @@ class Stack:
     def url(self, svc: str) -> str:
         with self._lock:
             cached = self._ports.get(svc)
-            if cached:
-                return cached
-            proc = self.compose("port", svc, str(PORTS[svc]), timeout=30, check=False)
-            addr = proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else ""
-            if not addr or addr.endswith(":0"):
-                raise StackError(f"{svc} has no published port (is it running?)")
-            url = f"http://{addr}"
+        if cached:
+            return cached
+        addrs = self._docker("port", self._container(svc), f"{PORTS[svc]}/tcp", timeout=30).split()
+        if not addrs or addrs[-1].endswith(":0"):
+            raise StackError(f"{svc} has no published port (is it running?)")
+        url = f"http://{addrs[-1]}"
+        with self._lock:
             self._ports[svc] = url
-            return url
+        return url
 
     def forget_port(self, svc: str) -> None:
         with self._lock:

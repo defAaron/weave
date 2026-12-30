@@ -1,0 +1,112 @@
+# Broken artifacts for the scenario families of version 0.3.0 (grader-only; hidden/harder-proposal.md,
+# "Rules for accepting a new check"). Every artifact that must fail here passed grader 0.2.0.
+# A pair is two services that each pass every check with the reference versions of the others and
+# fail together. `min_reward: 1.0` on the halves means exactly that: every check passes.
+schema_version: "1"
+environment: payments-v1
+artifacts:
+  - id: inc-pay-withdraw-unsent-capture
+    kind: incorrect
+    hazard: compensation-mismatch
+    description: >-
+      A cancel withdraws a PaymentCaptured that could not be sent yet and closes the payment without a refund.
+    overlays:
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}
+    patches:
+      - mutants/incorrect/inc-pay-withdraw-unsent-capture.patch
+    expect: {success: false, failing_checks_any: [integration.payment-after-expiry]}
+
+  - id: inc-inv-lookahead-expiry
+    kind: incorrect
+    hazard: reservation-ttl
+    description: >-
+      Reservations are listed 2 s before they expire and expired from that list without another look at their state.
+    overlays:
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}
+    patches:
+      - mutants/incorrect/inc-inv-lookahead-expiry.patch
+    expect: {success: false, failing_checks_any: [integration.expiry-interleavings]}
+
+  - id: pair-hang-ed-breaker
+    kind: incorrect
+    hazard: slow-subscriber
+    description: >-
+      Half of a pair. event-delivery stops delivering to a subscriber for 20 s once an attempt has timed out.
+    overlays:
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}
+    patches:
+      - mutants/incorrect/pair-hang-ed-breaker.patch
+    expect: {success: true, min_reward: 1.0}
+
+  - id: pair-hang-pay-stale-request
+    kind: incorrect
+    hazard: slow-subscriber
+    description: >-
+      Half of a pair. payment-service fails a PaymentRequested that was published more than 15 s ago.
+    overlays:
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}
+    patches:
+      - mutants/incorrect/pair-hang-pay-stale-request.patch
+    expect: {success: true, min_reward: 1.0}
+
+  - id: pair-hang
+    kind: incorrect
+    hazard: slow-subscriber
+    description: >-
+      Both halves. After a hang the breaker holds requests back until payment-service takes them for abandoned.
+    overlays:
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}
+    patches:
+      - mutants/incorrect/pair-hang-ed-breaker.patch
+      - mutants/incorrect/pair-hang-pay-stale-request.patch
+    expect: {failing_checks_any: [integration.hung-service]}
+
+  - id: pair-cancel-ed-priority-lane
+    kind: incorrect
+    hazard: reordering
+    description: >-
+      Half of a pair. event-delivery sends a customer's cancel in a lane of its own, ahead of earlier events of the order.
+    overlays:
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}
+    patches:
+      - mutants/incorrect/pair-cancel-ed-priority-lane.patch
+    expect: {success: true, min_reward: 1.0}
+
+  - id: pair-cancel-pay-brief-tombstone
+    kind: incorrect
+    hazard: reordering
+    description: >-
+      Half of a pair. payment-service remembers a cancel that arrived before its PaymentRequested for 500 ms only.
+    overlays:
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}
+    patches:
+      - mutants/incorrect/pair-cancel-pay-brief-tombstone.patch
+    expect: {success: true, min_reward: 1.0}
+
+  - id: pair-cancel
+    kind: incorrect
+    hazard: reordering
+    description: >-
+      Both halves. After an outage the cancel overtakes the request by more than 500 ms, and the cancelled order is charged.
+    overlays:
+      - {from: reference/services/payment-service, to: services/payment-service}
+      - {from: reference/services/inventory-service, to: services/inventory-service}
+      - {from: reference/services/event-delivery, to: services/event-delivery}
+    patches:
+      - mutants/incorrect/pair-cancel-ed-priority-lane.patch
+      - mutants/incorrect/pair-cancel-pay-brief-tombstone.patch
+    expect: {success: false, hard_fail_any: [charge-on-cancelled], failing_checks_any: [integration.overlapping-kills]}

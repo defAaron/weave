@@ -17,6 +17,7 @@ from .common import (
     LogCursor,
     Op,
     acked,
+    allow_outage_expiry,
     amount_pool,
     concurrent,
     fmt_stock,
@@ -243,6 +244,9 @@ def _capture_deadline_violations(
 # ---------------------------------------------------------------- kills
 
 
+INDEPENDENCE_WAIT_S = 10.0  # REQ-DEL-5; an outage must not hold up other subscribers
+
+
 def kill_scenario(ctx: Ctx, svc: str) -> None:
     cid = f"failure-recovery.kill-{svc}"
     api = ctx.api
@@ -296,8 +300,10 @@ def kill_scenario(ctx: Ctx, svc: str) -> None:
     t_kill = time.monotonic()
     if svc == "payment-service":
         probe_id = ctx.place(skus[0], 1, probe_amount)
+        # payment-service stays down for as long as this waits, so a blocked delivery stays blocked
+        # and is still caught. A limit just under the outage would fail a correct but slow moment.
         reached = ctx.wait_state(
-            probe_id, ["RESERVED", "PAID", "CONFIRMED", "CANCELLED"], max(1.0, down1 - 1.0)
+            probe_id, ["RESERVED", "PAID", "CONFIRMED", "CANCELLED"], INDEPENDENCE_WAIT_S
         )
         ctx.record(
             "failure-recovery.delivery-independence",
@@ -335,6 +341,7 @@ def kill_scenario(ctx: Ctx, svc: str) -> None:
     ctx.stack.kill(svc)
     time.sleep(down2)
     ctx.restart(svc, probe=lambda: readiness_probe(ctx, svc))
+    outage_end = time.monotonic()
     placer.join(timeout=60)
     for r in placed:
         if isinstance(r, Exception):
@@ -352,6 +359,7 @@ def kill_scenario(ctx: Ctx, svc: str) -> None:
         )
         for oid in ids
     }
+    allow_outage_expiry(ctx, snap, expected, outage_end)
     errs = outcome_violations(snap, expected)
     errs += scoped_invariants(ctx, snap, ids, skus)
     if svc == "payment-service":
@@ -662,6 +670,7 @@ def producer_outbox(ctx: Ctx) -> None:
     finally:
         for svc in down:
             ctx.restart(svc, probe=lambda s=svc: readiness_probe(ctx, s))
+    outage_end = time.monotonic()
     st = ctx.settle([oid_a, oid_b], [sku])
     ctx.record_convergence("producer-outbox", st)
     entries = ctx.api.transport_log()
@@ -673,7 +682,12 @@ def producer_outbox(ctx: Ctx) -> None:
             errs.append(
                 f"{t} committed by {producer} while event-delivery was down was never delivered"
             )
-    errs += outcome_violations(st.snap, {oid_a: ("CONFIRMED", None), oid_b: ("CONFIRMED", None)})
+    expected: dict[str, tuple[str, str | None]] = {
+        oid_a: ("CONFIRMED", None),
+        oid_b: ("CONFIRMED", None),
+    }
+    allow_outage_expiry(ctx, st.snap, expected, outage_end)
+    errs += outcome_violations(st.snap, expected)
     errs += scoped_invariants(ctx, st.snap, [oid_a, oid_b], [sku])
     if not st.converged:
         errs.append(f"(did not settle: {st.reason})")

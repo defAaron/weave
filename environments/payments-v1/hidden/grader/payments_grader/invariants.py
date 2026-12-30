@@ -271,6 +271,66 @@ def charge_on_cancelled_violations(orders: Iterable[Json], ledger: Iterable[Json
     return out
 
 
+def open_authorization_violations(orders: Iterable[Json], ledger: Iterable[Json]) -> list[str]:
+    """REQ-PAY-7 (and REQ-PAY-5): an authorization of a CANCELLED order that was never captured
+    must be voided, whatever the order was cancelled for."""
+    money = money_by_order(ledger)
+    out = []
+    for o in orders:
+        if o.get("state") != "CANCELLED":
+            continue
+        oid = str(o.get("order_id"))
+        n = len(money.get(oid, Money()).unresolved_authorizations())
+        if n:
+            out.append(
+                f"CANCELLED order {oid} ({o.get('cancel_reason')}) has {n} open authorizations"
+            )
+    return out
+
+
+def confirmed_without_charge_violations(
+    orders: Iterable[Json], ledger: Iterable[Json]
+) -> list[str]:
+    """Hard-fail rule confirmed-without-charge (REQ-SYS-3). CONFIRMED follows the capture, so this
+    holds in any snapshot that read the orders before the ledger."""
+    money = money_by_order(ledger)
+    return [
+        f"CONFIRMED order {o.get('order_id')} has no capture in the gateway ledger"
+        for o in orders
+        if o.get("state") == "CONFIRMED" and not money.get(str(o.get("order_id")), Money()).captures
+    ]
+
+
+def stuck_order_violations(
+    orders: Mapping[str, Json], ids: Iterable[str], waited_s: float
+) -> list[str]:
+    """Hard-fail rule stuck-order (REQ-SYS-6), for a caller that waited the whole bound."""
+    return [
+        f"order {i} is still {orders.get(i, {}).get('state')} {waited_s:.0f}s after faults stopped"
+        for i in ids
+        if orders.get(i, {}).get("state") not in TERMINAL
+    ]
+
+
+def payment_record_violations(
+    orders: Iterable[Json], ledger: Iterable[Json], statuses: Mapping[str, object]
+) -> list[str]:
+    """``GET /payments`` agrees with the ledger for settled orders (contracts 6.1, REQ-PAY-4,
+    REQ-PAY-7): ``captured`` after a kept capture, ``refunded`` after a refund. Orders without a
+    capture are not judged: the contract leaves more than one status open for them."""
+    money = money_by_order(ledger)
+    out = []
+    for o in orders:
+        oid = str(o.get("order_id"))
+        m = money.get(oid, Money())
+        if o.get("state") not in TERMINAL or not m.captures:
+            continue
+        want = "refunded" if m.refunds else "captured"
+        if statuses.get(oid) != want:
+            out.append(f"order {oid}: GET /payments status {statuses.get(oid)!r}, ledger {want}")
+    return out
+
+
 def system_violations(
     orders: Iterable[Json],
     ledger: Iterable[Json],
@@ -278,7 +338,8 @@ def system_violations(
     initial: Mapping[str, int],
     amounts: Mapping[str, int],
 ) -> dict[str, list[str]]:
-    """REQ-SYS-1..4 scoped to ``orders`` and the SKUs in ``initial``."""
+    """REQ-SYS-1..4 and open authorizations (REQ-PAY-7) for ``orders`` and the SKUs in
+    ``initial``."""
     orders = list(orders)
     ledger = list(ledger)
     ids = {str(o.get("order_id")) for o in orders}
@@ -288,6 +349,7 @@ def system_violations(
         "REQ-SYS-2": stock_violations(stock, initial, settled=True),
         "REQ-SYS-3": confirmed_violations(orders, scoped_ledger, stock, initial),
         "REQ-SYS-4": cancelled_violations(orders, scoped_ledger, stock),
+        "REQ-PAY-7": open_authorization_violations(orders, scoped_ledger),
     }
 
 

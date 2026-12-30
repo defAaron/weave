@@ -250,3 +250,49 @@ def test_no_charge_on_cancelled_without_captures_or_for_open_orders() -> None:
     orders = [order("c", "CANCELLED", reason="stock_rejected"), order("p", "PAID")]
     ledger = [entry("authorize", "c"), entry("void", "c"), entry("capture", "p", cap="x")]
     assert inv.charge_on_cancelled_violations(orders, ledger) == []
+
+
+def test_open_authorization_on_a_cancelled_order() -> None:
+    auth = entry("authorize", "o1")
+    cancelled = [order("o1", "CANCELLED", reason="payment_failed")]
+    assert len(inv.open_authorization_violations(cancelled, [auth])) == 1
+    assert inv.open_authorization_violations(cancelled, [auth, entry("void", "o1")]) == []
+    assert inv.open_authorization_violations([order("o1", "RESERVED")], [auth]) == []
+    settled = inv.system_violations(cancelled, [auth], {}, {}, {})
+    assert settled["REQ-PAY-7"] and not settled["REQ-SYS-4"]
+
+
+def test_confirmed_without_charge() -> None:
+    confirmed = [order("o1", "CONFIRMED")]
+    ledger = [entry("authorize", "o1")]
+    assert len(inv.confirmed_without_charge_violations(confirmed, ledger)) == 1
+    ledger.append(entry("capture", "o1", cap="c1"))
+    assert inv.confirmed_without_charge_violations(confirmed, ledger) == []
+    assert inv.confirmed_without_charge_violations([order("o2", "PAID")], ledger) == []
+
+
+def test_stuck_orders_are_the_open_or_missing_ones() -> None:
+    orders = {"o1": order("o1", "PAID"), "o2": order("o2", "CANCELLED")}
+    out = inv.stuck_order_violations(orders, ["o1", "o2", "o3"], 70.4)
+    assert out == [
+        "order o1 is still PAID 70s after faults stopped",
+        "order o3 is still None 70s after faults stopped",
+    ]
+
+
+def test_payment_records_agree_with_the_ledger() -> None:
+    ledger = [
+        entry("capture", "kept", cap="c1"),
+        entry("capture", "back", cap="c2"),
+        entry("refund", "back", cap="c2", ref="r2"),
+    ]
+    orders = [
+        order("kept", "CONFIRMED"),
+        order("back", "CANCELLED"),
+        order("none", "CANCELLED"),  # never captured: not judged
+        order("open", "PAID"),
+    ]
+    good = {"kept": "captured", "back": "refunded", "none": "voided"}
+    assert inv.payment_record_violations(orders, ledger, good) == []
+    bad = {"kept": "pending", "back": "captured"}
+    assert len(inv.payment_record_violations(orders, ledger, bad)) == 2
