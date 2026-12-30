@@ -163,10 +163,14 @@ class Lab:
             load_experiment(self.file()),
             self.runs_dir,
             collaborators=Collaborators(
-                self.sessions, count, self.removed.append, self.image_info, self.setup
+                self.sessions, count, self.remove_containers, self.image_info, self.setup
             ),
             log=self.logs.append,
         )
+
+    def remove_containers(self, run_id: str, runs_dir: Path) -> None:
+        assert runs_dir == self.runs_dir.resolve()
+        self.removed.append(run_id)
 
     def run(self, max_runs: int | None = None) -> list[RunSummary]:
         return self.runner().run(max_runs)

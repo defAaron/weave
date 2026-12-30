@@ -78,6 +78,7 @@ Policies:
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import re
 import shutil
@@ -152,6 +153,9 @@ DEFAULT_GRADER_ONLY: tuple[str, ...] = ("hidden", "reference", "mutants")
 
 DOCKER_RUN_FAILED = 125
 """Exit code of ``docker run`` when Docker itself fails to create or start the container."""
+
+RUNS_DIR_LABEL = "runs-dir"
+"""Container label (with the ``weave.`` prefix) that says which runs directory a run belongs to."""
 
 PAUSE_FAILURE_EXIT_GRACE_S = 5.0
 """Seconds to let an exiting container finish when ``docker pause`` fails during a snapshot."""
@@ -269,8 +273,8 @@ class SessionConfig:
     approval_policy: ApprovalPolicy = field(default_factory=default_approval_policy)
     grader: GraderRef | None = None
     labels: Mapping[str, str] = field(default_factory=dict)
-    """Extra container labels (keys get a ``weave.`` prefix); ``weave.run``/``weave.agent`` are
-    always set."""
+    """Extra container labels (keys get a ``weave.`` prefix); ``weave.run``,
+    ``weave.agent``, and ``weave.runs-dir`` are always set."""
     sandbox_options: SandboxOptions = field(default_factory=SandboxOptions)
     on_startup_failure: StartupPolicy = "continue"
     keep_workdirs: bool = False
@@ -768,7 +772,7 @@ class Session:
                 input_dir=agent.input_dir,
                 image=cfg.image,
                 network=cfg.network,
-                labels=cfg.labels,
+                labels={**cfg.labels, RUNS_DIR_LABEL: runs_dir_id(cfg.runs_dir)},
                 decision_log=self._log.path if self._log else None,
             )
             agent.runner = self._runner_factory(forbidden)
@@ -1166,19 +1170,31 @@ class Session:
         )
 
     def _sweep_docker(self) -> None:
-        remove_run_containers(self.config.run_id, self._cli)
+        remove_run_containers(self.config.run_id, self.config.runs_dir, self._cli)
 
 
-def remove_run_containers(run_id: str, cli: DockerCli | None = None) -> None:
-    """Remove every container and network labelled with this run id. Also for a run whose harness
-    process died: its agents may still be working, and spending."""
+def runs_dir_id(runs_dir: Path) -> str:
+    """Container label value for a runs directory. The same directory always gives the same value,
+    so a later process can find what a dead one left behind."""
+    return hashlib.sha256(str(runs_dir.resolve()).encode()).hexdigest()[:16]
+
+
+def remove_run_containers(run_id: str, runs_dir: Path, cli: DockerCli | None = None) -> None:
+    """Remove the containers and networks of this run. Also for a run whose harness process died:
+    its agents may still be working, and spending.
+
+    A run id alone does not identify a run: a test or another checkout can use the same id with its
+    own runs directory. So both labels must match (Docker requires every ``--filter label``)."""
     cli = cli or DockerCli()
-    label = f"label=weave.run={run_id}"
+    owned = (
+        "--filter", f"label=weave.run={run_id}",
+        "--filter", f"label=weave.{RUNS_DIR_LABEL}={runs_dir_id(runs_dir)}",
+    )  # fmt: skip
     with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-        ids = cli.run("ps", "-aq", "--filter", label, check=False).stdout.split()
+        ids = cli.run("ps", "-aq", *owned, check=False).stdout.split()
         if ids:
             cli.run("rm", "-f", *ids, check=False)
-        nets = cli.run("network", "ls", "-q", "--filter", label, check=False)
+        nets = cli.run("network", "ls", "-q", *owned, check=False)
         for net in nets.stdout.split():
             cli.run("network", "rm", net, check=False)
 

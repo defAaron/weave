@@ -80,7 +80,7 @@ class Pilot:
             load_experiment(self.root / f"{name}.yaml"),
             self.root / "runs",
             collaborators=Collaborators(
-                self.sessions, grader, lambda _: None, self.sessions.image_info, FakeSetup()
+                self.sessions, grader, lambda *_: None, self.sessions.image_info, FakeSetup()
             ),
         )
 
