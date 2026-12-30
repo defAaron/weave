@@ -55,7 +55,8 @@ from weave_core.worktrees.base import AgentCopy, BaseRepo
 from weave_core.worktrees.git import GitWorktreeManager, append_snapshot_record
 
 AGENTS = ("alpha", "beta")
-LABELS = {"weave.test": "isolation"}
+LABELS = {"weave.test": "isolation", "weave.test-session": os.environ["WEAVE_TEST_SESSION"]}
+LABEL_ARGS = tuple(a for k, v in LABELS.items() for a in ("--label", f"{k}={v}"))
 GRADER_ONLY = ("hidden", "reference", "mutants")
 RUN_ID = "run-isolation"
 
@@ -320,11 +321,11 @@ def egress_target(cli: DockerCli) -> Iterator[EgressTarget]:
     denied.test, standing in for the provider endpoint and for any other internet host."""
     net = f"weave-test-iso-{secrets.token_hex(3)}"
     target = f"{net}-target"
-    cli.run("network", "create", "--label", "weave.test=isolation", net)
+    cli.run("network", "create", *LABEL_ARGS, net)
     try:
         cli.run(
             "run", "-d", "--rm", "--pull", "never", "--name", target,
-            "--label", "weave.test=isolation",
+            *LABEL_ARGS,
             "--network", net, "--network-alias", "allowed.test", "--network-alias", "denied.test",
             "--user", "0", "--entrypoint", "python3", EGRESS_PROXY_IMAGE,
             "-m", "http.server", "443", "--bind", "0.0.0.0", "--directory", "/opt/weave",
@@ -340,12 +341,12 @@ def egress_target(cli: DockerCli) -> Iterator[EgressTarget]:
 
 @pytest.fixture(autouse=True)
 def no_leftovers(request: pytest.FixtureRequest) -> Iterator[None]:
-    """After each docker test: no isolation-labelled container or network may remain."""
+    """After each docker test: none of this session's containers or networks may remain."""
     yield
     if request.node.get_closest_marker("docker") is None:
         return
     cli = DockerCli()
-    label = "label=weave.test=isolation"
+    label = f"label=weave.test-session={os.environ['WEAVE_TEST_SESSION']}"
     containers = cli.run("ps", "-aq", "--filter", label, check=False).stdout.split()
     networks = cli.run("network", "ls", "-q", "--filter", label, check=False).stdout.split()
     assert containers == [] and networks == [], "test left Docker resources behind"

@@ -29,7 +29,7 @@ from weave_core.trace.reader import read_trace
 
 CONTENT_HASH = "sha256:" + "ab" * 32
 FAKE_IMAGE = ImageInfo(id="sha256:" + "cd" * 32)
-TEST_LABELS = {"weave.test": "session"}
+TEST_LABELS = {"weave.test": "session", "weave.test-session": os.environ["WEAVE_TEST_SESSION"]}
 
 
 def fake_image_info(_image: str) -> ImageInfo | None:

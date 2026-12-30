@@ -3,13 +3,14 @@
 Tests marked ``docker`` need a running Docker daemon and are skipped automatically otherwise. With
 ``WEAVE_REQUIRE_DOCKER_TESTS=1`` (set by CI) a missing daemon is an error instead. With a daemon, an
 image that fails to build always fails the tests that need it; it never skips them.
-Containers and networks they create carry a ``weave.test`` label so leftovers can be removed after
-the session, whatever the test outcome.
+Containers and networks they create carry this test session's own ``weave.test-session`` label, so
+leftovers can be removed afterwards without touching a real run or another test session.
 """
 
 from __future__ import annotations
 
 import os
+import secrets
 import subprocess
 from collections.abc import Iterator
 
@@ -22,7 +23,9 @@ from weave_core.sandbox.docker import (
     DockerCli,
 )
 
-TEST_LABEL_KEY = "weave.test"
+# Always a new value, also when an outer test session set one. Test modules read it from here.
+os.environ["WEAVE_TEST_SESSION"] = secrets.token_hex(8)
+TEST_SESSION_LABEL = f"weave.test-session={os.environ['WEAVE_TEST_SESSION']}"
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -41,8 +44,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             item.add_marker(skip)
 
 
-def cleanup_labelled(cli: DockerCli, label: str = TEST_LABEL_KEY) -> None:
-    """Remove containers, then networks, carrying ``label`` (``key`` or ``key=value``)."""
+def cleanup_labelled(cli: DockerCli, label: str = TEST_SESSION_LABEL) -> None:
+    """Remove containers, then networks, carrying ``label`` (``key=value``)."""
     ids = cli.run("ps", "-aq", "--filter", f"label={label}", check=False).stdout.split()
     if ids:
         cli.run("rm", "-f", *ids, check=False)

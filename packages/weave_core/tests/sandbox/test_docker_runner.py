@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import secrets
 import socket
 import threading
@@ -29,7 +30,8 @@ from weave_core.sandbox.docker import (
 
 pytestmark = pytest.mark.docker
 
-LABELS = {"weave.test": "sandbox"}
+LABELS = {"weave.test": "sandbox", "weave.test-session": os.environ["WEAVE_TEST_SESSION"]}
+LABEL_ARGS = tuple(a for k, v in LABELS.items() for a in ("--label", f"{k}={v}"))
 
 
 @pytest.fixture
@@ -238,11 +240,11 @@ def egress_net(cli: DockerCli) -> Iterator[str]:
     """A normal bridge network with a target server answering HTTP on port 443 under two names."""
     net = f"weave-test-egress-{secrets.token_hex(3)}"
     target = f"{net}-target"
-    cli.run("network", "create", "--label", "weave.test=sandbox", net)
+    cli.run("network", "create", *LABEL_ARGS, net)
     try:
         cli.run(
             "run", "-d", "--rm", "--pull", "never", "--name", target,
-            "--label", "weave.test=sandbox",
+            *LABEL_ARGS,
             "--network", net, "--network-alias", "allowed.test", "--network-alias", "denied.test",
             "--user", "0", "--entrypoint", "python3", EGRESS_PROXY_IMAGE,
             "-m", "http.server", "443", "--bind", "0.0.0.0", "--directory", "/opt/weave",
