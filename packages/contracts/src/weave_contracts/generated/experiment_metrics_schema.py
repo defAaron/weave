@@ -157,6 +157,42 @@ class CoordinationMetrics(BaseModel):
     """
 
 
+class RunRow(BaseModel):
+    """
+    What one run used, copied from its run summary. A null is a value the run did not record; nothing is estimated.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    run_id: Annotated[str, Field(min_length=1)]
+    configuration: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._-]*$")]
+    """
+    Lowercase identifier: letters, digits, '.', '_', '-'.
+    """
+    valid: bool
+    success: bool | None
+    """
+    Null for an invalid or ungraded run.
+    """
+    capped: bool
+    """
+    Show next to the cost.
+    """
+    cost_usd: Annotated[float | None, Field(ge=0.0)]
+    """
+    Sum over the run's agents. Null if any agent's cost is unavailable.
+    """
+    input_tokens: Annotated[int | None, Field(ge=0)]
+    output_tokens: Annotated[int | None, Field(ge=0)]
+    cache_write_tokens: Annotated[int | None, Field(ge=0)]
+    cache_read_tokens: Annotated[int | None, Field(ge=0)]
+    agent_wall_clock_s: Annotated[float | None, Field(ge=0.0)]
+    """
+    Wall clock of the run's longest agent session. The agents of a run start together, so this is how long the agents took. Combining and grading are left out. Null if any agent's time is unavailable.
+    """
+
+
 InvalidReasonsAdditionalProperty = TypeAliasType(
     "InvalidReasonsAdditionalProperty", Annotated[int, Field(ge=0)]
 )
@@ -215,6 +251,9 @@ class ConfigurationMetrics(BaseModel):
     """
     tool_calls: Estimate
     wall_clock_s: Estimate
+    """
+    Mean agent_wall_clock_s over valid runs. Combining and grading are left out.
+    """
     coordination: CoordinationMetrics | None
 
 
@@ -263,6 +302,10 @@ class ExperimentMetrics(BaseModel):
     runs: list[Run]
     """
     Run ids read, in order.
+    """
+    per_run: list[RunRow] | None = None
+    """
+    One row per run in runs, in the same order, invalid runs included. Absent in files written before this field existed.
     """
     bootstrap: Annotated[BootstrapSettings, Field(title="BootstrapSettings")]
     """

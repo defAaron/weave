@@ -27,6 +27,7 @@ from weave_contracts.models import (
 )
 from weave_contracts.schemas import validate
 from weave_eval.report import (
+    AGENT_TIME_NOTE,
     INTERVAL_NOTE,
     OVERHEAD_NOT_RECORDED,
     SYNTHETIC_BANNER,
@@ -210,6 +211,27 @@ def test_capped_runs_sit_beside_every_cost_figure(case: str) -> None:
         for r in cost_rows:
             caps = [m.configurations[x].capped_runs for x in (r[0], r[1])]
             assert r[-1] == f"{caps[0]} / {caps[1]}"
+
+
+@pytest.mark.parametrize("case", ["example", "unavailable"])
+def test_agent_time_sits_beside_cost_and_tokens(case: str) -> None:
+    m = load(case)
+    md = render(case, "md")
+    tables = md_tables(md, "Cost and tokens")
+    assert tables[0][0][2:4] == ["Cost per run (USD)", "Agent time per run (s)"]
+    per_run = next(t for t in tables if t[0][0] == "Run")
+    assert per_run[0][4:7] == ["Capped", "Cost (USD)", "Agent time (s)"]
+    assert m.per_run is not None
+    assert [r[0] for r in per_run[1:]] == m.runs
+    for cells, r in zip(per_run[1:], m.per_run, strict=True):
+        seconds = r.agent_wall_clock_s
+        assert cells[6] == ("unavailable" if seconds is None else f"{seconds:.1f}")
+    assert AGENT_TIME_NOTE in md
+
+
+def test_metrics_file_without_per_run_rows_still_renders() -> None:
+    assert load("coordination").per_run is None
+    assert "Per run: not in this metrics file." in render("coordination", "md")
 
 
 def test_capped_caution_only_when_capped() -> None:

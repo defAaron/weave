@@ -41,6 +41,7 @@ from weave_contracts.models import (
     Estimate,
     ExperimentMetrics,
     RunLabels,
+    RunRow,
     RunSummary,
     TokenEstimates,
     TokenRatio,
@@ -268,6 +269,25 @@ def _configuration(config: str, runs: Sequence[RunInput], boot: _Boot) -> Config
         tool_calls=boot.over([r.summary.totals.tool_calls for r in valid]),
         wall_clock_s=boot.over([r.summary.totals.wall_clock_s for r in valid]),
         coordination=_coordination(runs, boot),
+    )
+
+
+def _run_row(run: RunInput) -> RunRow:
+    """What one run used. Agent time is the longest agent session, so grading is never in it."""
+    s = run.summary
+    t = s.totals
+    return RunRow(
+        run_id=s.run_id,
+        configuration=s.configuration,
+        valid=s.valid,
+        success=s.success,
+        capped=s.capped,
+        cost_usd=t.cost_usd,
+        input_tokens=t.tokens.input,
+        output_tokens=t.tokens.output,
+        cache_write_tokens=t.tokens.cache_write,
+        cache_read_tokens=t.tokens.cache_read,
+        agent_wall_clock_s=t.wall_clock_s,
     )
 
 
@@ -586,6 +606,7 @@ def metrics_from_runs(
         generated_at=now,
         synthetic=any(r.summary.synthetic is True for r in included),
         runs=ids,
+        per_run=[_run_row(r) for r in included],
         bootstrap=settings,
         configurations={c: _configuration(c, cr, boot) for c, cr in by_config.items()},
         token_ratios=ratios,
