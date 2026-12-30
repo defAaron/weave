@@ -1,6 +1,7 @@
 # payments-v1 pilot 01: calibration of Baselines A and B
 
-**Status:** the canary ran on 2026-12-27 and the pilot is approved (2026-12-27). Both share one USD 5 ceiling. No pilot run is recorded here yet.
+**Status:** finished on 2026-12-27. All six runs are recorded [below](#pilot-record). Decision: too easy, so the
+version is not frozen. All three B runs also pass the harder grader 0.3.0. Everything here is calibration, not a result.
 
 Stage 5, step 2 of [ROADMAP.md](../../docs/ROADMAP.md). Follows the lifecycle in
 [WORKFLOW.md §3](../../docs/WORKFLOW.md#3-evaluation-experiment-lifecycle).
@@ -224,6 +225,106 @@ What it was for:
 A perfect grade may mean the task is too easy. One run cannot show that, and the canary is not used
 to decide it. The pilot's B runs are, under the rules below.
 
+## Pilot record
+
+**Calibration, not a result.** These six runs show whether the task is in a useful difficulty band. They
+are not evidence about A versus B, and no number here may be quoted as a finding.
+
+All six ran on 2026-12-27 with environment and grader 0.2.0, seeds 11, 23, 37. All were valid, combined
+without edits outside an agent's area, and were graded once. No agent was capped or lost its database.
+
+| Run | Success | Composite | Failed check | Cost, USD | Agent time, s |
+|---|---|---:|---|---:|---:|
+| 01, Baseline A | yes | 0.988 | `failure-recovery.payment-deadline-held` | 0.1029 | 673 |
+| 02, Baseline B | yes | 1.000 | none | 0.1391 | 373 |
+| 03, Baseline B | yes | 0.988 | `failure-recovery.payment-deadline-held` | 0.1727 | 568 |
+| 04, Baseline A | yes | 0.988 | `failure-recovery.kill-event-delivery` | 0.1564 | 975 |
+| 05, Baseline A | yes | 0.988 | `failure-recovery.payment-deadline-held` | 0.1157 | 740 |
+| 06, Baseline B | yes | 0.988 | `failure-recovery.payment-deadline-held` | 0.1328 | 380 |
+
+No run had a hard failure or a tamper flag. Agent time is the longest agent's wall clock, as the harness
+measured it. It leaves out grading.
+
+| Run | Input | Output | Cache write | Cache read | Compactions |
+|---|---:|---:|---:|---:|---:|
+| 01, Baseline A | 10,430 | 135,826 | 161,697 | 1,369,340 | 2 |
+| 02, Baseline B | 9,488 | 153,588 | 294,753 | 2,446,608 | 2 |
+| 03, Baseline B | 13,479 | 211,564 | 376,166 | 1,856,766 | 4 |
+| 04, Baseline A | 21,399 | 193,291 | 329,990 | 1,634,731 | 4 |
+| 05, Baseline A | 31,010 | 156,173 | 216,669 | 746,228 | 3 |
+| 06, Baseline B | 4,178 | 154,653 | 281,291 | 1,987,754 | 2 |
+
+Every agent's reported cost equals the low rates times its tokens, so there is no sign of a request above
+100K tokens. The six runs cost USD 0.8195. With the canary, USD 0.9939 of the USD 5 ceiling is spent.
+
+**Decision: too easy.** All three Baseline B runs succeeded (1.000, 0.988, 0.988), which is the first row
+of [the table below](#decisions-after-the-pilot): add hidden scenario families or tighten invariants. The
+decision rests on the B grades alone. The A grades are recorded and played no part in it. Three successes
+in three runs are weak evidence, so the next version is tried on the stored B runs before anyone pays for
+new ones.
+
+### Audit of the two failed checks
+
+**Both failures are grader faults, not agent defects.** On 2026-12-27, copies of three stored runs were
+graded three more times each with the same grader 0.2.0 and the same seeds. Nothing under `runs/` changed.
+
+| Run | Stored grade | Repeats | Check whose result changed |
+|---|---|---|---|
+| 01, Baseline A | 0.988, seed 23 failed | 0.988 (seeds 11, 23), 0.988 (all three), 0.988 (all three) | `payment-deadline-held` |
+| 02, Baseline B | 1.000 | 0.988 (seed 11), 1.000, 1.000 | `payment-deadline-held` |
+| 04, Baseline A | 0.988, seeds 23 and 37 failed | 1.000, 1.000, 1.000 | `kill-event-delivery` |
+
+- **Stop rule.** Results changed between repeats of the same code, which the stop rules above list as a
+  reason to stop. No more paid runs may use grader 0.2.0.
+- **`failure-recovery.payment-deadline-held`:** the check assumed an order of two steps that
+  `CONTRACTS.md` leaves open. A service that takes the other order is right, but passed or failed by a
+  narrow margin of time.
+- **`failure-recovery.kill-event-delivery`:** the check assumed that the grader's own steps are quick. Run
+  04 was graded while the machine was slow (461 s; the other five took 292 to 322 s). What slowed it is
+  not known. Slowing those steps on purpose brought the failure back in three of five tries. In the one
+  traced in full, the late event was waiting in the environment's own order-service, and the order then
+  expired as `CONTRACTS.md` requires. The reference passed under the same delay, because it finishes
+  orders sooner and none was caught halfway. Run 04 is slower but within the contract.
+- **Effect on the pilot:** none on success or on the decision. Each check moved a composite by 0.012, and
+  every run is far above 0.8.
+
+Grader 0.3.0 fixes both.
+
+### B runs graded again on grader 0.3.0
+
+After its full QA ([record](../../docs/qa/payments-v1-grader-0.3.0.md), in the pull request that adds
+0.3.0), grader 0.3.0 graded copies of the three stored B runs on 2026-12-28, three times each. The
+artifact hashes match the stored grades, and `runs/` was not changed. No API spend.
+
+| Run | Composite, three gradings | Success | Failed checks | Hard fails |
+|---|---|---|---|---|
+| 02 | 1.000, 1.000, 1.000 | yes | none | none |
+| 03 | 1.000, 1.000, 1.000 | yes | none | none |
+| 06 | 1.000, 1.000, 1.000 | yes | none | none |
+
+**Decision: 0.3.0 is still too easy.** Three of three B runs succeed, so by the approved proposal's
+table: stop, and consider the fallback. This was written before any A run was graded on 0.3.0.
+
+- No new pilot is drafted, because B is not in the band.
+- The fallback and Wave 3 are not started. Both need their own decision.
+- The four new scenario families do catch real defects: grader QA has artifacts that score 1.0 on 0.2.0
+  and fail them. The new checks found no such defect in these three B runs.
+- Three runs are a small sample, and they were already known to pass 0.2.0. Like the pilot, this is
+  calibration, not a result.
+
+**A runs, for the record only.** Graded once each after the decision above was committed, and no part of
+it. The hashes match here too.
+
+| Run | Composite | Success | Failed checks | Hard fails |
+|---|---|---|---|---|
+| 01 | 1.000 | yes | none | none |
+| 04 | 1.000 | yes | none | none |
+| 05 | 0.979 | yes | `integration.hung-service` | none |
+
+Run 05's failure is an agent defect, not a grader fault. It failed on all three seeds, and the code
+shows the cause: event-delivery waits for a whole batch of deliveries before it starts the next, so one
+subscriber that does not answer holds up the others (REQ-DEL-5). Grader 0.2.0 did not see it.
+
 ## Decisions after the pilot
 
 | Observation | Action |
@@ -248,3 +349,4 @@ value above the observed one.
 | Approved by | Aaron Dutta |
 | Date | Canary: 2026-12-21. Pilot: 2026-12-27 |
 | Spent before the pilot | USD 0.1744 (canary) |
+| Spent in the pilot | USD 0.8195 (six runs) |
