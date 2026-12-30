@@ -13,6 +13,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+import yaml
 
 from weave_eval.experiment import check_approval, load_experiment
 
@@ -33,7 +34,7 @@ analyze = _load("analyze")
 machine = _load("machine")
 
 
-def test_settings_are_as_planned_and_not_approved() -> None:
+def test_settings_are_as_planned() -> None:
     loaded = load_experiment(EXPERIMENT_DIR / "speed-cost.yaml")
     d = loaded.definition
     assert loaded.manifest.frozen and loaded.manifest.version == "0.3.0"
@@ -41,9 +42,18 @@ def test_settings_are_as_planned_and_not_approved() -> None:
     a_first, b_first = ("baseline-a", "baseline-b"), ("baseline-b", "baseline-a")
     assert couples == [a_first, b_first] * 5
     assert not d.budget.shares_ceiling_with
-    assert any("not approved" in p for p in check_approval(loaded))
     # Room for the last run to pass its cap by the most one call can cost, per agent.
     assert d.budget.ceiling_usd is not None and d.budget.ceiling_usd + 3 * 0.08 <= 5
+
+
+def test_a_copy_without_approval_is_refused(tmp_path: Path) -> None:
+    """On a copy, because the committed file may be approved later."""
+    data = yaml.safe_load((EXPERIMENT_DIR / "speed-cost.yaml").read_text())
+    data["environment"]["path"] = str((EXPERIMENT_DIR / data["environment"]["path"]).resolve())
+    data["approval"] = {"approved_ceiling_usd": None, "approved_by": None, "date": None}
+    copy = tmp_path / "speed-cost.yaml"
+    copy.write_text(yaml.safe_dump(data, sort_keys=False))
+    assert any("not approved" in p for p in check_approval(load_experiment(copy)))
 
 
 def _row(number: int, config: str, seconds: float, cost: float, **changes: Any) -> dict[str, Any]:
