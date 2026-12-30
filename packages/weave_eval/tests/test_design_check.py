@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,9 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
+from weave_core.adapters.claude_code import CREDENTIAL_ENV
 from weave_core.sandbox.base import SandboxSpec
+from weave_eval import cli as cli_module
 from weave_eval.cli import app
 from weave_eval.design_check import Collaborators, DesignCheckRunner, final_prompt, load_check
 from weave_eval.experiment import ExperimentError
@@ -89,15 +92,25 @@ def _id(repeat: int, step: str) -> str:
     return f"payments-v2-design-check-01-r{repeat:02d}-{step}"
 
 
-def test_the_committed_file_is_not_approved_and_starts_nothing(tmp_path: Path) -> None:
-    file = CHECK_DIR / "design-check.yaml"
-    d = load_check(file).definition
+def test_the_committed_settings_are_as_planned() -> None:
+    d = load_check(CHECK_DIR / "design-check.yaml").definition
     assert (d.model, d.effort, d.repeats, d.ceiling_usd) == ("claude-haiku-5-5", "medium", 5, 1)
-    done = CliRunner().invoke(
-        app, ["design-check", str(file), "--runs-dir", str(tmp_path / "runs")]
+
+
+def test_the_command_starts_nothing_without_approval(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a copy with a blank approval, whatever the committed file says, and with fake agents."""
+    monkeypatch.delenv(CREDENTIAL_ENV, raising=False)
+    fake = Collaborators(lab.sessions, NoCredentials, lab.remove_containers)
+    monkeypatch.setattr(
+        cli_module, "DesignCheckRunner", partial(DesignCheckRunner, collaborators=fake)
     )
-    assert done.exit_code == 1 and "approval.approved_by is blank" in done.output
-    assert not (tmp_path / "runs").exists()
+    command = ["design-check", str(lab.file), "--runs-dir", str(lab.runs), "--max-repeats", "1"]
+    lab.edit(approval={"approved_ceiling_usd": None, "approved_by": None, "date": None})
+    refused = CliRunner().invoke(app, command)
+    assert refused.exit_code == 1 and "approval.approved_by is blank" in refused.output
+    assert lab.sessions.configs == [] and not lab.runs.exists()
 
 
 def test_five_repeats_with_one_exchange_each(lab: Lab) -> None:
