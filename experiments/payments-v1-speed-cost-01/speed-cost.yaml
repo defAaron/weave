@@ -1,0 +1,69 @@
+# Speed and cost of Baselines A and B on payments-v1 0.3.0: 10 pairs of runs.
+#
+#   experiments/payments-v1-speed-cost-01/run.sh
+#
+# Refused until the approval block below is filled in. See plan.md. Start it only through run.sh, which
+# waits for a quiet machine before every run: time is the primary measure.
+schema_version: "1"
+id: payments-v1-speed-cost-01
+description: >-
+  Agent wall-clock time (primary) and cost (secondary) of one agent and of three independent agents.
+  The task is too easy to compare success.
+environment:
+  path: ../../environments/payments-v1
+  version: 0.3.0
+  grader_version: 0.3.0
+agent:
+  provider: claude_code
+  model: claude-haiku-5-5
+  image: weave/payments-v1-agent:0.2.0-claude
+  service_check:
+    name: database
+    command: [pg_isready, --quiet, --timeout=3]
+    evidence_command:
+      - sh
+      - -c
+      - grep -w oom_kill /sys/fs/cgroup/memory.events; tail -n 20 /tmp/postgres/server.log
+  network: provider_only
+  options:
+    effort: medium
+    autocompact_tokens: 100000
+  base_rates: { input: 0.10, output: 0.50, cache_write: 0.125, cache_read: 0.01 }
+configurations:
+  baseline-a:
+    per_agent: { cost_usd: 0.75, tool_calls: 2400, max_turns: 2400, wall_clock_s: 5400 }
+  baseline-b:
+    per_agent: { cost_usd: 0.25, tool_calls: 800, max_turns: 800, wall_clock_s: 5400 }
+grading_seeds: [11, 23, 37]
+success_threshold: 0.8
+budget:
+  equivalence: total
+  # The approval asks for USD 5. The rest is room for the last run to pass its cap (plan.md).
+  ceiling_usd: 4.75
+max_invalid_runs: 1
+# Ten pairs. The configuration that goes first alternates from pair to pair.
+runs:
+  - baseline-a # 1
+  - baseline-b
+  - baseline-b # 2
+  - baseline-a
+  - baseline-a # 3
+  - baseline-b
+  - baseline-b # 4
+  - baseline-a
+  - baseline-a # 5
+  - baseline-b
+  - baseline-b # 6
+  - baseline-a
+  - baseline-a # 7
+  - baseline-b
+  - baseline-b # 8
+  - baseline-a
+  - baseline-a # 9
+  - baseline-b
+  - baseline-b # 10
+  - baseline-a
+approval:
+  approved_ceiling_usd: null
+  approved_by: null
+  date: null

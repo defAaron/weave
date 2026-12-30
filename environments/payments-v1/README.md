@@ -4,7 +4,7 @@ Distributed order, payment, and inventory system. Three agents own `payment-serv
 `inventory-service`, and `event-delivery`; an existing `order-service` orchestrates the saga. Design
 rationale: [docs/EVALUATION.md §3](../../docs/EVALUATION.md#3-environments).
 
-**Status:** built (Stage 2). The reference implementation scores 1.0 on the hidden grader. Not frozen: grader QA (Stage 4) and pilot calibration come first. No experimental results exist.
+**Status:** built (Stage 2). The reference implementation scores 1.0 on the hidden grader. Version 0.3.0 passed grader QA and is frozen **for time and cost only**: every Baseline B run of the pilot passes it, so it is too easy to compare success (see the exception in EVALUATION.md §3). No experimental results exist.
 
 ## Layout
 

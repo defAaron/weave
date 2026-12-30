@@ -6,8 +6,8 @@ description: >-
   Three agents build payment-service, inventory-service, and event-delivery for an existing order
   saga. Graded black-box against environment-owned ground truth (gateway ledger, order states) under
   transport chaos, gateway timeouts, process kills, and concurrent contention.
-frozen: false
-content_hash: null
+frozen: true  # for time and cost only: too easy to compare success (docs/EVALUATION.md §3)
+content_hash: sha256:54de1c5b83decc62094e9773ac4328f63a47e512796ed52a65ad3d2c23cae447
 changelog:
   - version: 0.1.0
     date: "2026-11-25"
@@ -21,7 +21,7 @@ changelog:
 
 repo:
   path: repo
-  commit: null
+  commit: 16dc978241d6f9a0691d7f6659991e160cb06924
   lockfiles: [package-lock.json]
 
 tasks:
