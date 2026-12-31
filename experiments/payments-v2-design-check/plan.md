@@ -113,6 +113,6 @@ change needs a new id, and the repeats start from zero.
 | Field | Value |
 |---|---|
 | Requested ceiling | USD 1 |
-| Approved ceiling | |
-| Approved by | |
-| Date | |
+| Approved ceiling | USD 1 |
+| Approved by | Aaron Dutta |
+| Date | 2026-12-30 |

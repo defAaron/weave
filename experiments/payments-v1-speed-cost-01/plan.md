@@ -134,6 +134,6 @@ Needs #13 (agent time per run), #15 (0.3.0), and this change on `main`.
 | Field | Value |
 |---|---|
 | Requested ceiling | USD 5 |
-| Approved ceiling | |
-| Approved by | |
-| Date | |
+| Approved ceiling | USD 5 |
+| Approved by | Aaron Dutta |
+| Date | 2026-12-30 |
