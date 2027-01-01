@@ -192,7 +192,7 @@ def test_the_ceiling_holds_even_if_every_agent_passes_its_cap(lab: Lab, cost: fl
     """USD 0.12 is close to the cap of 0.05 plus the most it can be passed by, 0.08."""
     lab.cost = cost
     lab.edit(repeats=5)
-    with pytest.raises(ExperimentError, match="pass the ceiling of USD 0.9"):
+    with pytest.raises(ExperimentError, match=r"would pass the ceiling of USD 0\.9$"):
         lab.runner().run()
     assert 0.6 < lab.runner().spent_usd() <= 0.9
 
