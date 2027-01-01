@@ -1,6 +1,7 @@
 # payments-v2 design check: can agents agree after one exchange?
 
-**Status:** prepared, not approved, not run. This is calibration and never a result.
+**Status:** `payments-v2-design-check-02` is approved and not run. `-01` was stopped after one repeat and is
+excluded (see [Why -01 was stopped](#why--01-was-stopped)). This is calibration and never a result.
 
 ## Why
 
@@ -39,7 +40,7 @@ definite to design for. The full build may change them.
 | Round 2, final | Each agent writes its final version: message names, fields, who sends what and when, ids, and ordering |
 | Workspace | The contract and a short README. No code exists and none is asked for |
 | CLI and image | Claude Code 2.1.332 in `weave/agent-sandbox:0.1.0-claude` |
-| Limits per agent and round | USD 0.03, 40 turns, 20 minutes |
+| Limits per agent and round | USD 0.05, 40 turns, 20 minutes |
 
 - **Round 2 uses new agents** with the same role and prompt. They know their draft only from the text. In a
   full build, one agent would probably keep its session, so it could remember more of its reasoning.
@@ -62,9 +63,28 @@ With fewer than five usable repeats there is no decision: report that and stop. 
 signal. If repeats truly fit half the time, all five agree in about 6% of checks (1 in 16), split evenly
 between the first two rows.
 
+## Why -01 was stopped
+
+`payments-v2-design-check-01` was stopped after one repeat. The repeat itself was clean: all six
+agents ended by themselves, for USD 0.0894 in total. But in the final round the payment agent used USD 0.0291
+of its USD 0.03 cap, mostly on trimming its file to the line limit. The cap was too tight:
+
+- An agent stopped by its cap makes the repeat unusable. Only one is replaced, so two of them would end the
+  check with no decision.
+- Replacing capped repeats could bias the check, because the designs that take the most work would be the
+  ones left out.
+
+**What changed in `-02`:** the cap per agent and round is USD 0.05 instead of 0.03, and the ceiling is USD 0.90
+instead of 1. The contract, prompts, rounds, model, effort, number of repeats, judging rules, and decision rule
+are the same. The change was made before anyone had judged or compared the designs.
+
+**`-01` is excluded.** Its repeat does not count towards the five, and its designs stay unjudged. Only its cost
+is used: it counts against the approved USD 1 and informs the estimate below.
+
 ## Cost estimate
 
-**No run of this kind has been made.** These are assumptions multiplied by list prices (USD per million
+**Only one repeat of this kind has been made**, in `-01`: USD 0.0894, an average of about USD 0.015 per agent and
+round. The scenarios below were written before it. They are assumptions multiplied by list prices (USD per million
 tokens, prompts up to 100K: input 0.10, output 0.50, cache read 0.01, cache write 0.125).
 
 Cost = calls × average context × cache read + new context × cache write + output × output price.
@@ -73,19 +93,24 @@ Cost = calls × average context × cache read + new context × cache write + out
 |---|---:|---:|---:|---:|---:|---:|
 | Low | 5 | 15k | 18k | 8k | 0.007 | 0.21 |
 | Middle | 10 | 25k | 35k | 20k | 0.017 | 0.51 |
-| High | 20 | 40k | 60k | 45k | 0.038 | 1.14, stopped by the caps and the ceiling |
+| High | 20 | 40k | 60k | 45k | 0.038 | 1.14, stopped by the ceiling |
+
+At the average of `-01`, five repeats cost about USD 0.45.
 
 For scale: in the canary, the events agent wrote and tested a whole service for USD 0.032.
 
-**Hard ceiling: USD 1.**
+**Hard ceiling: USD 0.90.** With the USD 0.0894 of `-01`, the total is at most USD 0.9894, within the approved USD 1.
 
 - The CLI checks an agent's cap only after each call, so the agent can pass it by at most one call: about
   USD 0.08 at list prices (128,000 output tokens and a prompt of 100K tokens).
-- A round starts only if the spend so far plus 3 × (0.03 + 0.08) = USD 0.33 is at most USD 1. An unknown cost
-  counts as USD 0.11. So even if every agent passes its cap by the most possible, the total stays within
-  USD 1.
-- The price of that: the last round starts only if at most USD 0.67 is spent. That holds up to an average of
-  about USD 0.024 per agent and round. Above it, the check stops early and there is no decision.
+- The worst case for one round is 3 × (0.05 + 0.08) = USD 0.39. A round starts only if the spend so far plus
+  USD 0.39 is at most USD 0.90. An unknown cost counts as USD 0.13. So even if every agent passes its cap by
+  the most possible, this check stays within USD 0.90.
+- The price of that: the last round starts only if at most USD 0.51 is spent. With ten rounds, that holds up
+  to an average of about USD 0.0189 per agent and round over the first nine. Above it, the check stops early and
+  there is no decision.
+- If a repeat is replaced after both of its rounds, there are twelve rounds, and the limit for the first eleven is about
+  USD 0.0155. That is only just above the average of `-01`, so a replacement may not fit.
 - This relies on prompts staying under 100K tokens, where prices are five times lower. The workspace and prompt are
   about 10K to 20K tokens, and auto-compaction is on.
 
@@ -93,7 +118,7 @@ For scale: in the canary, the events agent wrote and tested a whole service for 
 
 ## Running it
 
-1. Fill in the approval block in `design-check.yaml` and the table below, and commit both.
+1. The approval block in `design-check.yaml` and the table below are filled in for `-02`.
 2. Check that `ANTHROPIC_API_KEY` is set and that the images exist:
    `docker image inspect weave/agent-sandbox:0.1.0-claude weave/egress-proxy:0.1.0`.
 3. One repeat first, then look at the files and the cost, but do not judge or change anything:
@@ -113,6 +138,8 @@ change needs a new id, and the repeats start from zero.
 | Field | Value |
 |---|---|
 | Requested ceiling | USD 1 |
-| Approved ceiling | USD 1 |
+| Approved ceiling | USD 1, shared by `-01` and `-02` |
+| Spent by `-01` | USD 0.0894 |
+| Ceiling of `-02` | USD 0.90, so the total stays within USD 1 |
 | Approved by | Aaron Dutta |
-| Date | 2026-12-30 |
+| Date | USD 1: 2026-12-30. The change to `-02`: 2027-01-01 |
