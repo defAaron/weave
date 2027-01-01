@@ -3,7 +3,7 @@
 #   uv run weave-eval design-check experiments/payments-v2-design-check/design-check.yaml
 #
 # Refused until the approval block below is filled in. See plan.md.
-id: payments-v2-design-check-01
+id: payments-v2-design-check-02
 description: Calibration of an open interface. Never a result.
 version: 0.1.0-draft
 repo: repo
@@ -19,15 +19,16 @@ effort: medium
 autocompact_tokens: 100000
 image: weave/agent-sandbox:0.1.0-claude
 per_agent:
-  cost_usd: 0.03
+  cost_usd: 0.05
   # The CLI checks its cap after each call. Worst case for one call at list prices (plan.md).
   overshoot_usd: 0.08
   turns: 40
   wall_clock_s: 1200
 repeats: 5
 max_unusable_repeats: 1
-ceiling_usd: 1
+# With the USD 0.0894 that -01 spent, the total stays within the approved USD 1.
+ceiling_usd: 0.90
 approval:
-  approved_ceiling_usd: 1
+  approved_ceiling_usd: 0.90
   approved_by: Aaron Dutta
-  date: 2026-12-30
+  date: 2027-01-01

@@ -89,12 +89,15 @@ def lab(tmp_path: Path) -> Iterator[Lab]:
 
 
 def _id(repeat: int, step: str) -> str:
-    return f"payments-v2-design-check-01-r{repeat:02d}-{step}"
+    return f"payments-v2-design-check-02-r{repeat:02d}-{step}"
 
 
 def test_the_committed_settings_are_as_planned() -> None:
     d = load_check(CHECK_DIR / "design-check.yaml").definition
-    assert (d.model, d.effort, d.repeats, d.ceiling_usd) == ("claude-haiku-5-5", "medium", 5, 1)
+    assert d.id == "payments-v2-design-check-02"
+    assert (d.model, d.effort, d.repeats) == ("claude-haiku-5-5", "medium", 5)
+    assert (d.per_agent.cost_usd, d.ceiling_usd) == (0.05, 0.90)
+    assert d.ceiling_usd + 0.0894 <= 1  # what -01 spent, within the approved USD 1
 
 
 def test_the_command_starts_nothing_without_approval(
@@ -184,14 +187,14 @@ def test_a_link_is_never_followed(lab: Lab, tmp_path: Path) -> None:
     assert all("host secret" not in prompt for prompt in lab.prompts.values())
 
 
-@pytest.mark.parametrize("cost", [0.10, None])
+@pytest.mark.parametrize("cost", [0.12, None])
 def test_the_ceiling_holds_even_if_every_agent_passes_its_cap(lab: Lab, cost: float | None) -> None:
-    """USD 0.10 is close to the cap of 0.03 plus the most it can be passed by, 0.08."""
+    """USD 0.12 is close to the cap of 0.05 plus the most it can be passed by, 0.08."""
     lab.cost = cost
     lab.edit(repeats=5)
-    with pytest.raises(ExperimentError, match="would pass the ceiling of USD 1"):
+    with pytest.raises(ExperimentError, match="pass the ceiling of USD 0.9"):
         lab.runner().run()
-    assert 0.6 < lab.runner().spent_usd() <= 1.0
+    assert 0.6 < lab.runner().spent_usd() <= 0.9
 
 
 def test_changed_inputs_need_a_new_id(lab: Lab) -> None:
