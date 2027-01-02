@@ -3,6 +3,8 @@
 `payments-v2` is not built and not approved. This page records requirements decided in advance, so that they
 are not forgotten or bent once results exist.
 
+The proposal for the build is in [PAYMENTS-V2-PROPOSAL.md](PAYMENTS-V2-PROPOSAL.md).
+
 ## R1. Breaking the open interface makes a run unsuccessful
 
 Decided on 2026-12-29.
