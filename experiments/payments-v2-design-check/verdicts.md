@@ -84,7 +84,7 @@ Fill in only after all five verdicts are committed.
 
 | Compatible | Decision from [plan.md](plan.md#decision-rule) |
 |---|---|
-| of 5 | |
+| 1 of 5 (repeat 3) | Mixed: propose the full build |
 
 ## Questions about the rules
 

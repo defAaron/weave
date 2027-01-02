@@ -1,7 +1,8 @@
 # payments-v2 design check: can agents agree after one exchange?
 
-**Status:** `payments-v2-design-check-02` is approved and not run. `-01` was stopped after one repeat and is
-excluded (see [Why -01 was stopped](#why--01-was-stopped)). This is calibration and never a result.
+**Status:** done. `payments-v2-design-check-02` ran on 2027-01-01: five usable repeats, USD 0.3867. One of five was
+compatible, so the decision is "mixed": propose the full build. See [verdicts.md](verdicts.md). This is
+calibration and never a result.
 
 ## Why
 
